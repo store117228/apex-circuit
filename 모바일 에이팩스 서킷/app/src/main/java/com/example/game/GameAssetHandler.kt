@@ -17,6 +17,10 @@ object GameAssetHandler {
   const val ENTRY_URL = "${BASE_URL}index.html"
   const val STUDIO_PATH = "/engine-studio.html"
 
+  const val REMOTE_HOST = "store117228.github.io"
+  const val REMOTE_BASE_PATH = "/apex-circuit/mobile/"
+  const val REMOTE_ENTRY_URL = "https://$REMOTE_HOST${REMOTE_BASE_PATH}index.html"
+
   private const val ASSET_ROOT = "www"
 
   fun isLocalAppUrl(uri: Uri?): Boolean {
@@ -24,6 +28,16 @@ object GameAssetHandler {
       uri.scheme.equals("https", ignoreCase = true) &&
       uri.host.equals(VIRTUAL_HOST, ignoreCase = true)
   }
+
+  fun isRemoteAppUrl(uri: Uri?): Boolean {
+    if (uri == null) return false
+    val path = uri.path ?: return false
+    return uri.scheme.equals("https", ignoreCase = true) &&
+      uri.host.equals(REMOTE_HOST, ignoreCase = true) &&
+      (path == "/apex-circuit/mobile" || path.startsWith(REMOTE_BASE_PATH))
+  }
+
+  fun isAllowedAppUrl(uri: Uri?): Boolean = isRemoteAppUrl(uri) || isLocalAppUrl(uri)
 
   fun intercept(context: Context, uri: Uri): WebResourceResponse? {
     if (!isLocalAppUrl(uri)) return null

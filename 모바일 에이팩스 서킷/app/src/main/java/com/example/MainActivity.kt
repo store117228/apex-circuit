@@ -183,7 +183,8 @@ private fun ApexCircuitHost(viewModel: GameViewModel) {
   fun reloadGame() {
     releaseAllJsKeys()
     viewModel.onLoadStarted()
-    webViewRef?.loadUrl(GameAssetHandler.ENTRY_URL)
+    webViewRef?.clearCache(true)
+    webViewRef?.loadUrl(GameAssetHandler.REMOTE_ENTRY_URL)
   }
 
   DisposableEffect(lifecycleOwner, webViewRef) {
@@ -283,7 +284,7 @@ private fun ApexCircuitHost(viewModel: GameViewModel) {
           onLoadError = { msg -> viewModel.onLoadError(msg) },
         ).also { wv ->
           webViewRef = wv
-          wv.loadUrl(GameAssetHandler.ENTRY_URL)
+          wv.loadUrl(GameAssetHandler.REMOTE_ENTRY_URL)
         }
       },
       modifier = Modifier
@@ -454,6 +455,16 @@ private fun createConfiguredWebView(
 
     webChromeClient = WebChromeClient()
     webViewClient = object : WebViewClient() {
+      private var pendingLocalFallback = false
+
+      private fun fallbackToLocalIfRemote(view: WebView?, failedUri: Uri?): Boolean {
+        if (!GameAssetHandler.isRemoteAppUrl(failedUri) || pendingLocalFallback) return false
+        pendingLocalFallback = true
+        view?.stopLoading()
+        view?.loadUrl(GameAssetHandler.ENTRY_URL)
+        return true
+      }
+
       override fun shouldInterceptRequest(
         view: WebView?,
         request: WebResourceRequest?,
@@ -467,16 +478,22 @@ private fun createConfiguredWebView(
         request: WebResourceRequest?,
       ): Boolean {
         val uri = request?.url ?: return true
-        return !GameAssetHandler.isLocalAppUrl(uri)
+        return !GameAssetHandler.isAllowedAppUrl(uri)
       }
 
       override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
         super.onPageStarted(view, url, favicon)
+        if (url == GameAssetHandler.ENTRY_URL || url?.startsWith(GameAssetHandler.BASE_URL) == true) {
+          pendingLocalFallback = false
+        }
         onLoadStarted()
       }
 
       override fun onPageFinished(view: WebView?, url: String?) {
         super.onPageFinished(view, url)
+        if (pendingLocalFallback && url != null && GameAssetHandler.isRemoteAppUrl(Uri.parse(url))) {
+          return
+        }
         onLoadFinished(url, view?.canGoBack() == true)
       }
 
@@ -486,7 +503,20 @@ private fun createConfiguredWebView(
         error: WebResourceError?,
       ) {
         if (request?.isForMainFrame == true) {
+          if (fallbackToLocalIfRemote(view, request.url)) return
           onLoadError(error?.description?.toString() ?: "Unknown WebView error")
+        }
+      }
+
+      override fun onReceivedHttpError(
+        view: WebView?,
+        request: WebResourceRequest?,
+        errorResponse: WebResourceResponse?,
+      ) {
+        val statusCode = errorResponse?.statusCode ?: return
+        if (request?.isForMainFrame == true && statusCode >= 400) {
+          if (fallbackToLocalIfRemote(view, request.url)) return
+          onLoadError("HTTP $statusCode 오류가 발생했습니다.")
         }
       }
 

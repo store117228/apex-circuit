@@ -35,8 +35,12 @@
     };
   }
 
-  // Boot hydration: load shared file save BEFORE other modules initialize!
-  if (isHttpOrigin) {
+  // Boot hydration: skip /api/save probe on Mobile/remote GitHub Pages so load never stalls on 404
+  const isLocalServeApi =
+    !window.APEX_MOBILE &&
+    (location.hostname === '127.0.0.1' || location.hostname === 'localhost') &&
+    location.port === '8765';
+  if (isHttpOrigin && isLocalServeApi) {
     try {
       const xhr = new XMLHttpRequest();
       xhr.open('GET', '/api/save', false);
