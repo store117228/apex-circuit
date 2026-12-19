@@ -15,12 +15,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
   private val _uiState = MutableStateFlow(
     GameUiState(
       padMode = loadPadMode(),
-      padOpacity = prefs.getFloat(KEY_PAD_OPACITY, 0.76f).coerceIn(0.30f, 1.0f),
+      padOpacity = prefs.getFloat(KEY_PAD_OPACITY_V2, DEFAULT_PAD_OPACITY).coerceIn(0.30f, 1.0f),
       hapticsEnabled = prefs.getBoolean(KEY_HAPTICS, true),
+      graphicsQuality = loadGraphicsQuality(),
       placements = loadPlacements(),
     )
   )
   val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
+
+  private fun loadGraphicsQuality(): GraphicsQuality {
+    val saved = prefs.getString(KEY_GRAPHICS_QUALITY, GraphicsQuality.NATIVE.webPreset)
+    return GraphicsQuality.fromPreset(saved)
+  }
 
   private fun loadPadMode(): PadVisibilityMode {
     val saved = prefs.getString(KEY_PAD_MODE, PadVisibilityMode.AUTO.name)
@@ -139,12 +145,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         remove("${prefix}_y")
         remove("${prefix}_s")
       }
-      putFloat(KEY_PAD_OPACITY, 0.76f)
+      putFloat(KEY_PAD_OPACITY_V2, DEFAULT_PAD_OPACITY)
     }
     _uiState.update {
       it.copy(
         placements = DefaultPadPlacements.defaults,
-        padOpacity = 0.76f,
+        padOpacity = DEFAULT_PAD_OPACITY,
       )
     }
   }
@@ -214,8 +220,26 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
   fun setPadOpacity(opacity: Float) {
     val clamped = opacity.coerceIn(0.30f, 1.0f)
-    prefs.edit { putFloat(KEY_PAD_OPACITY, clamped) }
+    prefs.edit { putFloat(KEY_PAD_OPACITY_V2, clamped) }
     _uiState.update { it.copy(padOpacity = clamped) }
+  }
+
+  fun setGraphicsQuality(quality: GraphicsQuality) {
+    prefs.edit { putString(KEY_GRAPHICS_QUALITY, quality.webPreset) }
+    _uiState.update { it.copy(graphicsQuality = quality) }
+  }
+
+  fun onRenderStatsUpdated(width: Int, height: Int, dpr: Float, fps: Int, preset: String) {
+    val parsed = GraphicsQuality.fromPreset(preset)
+    _uiState.update { state ->
+      state.copy(
+        renderWidth = width.coerceAtLeast(0),
+        renderHeight = height.coerceAtLeast(0),
+        renderDpr = dpr.coerceAtLeast(0f),
+        currentFps = fps.coerceAtLeast(0),
+        graphicsQuality = if (preset.isNotBlank()) parsed else state.graphicsQuality,
+      )
+    }
   }
 
   fun setHapticsEnabled(enabled: Boolean) {
@@ -226,9 +250,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
   companion object {
     const val MIN_CTRL_SCALE = 0.65f
     const val MAX_CTRL_SCALE = 1.45f
+    const val DEFAULT_PAD_OPACITY = 0.90f
     private const val PREFS_NAME = "apex_circuit_controller_prefs_v2"
     private const val KEY_PAD_MODE = "pad_mode"
-    private const val KEY_PAD_OPACITY = "pad_opacity"
+    private const val KEY_PAD_OPACITY_V2 = "pad_opacity_v2"
+    private const val KEY_GRAPHICS_QUALITY = "graphics_quality"
     private const val KEY_HAPTICS = "haptics_enabled"
   }
 }

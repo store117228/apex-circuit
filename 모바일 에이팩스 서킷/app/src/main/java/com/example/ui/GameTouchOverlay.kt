@@ -33,8 +33,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Remove
@@ -57,10 +55,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -93,8 +97,17 @@ import com.example.ui.theme.CrispWhite
 import com.example.ui.theme.DriftAmber
 import com.example.ui.theme.MidnightAsphalt
 import com.example.ui.theme.MutedSlate
+import com.example.ui.theme.OuterRimDark
+import com.example.ui.theme.PedalBackdropBottom
+import com.example.ui.theme.PedalBackdropTop
 import com.example.ui.theme.ThrottleGreen
 import kotlin.math.roundToInt
+
+private enum class PedalIconType {
+  GAS,
+  BRAKE,
+  HANDBRAKE,
+}
 
 @Composable
 fun GameTouchOverlay(
@@ -198,7 +211,7 @@ fun GameTouchOverlay(
 
         // 1. STEERING PAD (Left / Right)
         val steerPlacement = uiState.placements[PadControlId.STEER] ?: DefaultPadPlacements.defaults.getValue(PadControlId.STEER)
-        val steerBtnDp = (74f * steerPlacement.scale).dp
+        val steerBtnDp = (78f * steerPlacement.scale).dp
         val steerGapDp = (10f * steerPlacement.scale).dp
         val steerTotalWidthPx = with(density) { (steerBtnDp * 2 + steerGapDp).toPx() }
         val steerTotalHeightPx = with(density) { steerBtnDp.toPx() }
@@ -235,8 +248,8 @@ fun GameTouchOverlay(
 
         // 2. BRAKE PEDAL
         val brakePlacement = uiState.placements[PadControlId.BRAKE] ?: DefaultPadPlacements.defaults.getValue(PadControlId.BRAKE)
-        val brakeW = (72f * brakePlacement.scale).dp
-        val brakeH = (82f * brakePlacement.scale).dp
+        val brakeW = (76f * brakePlacement.scale).dp
+        val brakeH = (86f * brakePlacement.scale).dp
         PositionedPadSlot(
           id = PadControlId.BRAKE,
           placement = brakePlacement,
@@ -254,6 +267,7 @@ fun GameTouchOverlay(
             label = stringResource(R.string.label_brake),
             subLabel = stringResource(R.string.label_brake_sub),
             accentColor = ApexRed,
+            iconType = PedalIconType.BRAKE,
             pressed = !isEditing && TouchControlKey.BRAKE in uiState.pressedKeys,
             width = brakeW,
             height = brakeH,
@@ -271,8 +285,8 @@ fun GameTouchOverlay(
 
         // 3. GAS PEDAL
         val gasPlacement = uiState.placements[PadControlId.GAS] ?: DefaultPadPlacements.defaults.getValue(PadControlId.GAS)
-        val gasW = (80f * gasPlacement.scale).dp
-        val gasH = (102f * gasPlacement.scale).dp
+        val gasW = (84f * gasPlacement.scale).dp
+        val gasH = (108f * gasPlacement.scale).dp
         PositionedPadSlot(
           id = PadControlId.GAS,
           placement = gasPlacement,
@@ -290,6 +304,7 @@ fun GameTouchOverlay(
             label = stringResource(R.string.label_gas),
             subLabel = stringResource(R.string.label_gas_sub),
             accentColor = ThrottleGreen,
+            iconType = PedalIconType.GAS,
             pressed = !isEditing && TouchControlKey.THROTTLE in uiState.pressedKeys,
             width = gasW,
             height = gasH,
@@ -307,8 +322,8 @@ fun GameTouchOverlay(
 
         // 4. HANDBRAKE / DRIFT BUTTON
         val hbPlacement = uiState.placements[PadControlId.HANDBRAKE] ?: DefaultPadPlacements.defaults.getValue(PadControlId.HANDBRAKE)
-        val hbW = (102f * hbPlacement.scale).dp
-        val hbH = (48f * hbPlacement.scale).dp
+        val hbW = (108f * hbPlacement.scale).dp
+        val hbH = (58f * hbPlacement.scale).dp
         PositionedPadSlot(
           id = PadControlId.HANDBRAKE,
           placement = hbPlacement,
@@ -326,6 +341,7 @@ fun GameTouchOverlay(
             label = stringResource(R.string.label_drift),
             subLabel = stringResource(R.string.label_drift_sub),
             accentColor = DriftAmber,
+            iconType = PedalIconType.HANDBRAKE,
             pressed = !isEditing && TouchControlKey.HANDBRAKE in uiState.pressedKeys,
             width = hbW,
             height = hbH,
@@ -645,7 +661,7 @@ private fun SteeringPadGroup(
     verticalAlignment = Alignment.CenterVertically,
   ) {
     SteeringVisualButton(
-      icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+      isLeft = true,
       pressed = leftPressed,
       size = buttonSize,
       scale = leftScale,
@@ -653,7 +669,7 @@ private fun SteeringPadGroup(
       testTag = "btn_steer_left",
     )
     SteeringVisualButton(
-      icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+      isLeft = false,
       pressed = rightPressed,
       size = buttonSize,
       scale = rightScale,
@@ -665,27 +681,38 @@ private fun SteeringPadGroup(
 
 @Composable
 private fun SteeringVisualButton(
-  icon: ImageVector,
+  isLeft: Boolean,
   pressed: Boolean,
   size: Dp,
   scale: Float,
   contentDesc: String,
   testTag: String,
 ) {
-  val bgColor = if (pressed) {
-    Brush.verticalGradient(listOf(ApexCyan.copy(alpha = 0.55f), ApexCyan.copy(alpha = 0.25f)))
+  val outerShape = RoundedCornerShape(24.dp)
+  val innerShape = RoundedCornerShape(20.dp)
+  val bgBrush = if (pressed) {
+    Brush.verticalGradient(
+      listOf(ApexCyan.copy(alpha = 0.82f), ApexCyan.copy(alpha = 0.42f))
+    )
   } else {
-    Brush.verticalGradient(listOf(CockpitSurface.copy(alpha = 0.85f), CockpitSurface.copy(alpha = 0.58f)))
+    Brush.verticalGradient(
+      listOf(PedalBackdropTop.copy(alpha = 0.94f), PedalBackdropBottom.copy(alpha = 0.94f))
+    )
   }
-  val borderColor = if (pressed) ApexCyan else Color.White.copy(alpha = 0.28f)
+  val borderColor = if (pressed) CrispWhite else ApexCyan.copy(alpha = 0.88f)
+  val borderWidth = if (pressed) 3.2.dp else 2.2.dp
 
+  // Outer high-contrast dark casing prevents blending into bright daytime asphalt/sky
   Box(
     modifier = Modifier
       .scale(scale)
       .size(size)
-      .clip(RoundedCornerShape(22.dp))
-      .background(bgColor)
-      .border(width = if (pressed) 2.dp else 1.2.dp, color = borderColor, shape = RoundedCornerShape(22.dp))
+      .clip(outerShape)
+      .background(OuterRimDark.copy(alpha = 0.94f))
+      .padding(2.5.dp)
+      .clip(innerShape)
+      .background(bgBrush)
+      .border(width = borderWidth, color = borderColor, shape = innerShape)
       .semantics {
         this.role = Role.Button
         this.contentDescription = contentDesc
@@ -693,11 +720,69 @@ private fun SteeringVisualButton(
       .testTag(testTag),
     contentAlignment = Alignment.Center,
   ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = null,
-      tint = if (pressed) CrispWhite else CrispWhite.copy(alpha = 0.88f),
-      modifier = Modifier.size(size * 0.52f),
+    // Top neon accent indicator bar
+    Box(
+      modifier = Modifier
+        .align(Alignment.TopCenter)
+        .padding(top = 7.dp)
+        .width(size * 0.46f)
+        .height(3.5.dp)
+        .clip(RoundedCornerShape(99.dp))
+        .background(if (pressed) CrispWhite else ApexCyan),
+    )
+
+    // Bold double-chevron directional vector with dark contrast outline
+    Canvas(
+      modifier = Modifier
+        .size(size * 0.56f)
+        .padding(top = 4.dp),
+    ) {
+      val w = this.size.width
+      val h = this.size.height
+      val cy = h * 0.50f
+      val halfH = h * 0.30f
+      val tipShift = w * 0.24f
+      val dir = if (isLeft) -1f else 1f
+
+      fun chevronPath(cx: Float): Path = Path().apply {
+        moveTo(cx - dir * tipShift * 0.55f, cy - halfH)
+        lineTo(cx + dir * tipShift * 0.65f, cy)
+        lineTo(cx - dir * tipShift * 0.55f, cy + halfH)
+      }
+
+      val leadX = w * 0.50f + dir * w * 0.14f
+      val trailX = w * 0.50f - dir * w * 0.14f
+      val leadPath = chevronPath(leadX)
+      val trailPath = chevronPath(trailX)
+      val strokeFg = Stroke(width = w * 0.135f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+      val strokeOutline = Stroke(width = w * 0.22f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+      // Dark halo outline for crisp daylight legibility
+      drawPath(trailPath, OuterRimDark.copy(alpha = 0.85f), style = strokeOutline)
+      drawPath(leadPath, OuterRimDark.copy(alpha = 0.90f), style = strokeOutline)
+
+      val leadColor = if (pressed) CrispWhite else CrispWhite
+      val trailColor = if (pressed) CrispWhite.copy(alpha = 0.92f) else ApexCyan
+      drawPath(trailPath, trailColor, style = strokeFg)
+      drawPath(leadPath, leadColor, style = strokeFg)
+    }
+
+    // Crisp L / R corner badge
+    Text(
+      text = if (isLeft) "L" else "R",
+      color = if (pressed) OuterRimDark else ApexCyan,
+      style = MaterialTheme.typography.labelSmall.copy(
+        fontWeight = FontWeight.Black,
+        fontSize = 10.sp,
+        shadow = Shadow(
+          color = if (pressed) Color.Transparent else OuterRimDark,
+          offset = Offset(0f, 1.5f),
+          blurRadius = 3f,
+        ),
+      ),
+      modifier = Modifier
+        .align(Alignment.BottomCenter)
+        .padding(bottom = 5.dp),
     )
   }
 }
@@ -707,6 +792,7 @@ private fun PedalTouchButton(
   label: String,
   subLabel: String,
   accentColor: Color,
+  iconType: PedalIconType,
   pressed: Boolean,
   width: Dp,
   height: Dp,
@@ -722,12 +808,24 @@ private fun PedalTouchButton(
     label = "pedalScale",
   )
 
+  val outerShape = RoundedCornerShape(22.dp)
+  val innerShape = RoundedCornerShape(18.dp)
   val bgBrush = if (pressed) {
-    Brush.verticalGradient(listOf(accentColor.copy(alpha = 0.62f), accentColor.copy(alpha = 0.30f)))
+    Brush.verticalGradient(
+      listOf(accentColor.copy(alpha = 0.90f), accentColor.copy(alpha = 0.48f))
+    )
   } else {
-    Brush.verticalGradient(listOf(CockpitSurface.copy(alpha = 0.86f), CockpitSurface.copy(alpha = 0.58f)))
+    Brush.verticalGradient(
+      listOf(PedalBackdropTop.copy(alpha = 0.94f), PedalBackdropBottom.copy(alpha = 0.95f))
+    )
   }
-  val borderColor = if (pressed) accentColor else accentColor.copy(alpha = 0.55f)
+  val borderColor = if (pressed) CrispWhite else accentColor.copy(alpha = 0.90f)
+  val borderWidth = if (pressed) 3.2.dp else 2.2.dp
+  val textShadow = Shadow(
+    color = OuterRimDark.copy(alpha = 0.95f),
+    offset = Offset(0f, 2f),
+    blurRadius = 4f,
+  )
 
   val inputModifier = if (interactive) {
     Modifier.pointerInput(testTag) {
@@ -744,14 +842,19 @@ private fun PedalTouchButton(
     Modifier
   }
 
+  val isCompact = iconType == PedalIconType.HANDBRAKE
+
   Box(
     modifier = Modifier
       .scale(scale)
       .width(width)
       .height(height)
-      .clip(RoundedCornerShape(18.dp))
+      .clip(outerShape)
+      .background(OuterRimDark.copy(alpha = 0.94f))
+      .padding(2.5.dp)
+      .clip(innerShape)
       .background(bgBrush)
-      .border(width = if (pressed) 2.dp else 1.4.dp, color = borderColor, shape = RoundedCornerShape(18.dp))
+      .border(width = borderWidth, color = borderColor, shape = innerShape)
       .then(inputModifier)
       .semantics {
         this.role = Role.Button
@@ -760,35 +863,182 @@ private fun PedalTouchButton(
       .testTag(testTag),
     contentAlignment = Alignment.Center,
   ) {
-    Column(
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.Center,
-    ) {
-      Box(
-        modifier = Modifier
-          .width(width * 0.48f)
-          .height(3.dp)
-          .clip(RoundedCornerShape(99.dp))
-          .background(if (pressed) CrispWhite else accentColor.copy(alpha = 0.85f)),
-      )
-      Spacer(modifier = Modifier.height(5.dp))
-      Text(
-        text = label,
-        color = CrispWhite,
-        style = MaterialTheme.typography.labelLarge.copy(
-          fontWeight = FontWeight.ExtraBold,
-          fontSize = 12.sp,
-        ),
-      )
-      Text(
-        text = subLabel,
-        color = if (pressed) CrispWhite.copy(alpha = 0.92f) else accentColor.copy(alpha = 0.9f),
-        style = MaterialTheme.typography.labelSmall.copy(
-          fontWeight = FontWeight.Bold,
-          fontSize = 9.5.sp,
-          letterSpacing = 1.sp,
-        ),
-      )
+    // Top luminous neon strip
+    Box(
+      modifier = Modifier
+        .align(Alignment.TopCenter)
+        .padding(top = 6.dp)
+        .width(width * 0.54f)
+        .height(3.5.dp)
+        .clip(RoundedCornerShape(99.dp))
+        .background(if (pressed) CrispWhite else accentColor),
+    )
+
+    if (isCompact) {
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(top = 5.dp, start = 6.dp, end = 6.dp),
+      ) {
+        PedalIconCanvas(
+          iconType = iconType,
+          accentColor = if (pressed) CrispWhite else accentColor,
+          pressed = pressed,
+          modifier = Modifier.size(22.dp),
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+          Text(
+            text = label,
+            color = CrispWhite,
+            style = MaterialTheme.typography.labelLarge.copy(
+              fontWeight = FontWeight.Black,
+              fontSize = 13.sp,
+              shadow = textShadow,
+            ),
+            maxLines = 1,
+          )
+          Text(
+            text = subLabel,
+            color = if (pressed) OuterRimDark else accentColor,
+            style = MaterialTheme.typography.labelSmall.copy(
+              fontWeight = FontWeight.Black,
+              fontSize = 10.sp,
+              letterSpacing = 1.sp,
+              shadow = if (pressed) null else textShadow,
+            ),
+            maxLines = 1,
+          )
+        }
+      }
+    } else {
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.padding(top = 8.dp),
+      ) {
+        PedalIconCanvas(
+          iconType = iconType,
+          accentColor = if (pressed) CrispWhite else accentColor,
+          pressed = pressed,
+          modifier = Modifier.size(28.dp),
+        )
+        Spacer(modifier = Modifier.height(5.dp))
+        Text(
+          text = label,
+          color = CrispWhite,
+          style = MaterialTheme.typography.labelLarge.copy(
+            fontWeight = FontWeight.Black,
+            fontSize = 13.5.sp,
+            shadow = textShadow,
+          ),
+          maxLines = 1,
+        )
+        Text(
+          text = subLabel,
+          color = if (pressed) OuterRimDark else accentColor,
+          style = MaterialTheme.typography.labelSmall.copy(
+            fontWeight = FontWeight.Black,
+            fontSize = 10.5.sp,
+            letterSpacing = 1.2.sp,
+            shadow = if (pressed) null else textShadow,
+          ),
+          maxLines = 1,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun PedalIconCanvas(
+  iconType: PedalIconType,
+  accentColor: Color,
+  pressed: Boolean,
+  modifier: Modifier = Modifier,
+) {
+  Canvas(modifier = modifier) {
+    val w = size.width
+    val h = size.height
+    val fg = if (pressed) OuterRimDark else CrispWhite
+    when (iconType) {
+      PedalIconType.GAS -> {
+        // Bold upward acceleration chevron + 3 metallic throttle pedal slits
+        val chev = Path().apply {
+          moveTo(w * 0.16f, h * 0.42f)
+          lineTo(w * 0.50f, h * 0.10f)
+          lineTo(w * 0.84f, h * 0.42f)
+        }
+        drawPath(
+          chev,
+          color = OuterRimDark.copy(alpha = 0.85f),
+          style = Stroke(width = w * 0.19f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        drawPath(
+          chev,
+          color = accentColor,
+          style = Stroke(width = w * 0.12f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        val barYs = listOf(0.56f, 0.72f, 0.88f)
+        val barWidths = listOf(0.56f, 0.68f, 0.80f)
+        barYs.forEachIndexed { idx, yFrac ->
+          val bw = w * barWidths[idx]
+          val x = (w - bw) / 2f
+          drawRoundRect(
+            color = fg,
+            topLeft = Offset(x, h * yFrac - h * 0.045f),
+            size = Size(bw, h * 0.09f),
+            cornerRadius = CornerRadius(h * 0.045f, h * 0.045f),
+          )
+        }
+      }
+      PedalIconType.BRAKE -> {
+        // Thick motorsport brake stop bar + triple brake pad ribs
+        drawRoundRect(
+          color = accentColor,
+          topLeft = Offset(w * 0.10f, h * 0.14f),
+          size = Size(w * 0.80f, h * 0.18f),
+          cornerRadius = CornerRadius(h * 0.06f, h * 0.06f),
+        )
+        val padRows = listOf(0.46f, 0.70f)
+        padRows.forEach { yFrac ->
+          drawRoundRect(
+            color = fg,
+            topLeft = Offset(w * 0.14f, h * yFrac),
+            size = Size(w * 0.31f, h * 0.16f),
+            cornerRadius = CornerRadius(h * 0.05f, h * 0.05f),
+          )
+          drawRoundRect(
+            color = fg,
+            topLeft = Offset(w * 0.55f, h * yFrac),
+            size = Size(w * 0.31f, h * 0.16f),
+            cornerRadius = CornerRadius(h * 0.05f, h * 0.05f),
+          )
+        }
+      }
+      PedalIconType.HANDBRAKE -> {
+        // Angled e-brake lever + curved drift skid arc
+        drawLine(
+          color = fg,
+          start = Offset(w * 0.22f, h * 0.82f),
+          end = Offset(w * 0.78f, h * 0.20f),
+          strokeWidth = w * 0.15f,
+          cap = StrokeCap.Round,
+        )
+        drawCircle(
+          color = accentColor,
+          radius = w * 0.14f,
+          center = Offset(w * 0.22f, h * 0.82f),
+        )
+        val skid = Path().apply {
+          moveTo(w * 0.46f, h * 0.86f)
+          quadraticTo(w * 0.82f, h * 0.86f, w * 0.88f, h * 0.54f)
+        }
+        drawPath(
+          skid,
+          color = accentColor,
+          style = Stroke(width = w * 0.11f, cap = StrokeCap.Round),
+        )
+      }
     }
   }
 }

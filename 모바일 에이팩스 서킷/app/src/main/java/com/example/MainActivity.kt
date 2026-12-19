@@ -2,6 +2,7 @@ package com.example
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -63,6 +64,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.GameAssetHandler
 import com.example.game.GameViewModel
+import com.example.game.GraphicsQuality
 import com.example.game.LoadStatus
 import com.example.game.TouchControlKey
 import com.example.game.WebScreenState
@@ -110,6 +112,7 @@ private class ApexJsBridge(
   private val onScreenChanged: (WebScreenState) -> Unit,
   private val onHudEditModeChanged: (Boolean) -> Unit,
   private val onOpenPadEditor: () -> Unit,
+  private val onRenderStatsUpdated: (width: Int, height: Int, dpr: Float, fps: Int, preset: String) -> Unit,
 ) {
   private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -127,6 +130,11 @@ private class ApexJsBridge(
   @JavascriptInterface
   fun openPadEditor() {
     mainHandler.post { onOpenPadEditor() }
+  }
+
+  @JavascriptInterface
+  fun onRenderStatsUpdated(width: Int, height: Int, dpr: Float, fps: Int, preset: String) {
+    mainHandler.post { onRenderStatsUpdated(width, height, dpr, fps, preset) }
   }
 }
 
@@ -165,6 +173,11 @@ private fun ApexCircuitHost(viewModel: GameViewModel) {
     val (leftChanged, rightChanged) = viewModel.setSteeringKeys(left, right)
     if (leftChanged) dispatchJsKey(TouchControlKey.STEER_LEFT.jsCode, left)
     if (rightChanged) dispatchJsKey(TouchControlKey.STEER_RIGHT.jsCode, right)
+  }
+
+  fun applyJsGraphicsQuality(quality: GraphicsQuality) {
+    val js = "window.ApexTouchInput && window.ApexTouchInput.setGraphicsQuality('${quality.webPreset}');"
+    webViewRef?.evaluateJavascript(js, null)
   }
 
   fun reloadGame() {
@@ -255,12 +268,16 @@ private fun ApexCircuitHost(viewModel: GameViewModel) {
             releaseAllJsKeys()
             viewModel.setPadEditMode(true)
           },
+          onRenderStatsUpdated = { width, height, dpr, fps, preset ->
+            viewModel.onRenderStatsUpdated(width, height, dpr, fps, preset)
+          },
           onLoadStarted = { viewModel.onLoadStarted() },
           onLoadFinished = { url, canGoBack ->
             viewModel.onCanGoBackChanged(canGoBack)
             if (url?.contains(GameAssetHandler.STUDIO_PATH) == true) {
               viewModel.onWebScreenChanged(WebScreenState.STUDIO)
             }
+            applyJsGraphicsQuality(viewModel.uiState.value.graphicsQuality)
             viewModel.onLoadFinished()
           },
           onLoadError = { msg -> viewModel.onLoadError(msg) },
@@ -367,6 +384,10 @@ private fun ApexCircuitHost(viewModel: GameViewModel) {
     if (uiState.showSettingsDialog) {
       GameSettingsDialog(
         uiState = uiState,
+        onSelectGraphicsQuality = { quality ->
+          viewModel.setGraphicsQuality(quality)
+          applyJsGraphicsQuality(quality)
+        },
         onSelectMode = { viewModel.setPadMode(it) },
         onOpacityChange = { viewModel.setPadOpacity(it) },
         onHapticsChange = { viewModel.setHapticsEnabled(it) },
@@ -392,6 +413,7 @@ private fun createConfiguredWebView(
   onScreenChanged: (WebScreenState) -> Unit,
   onHudEditModeChanged: (Boolean) -> Unit,
   onOpenPadEditor: () -> Unit,
+  onRenderStatsUpdated: (width: Int, height: Int, dpr: Float, fps: Int, preset: String) -> Unit,
   onLoadStarted: () -> Unit,
   onLoadFinished: (url: String?, canGoBack: Boolean) -> Unit,
   onLoadError: (String) -> Unit,
@@ -399,6 +421,9 @@ private fun createConfiguredWebView(
   return WebView(context).apply {
     setBackgroundColor("#0B0F1A".toColorInt())
     setLayerType(View.LAYER_TYPE_HARDWARE, null)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+    }
     isHorizontalScrollBarEnabled = false
     isVerticalScrollBarEnabled = false
     overScrollMode = View.OVER_SCROLL_NEVER
@@ -423,7 +448,7 @@ private fun createConfiguredWebView(
     }
 
     addJavascriptInterface(
-      ApexJsBridge(onScreenChanged, onHudEditModeChanged, onOpenPadEditor),
+      ApexJsBridge(onScreenChanged, onHudEditModeChanged, onOpenPadEditor, onRenderStatsUpdated),
       "ApexAndroidBridge",
     )
 

@@ -139,6 +139,13 @@
       var btn = document.getElementById('return-title-btn');
       if (btn) btn.click();
     },
+    setGraphicsQuality: function (preset) {
+      if (window.ApexGraphicsControl && typeof window.ApexGraphicsControl.setQuality === 'function') {
+        try {
+          window.ApexGraphicsControl.setQuality(preset);
+        } catch (e) {}
+      }
+    },
     setAudioPaused: function (paused) {
       var sound = window.ApexSoundEngine;
       if (!sound) return;

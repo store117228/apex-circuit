@@ -9,92 +9,94 @@
   const SECTIONS = ['globalVehicle', 'steering', 'drift', 'drivetrain', 'suspension'];
 
   const DEFAULT_PHYSICS_CONFIG = {
-    globalVehicle: {
-      powerMult: 1.00,
-      torqueMult: 1.00,
-      massMult: 1.00,
-      frontGripMult: 1.00,
-      rearGripMult: 1.00,
-      turnInMult: 1.00,
-      brakeMult: 1.00,
-      aeroMult: 1.00,
-      driftBiasDelta: 0
-    },
-    steering: {
-      uniformRateLow: 8.6,
-      uniformRateHigh: 6.0,
-      unwindReturnRate: 18.0,
-      maxSteerLowDeg: 16.9,
-      maxSteerHighDeg: 3.8,
-      driftMaxLockDeg: 29.8
-    },
-    drift: {
-      neutralAlignRatio: 0.84,
-      counterExtraDeg: 4.2,
-      counterLeadYaw: 1.15,
-      unwindMaxYaw: 1.05,
-      unwindRangeDeg: 34.0,
-      inwardPowerGain: 3.9,
-      neutralUnwindRate: 14.0,
-      torqueVectorAuth: 0.76,
-      oppWhipDamp: 5.0
-    },
-    drivetrain: {
-      globalCornerGrip: 14.7,
-      rwdOversteerMult: 1.04,
-      awdFrontPullGain: 0.62,
-      awdOversteerMult: 0.52,
-      mrInertiaMult: 0.85,
-      rrRearBias: 0.61,
-      yawDampBase: 2150,
-      driftScrubScale: 1.0
-    },
-    suspension: {
-      gravityMult: 1.62,
-      springMult: 1.00,
-      bumpLaunchMult: 1.0,
-      dampMult: 1.0
-    },
-    tires: {
-      stock: {
-        peakGrip: 1.10,
-        slideRetention: 0.82,
-        slipPeakDeg: 6.6,
-        gripTurnInMult: 1.0,
-        driftGripBoost: 1.0,
-        driftScrubMult: 1.0,
-        driftExitAssistMult: 1.0
-      },
-      track: {
-        peakGrip: 1.22,
-        slideRetention: 0.75,
-        slipPeakDeg: 5.5,
-        gripTurnInMult: 1.06,
-        driftGripBoost: 0.96,
-        driftScrubMult: 1.06,
-        driftExitAssistMult: 0.95
-      },
-      drift: {
-        peakGrip: 0.99,
-        slideRetention: 0.92,
-        slipPeakDeg: 8.6,
-        gripTurnInMult: 0.86,
-        driftGripBoost: 1.07,
-        driftScrubMult: 0.86,
-        driftExitAssistMult: 1.03
-      },
-      offroad: {
-        peakGrip: 1.02,
-        slideRetention: 0.86,
-        slipPeakDeg: 7.6,
-        gripTurnInMult: 0.95,
-        driftGripBoost: 1.02,
-        driftScrubMult: 0.96,
-        driftExitAssistMult: 1.0
-      }
-    },
-    carOverrides: {}
-  };
+    "globalVehicle":  {
+                          "powerMult":  1,
+                          "torqueMult":  1,
+                          "massMult":  1,
+                          "frontGripMult":  1,
+                          "rearGripMult":  1,
+                          "turnInMult":  1,
+                          "brakeMult":  1,
+                          "aeroMult":  1,
+                          "driftBiasDelta":  0
+                      },
+    "steering":  {
+                     "uniformRateLow":  8.6,
+                     "uniformRateHigh":  6,
+                     "unwindReturnRate":  18,
+                     "maxSteerLowDeg":  16.9,
+                     "maxSteerHighDeg":  3.8,
+                     "driftMaxLockDeg":  29.8
+                 },
+    "drift":  {
+                  "neutralAlignRatio":  0.84,
+                  "counterExtraDeg":  4.2,
+                  "counterLeadYaw":  1.15,
+                  "unwindMaxYaw":  1.05,
+                  "unwindRangeDeg":  34,
+                  "inwardPowerGain":  3.9,
+                  "neutralUnwindRate":  14,
+                  "torqueVectorAuth":  0.76,
+                  "oppWhipDamp":  5
+              },
+    "drivetrain":  {
+                       "globalCornerGrip":  14.7,
+                       "rwdOversteerMult":  1.04,
+                       "awdFrontPullGain":  0.62,
+                       "awdOversteerMult":  0.52,
+                       "mrInertiaMult":  0.85,
+                       "rrRearBias":  0.61,
+                       "yawDampBase":  2150,
+                       "driftScrubScale":  1
+                   },
+    "suspension":  {
+                       "gravityMult":  1.62,
+                       "springMult":  1,
+                       "bumpLaunchMult":  1,
+                       "dampMult":  1
+                   },
+    "tires":  {
+                  "stock":  {
+                                "peakGrip":  1.1,
+                                "slideRetention":  0.82,
+                                "slipPeakDeg":  6.6,
+                                "gripTurnInMult":  1,
+                                "driftGripBoost":  1,
+                                "driftScrubMult":  1,
+                                "driftExitAssistMult":  1
+                            },
+                  "track":  {
+                                "peakGrip":  1.22,
+                                "slideRetention":  0.75,
+                                "slipPeakDeg":  5.5,
+                                "gripTurnInMult":  1.06,
+                                "driftGripBoost":  0.96,
+                                "driftScrubMult":  1.06,
+                                "driftExitAssistMult":  0.95
+                            },
+                  "drift":  {
+                                "peakGrip":  0.99,
+                                "slideRetention":  0.92,
+                                "slipPeakDeg":  8.6,
+                                "gripTurnInMult":  0.86,
+                                "driftGripBoost":  1.07,
+                                "driftScrubMult":  0.86,
+                                "driftExitAssistMult":  1.03
+                            },
+                  "offroad":  {
+                                  "peakGrip":  1.02,
+                                  "slideRetention":  0.86,
+                                  "slipPeakDeg":  7.6,
+                                  "gripTurnInMult":  0.95,
+                                  "driftGripBoost":  1.02,
+                                  "driftScrubMult":  0.96,
+                                  "driftExitAssistMult":  1
+                              }
+              },
+    "carOverrides":  {
+
+                     }
+};
 
   function deepClone(obj) {
     return JSON.parse(JSON.stringify(obj));

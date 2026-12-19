@@ -162,10 +162,24 @@
 
   const _texCache = Object.create(null);
 
+  function getFasciaMaxAnisotropy() {
+    if (
+      window.ApexGP &&
+      window.ApexGP.Renderer &&
+      typeof window.ApexGP.Renderer.getMaxAnisotropy === 'function'
+    ) {
+      return Math.min(16, Math.max(1, window.ApexGP.Renderer.getMaxAnisotropy()));
+    }
+    return 16;
+  }
+
   function markSharedTex(tex, flipY) {
     if (!tex) return tex;
     tex.encoding = THREE.sRGBEncoding;
-    tex.anisotropy = 4;
+    tex.anisotropy = getFasciaMaxAnisotropy();
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
     if (flipY !== undefined) tex.flipY = flipY;
     tex._sharedCache = true;
     return tex;
@@ -173,7 +187,10 @@
 
   function markLinearTex(tex, flipY) {
     if (!tex) return tex;
-    tex.anisotropy = 4;
+    tex.anisotropy = getFasciaMaxAnisotropy();
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
     if (flipY !== undefined) tex.flipY = flipY;
     tex._sharedCache = true;
     return tex;

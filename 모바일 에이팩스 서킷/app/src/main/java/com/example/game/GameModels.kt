@@ -27,6 +27,19 @@ enum class PadVisibilityMode {
   HIDDEN,
 }
 
+enum class GraphicsQuality(val webPreset: String) {
+  NATIVE("native"),
+  HIGH("high"),
+  BALANCED("balanced"),
+  LOW("low");
+
+  companion object {
+    fun fromPreset(value: String?): GraphicsQuality =
+      entries.firstOrNull { it.webPreset.equals(value, ignoreCase = true) || it.name.equals(value, ignoreCase = true) }
+        ?: NATIVE
+  }
+}
+
 enum class WebScreenState {
   TITLE,
   TITLE_MAP,
@@ -59,10 +72,10 @@ sealed interface LoadStatus {
 
 object DefaultPadPlacements {
   val defaults: Map<PadControlId, ControlPlacement> = mapOf(
-    PadControlId.STEER to ControlPlacement(xFraction = 0.145f, yFraction = 0.81f, scale = 0.96f),
-    PadControlId.BRAKE to ControlPlacement(xFraction = 0.775f, yFraction = 0.84f, scale = 0.96f),
-    PadControlId.GAS to ControlPlacement(xFraction = 0.905f, yFraction = 0.80f, scale = 0.98f),
-    PadControlId.HANDBRAKE to ControlPlacement(xFraction = 0.885f, yFraction = 0.54f, scale = 0.94f),
+    PadControlId.STEER to ControlPlacement(xFraction = 0.145f, yFraction = 0.80f, scale = 0.98f),
+    PadControlId.BRAKE to ControlPlacement(xFraction = 0.770f, yFraction = 0.83f, scale = 0.98f),
+    PadControlId.GAS to ControlPlacement(xFraction = 0.905f, yFraction = 0.79f, scale = 1.00f),
+    PadControlId.HANDBRAKE to ControlPlacement(xFraction = 0.885f, yFraction = 0.52f, scale = 0.96f),
   )
 }
 
@@ -70,8 +83,13 @@ data class GameUiState(
   val loadStatus: LoadStatus = LoadStatus.Loading,
   val screenState: WebScreenState = WebScreenState.TITLE,
   val padMode: PadVisibilityMode = PadVisibilityMode.AUTO,
-  val padOpacity: Float = 0.76f,
+  val padOpacity: Float = 0.90f,
   val hapticsEnabled: Boolean = true,
+  val graphicsQuality: GraphicsQuality = GraphicsQuality.NATIVE,
+  val renderWidth: Int = 0,
+  val renderHeight: Int = 0,
+  val renderDpr: Float = 0f,
+  val currentFps: Int = 0,
   val isHudEditMode: Boolean = false,
   val isPadEditMode: Boolean = false,
   val selectedPadControl: PadControlId = PadControlId.STEER,

@@ -36,7 +36,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.game.GameUiState
+import com.example.game.GraphicsQuality
 import com.example.game.PadVisibilityMode
+import java.util.Locale
 import com.example.ui.theme.ApexCyan
 import com.example.ui.theme.CockpitOutline
 import com.example.ui.theme.CockpitSurface
@@ -48,6 +50,7 @@ import kotlin.math.roundToInt
 @Composable
 fun GameSettingsDialog(
   uiState: GameUiState,
+  onSelectGraphicsQuality: (GraphicsQuality) -> Unit,
   onSelectMode: (PadVisibilityMode) -> Unit,
   onOpacityChange: (Float) -> Unit,
   onHapticsChange: (Boolean) -> Unit,
@@ -84,6 +87,67 @@ fun GameSettingsDialog(
         )
 
         HorizontalDivider(color = CockpitOutline.copy(alpha = 0.6f))
+
+        // Graphics resolution selector (Galaxy S23 Ultra native-first)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = stringResource(R.string.settings_graphics_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = MutedSlate,
+          )
+          Surface(
+            shape = RoundedCornerShape(99.dp),
+            color = ApexCyan.copy(alpha = 0.14f),
+            border = BorderStroke(1.dp, ApexCyan.copy(alpha = 0.45f)),
+          ) {
+            val statsText = if (uiState.renderWidth > 0 && uiState.renderHeight > 0) {
+              val dprStr = String.format(Locale.US, "%.2f", uiState.renderDpr)
+              "${uiState.renderWidth}×${uiState.renderHeight} · DPR $dprStr · ${uiState.currentFps} FPS"
+            } else {
+              stringResource(R.string.settings_graphics_waiting)
+            }
+            Text(
+              text = statsText,
+              color = ApexCyan,
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+              modifier = Modifier
+                .padding(horizontal = 8.dp, vertical = 3.dp)
+                .testTag("graphics_stats_pill"),
+            )
+          }
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          val qualities = listOf(
+            GraphicsQuality.NATIVE to R.string.settings_quality_native,
+            GraphicsQuality.HIGH to R.string.settings_quality_high,
+            GraphicsQuality.BALANCED to R.string.settings_quality_balanced,
+            GraphicsQuality.LOW to R.string.settings_quality_low,
+          )
+          qualities.forEach { (quality, labelRes) ->
+            val selected = uiState.graphicsQuality == quality
+            FilterChip(
+              selected = selected,
+              onClick = { onSelectGraphicsQuality(quality) },
+              label = { Text(text = stringResource(labelRes), maxLines = 1) },
+              colors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = ApexCyan.copy(alpha = 0.24f),
+                selectedLabelColor = ApexCyan,
+              ),
+              modifier = Modifier
+                .weight(1f)
+                .testTag("graphics_quality_${quality.webPreset}"),
+            )
+          }
+        }
+
+        HorizontalDivider(color = CockpitOutline.copy(alpha = 0.5f))
 
         // Pad visibility mode selector
         Text(

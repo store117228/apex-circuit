@@ -3,6 +3,9 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 val MidnightAsphalt = Color(0xFF0B0F1A)
+val OuterRimDark = Color(0xFF04070E)
+val PedalBackdropTop = Color(0xFF141E33)
+val PedalBackdropBottom = Color(0xFF090E1B)
 val CockpitSurface = Color(0xFF131A2B)
 val CockpitSurfaceElevated = Color(0xFF1C253D)
 val CockpitOutline = Color(0xFF334155)

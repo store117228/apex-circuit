@@ -352,6 +352,8 @@
         speedFxBtns: document.querySelectorAll('[data-speed-fx]'),
         lowSpecBtns: document.querySelectorAll('[data-low-spec]'),
         lowSpecToggleBtns: document.querySelectorAll('[data-low-spec-toggle]'),
+        resQualityBtns: document.querySelectorAll('[data-res-quality]'),
+        renderResBadge: document.getElementById('render-res-badge'),
 
         hudTopProg: document.getElementById('hud-top-prog'),
         hudTopProgressFill: document.getElementById('hud-top-progress-fill'),
@@ -597,8 +599,9 @@
         widgetId && this.hudLayout && this.hudLayout[widgetId] && this.hudLayout[widgetId].scale
           ? this.hudLayout[widgetId].scale
           : 1;
-      const baseDpr = Math.min(2, window.devicePixelRatio || 1);
-      const effDpr = Math.min(2.25, Math.max(1, baseDpr * Math.max(1, widgetScale)));
+      const maxDpr = this.lowSpecMode ? 1.5 : 4;
+      const baseDpr = Math.min(maxDpr, window.devicePixelRatio || 1);
+      const effDpr = Math.min(maxDpr, Math.max(1, baseDpr * Math.max(1, widgetScale)));
       const targetW = Math.round(logicalW * effDpr);
       const targetH = Math.round(logicalH * effDpr);
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -1787,6 +1790,14 @@
         this.el.lowSpecToggleBtns.forEach((btn) => {
           btn.addEventListener('click', () => {
             if (this.cb.onSelectLowSpec) this.cb.onSelectLowSpec(!this.lowSpecMode);
+            btn.blur();
+          });
+        });
+      }
+      if (this.el.resQualityBtns) {
+        this.el.resQualityBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (this.cb.onSelectResQuality) this.cb.onSelectResQuality(btn.dataset.resQuality);
             btn.blur();
           });
         });
@@ -3183,6 +3194,18 @@
             btn.textContent = on ? '🔋 저사양 ON' : '🔋 저사양 OFF';
           }
         });
+      }
+    }
+
+    syncResQualityButtons(preset, statsText) {
+      const activePreset = preset || 'native';
+      if (this.el.resQualityBtns) {
+        this.el.resQualityBtns.forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.resQuality === activePreset);
+        });
+      }
+      if (this.el.renderResBadge && typeof statsText === 'string' && statsText) {
+        this.el.renderResBadge.textContent = statsText;
       }
     }
 

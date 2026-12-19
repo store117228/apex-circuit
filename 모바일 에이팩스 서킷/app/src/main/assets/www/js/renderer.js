@@ -10,6 +10,18 @@
     { id: 'free_cam', name: '자유 시점' }
   ];
 
+  let _maxAnisotropy = 16;
+
+  function applyCrispTexture(tex, maxLevel) {
+    if (!tex) return tex;
+    const cap = Math.min(_maxAnisotropy || 16, maxLevel || 16);
+    tex.anisotropy = Math.max(tex.anisotropy || 1, cap);
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
+    return tex;
+  }
+
   function createAsphaltTexture() {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
@@ -50,9 +62,8 @@
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.ClampToEdgeWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = 8;
     tex.encoding = THREE.sRGBEncoding;
-    return tex;
+    return applyCrispTexture(tex);
   }
 
   function createMultiSurfaceRoadTexture() {
@@ -83,9 +94,8 @@
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.ClampToEdgeWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = 8;
     tex.encoding = THREE.sRGBEncoding;
-    return tex;
+    return applyCrispTexture(tex);
   }
 
   function createKerbTexture() {
@@ -104,7 +114,7 @@
     tex.wrapS = THREE.ClampToEdgeWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.encoding = THREE.sRGBEncoding;
-    return tex;
+    return applyCrispTexture(tex);
   }
 
   function createCheckerTexture() {
@@ -124,7 +134,7 @@
     }
     const tex = new THREE.CanvasTexture(canvas);
     tex.encoding = THREE.sRGBEncoding;
-    return tex;
+    return applyCrispTexture(tex);
   }
 
   function createGroundTexture(theme) {
@@ -184,7 +194,7 @@
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(90, 90);
     tex.encoding = THREE.sRGBEncoding;
-    return tex;
+    return applyCrispTexture(tex);
   }
 
   function createSandTexture(theme) {
@@ -238,9 +248,8 @@
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(6, 2);
-    tex.anisotropy = 4;
     tex.encoding = THREE.sRGBEncoding;
-    return tex;
+    return applyCrispTexture(tex);
   }
 
   function createBrakingBoardTexture(meters) {
@@ -260,7 +269,7 @@
     ctx.fillText(String(meters), 64, 66);
     const tex = new THREE.CanvasTexture(canvas);
     tex.encoding = THREE.sRGBEncoding;
-    return tex;
+    return applyCrispTexture(tex);
   }
 
   function createSkyDome(theme, radius) {
@@ -867,6 +876,7 @@
     tex.wrapT = THREE.RepeatWrapping;
     if (tex.repeat && tex.repeat.set) tex.repeat.set(16, 16);
     if ('encoding' in tex && THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    applyCrispTexture(tex);
     tex.needsUpdate = true;
     _carbonWeaveTex = tex;
     return tex;
@@ -1110,7 +1120,7 @@
 
     const tex = new THREE.CanvasTexture(c);
     tex.encoding = THREE.sRGBEncoding;
-    tex.anisotropy = 4;
+    applyCrispTexture(tex);
     _licensePlateTexCache[key] = tex;
     return tex;
   }
@@ -1149,6 +1159,7 @@
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(6, 2.2);
     tex.encoding = THREE.sRGBEncoding;
+    applyCrispTexture(tex);
     _honeycombTex = tex;
     return tex;
   }
@@ -1238,7 +1249,7 @@
     tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.repeat.set(6, 1);
     tex.encoding = THREE.sRGBEncoding;
-    tex.anisotropy = 4;
+    applyCrispTexture(tex);
     _tireTreadTex = tex;
     return tex;
   }
@@ -1316,7 +1327,7 @@
 
     const tex = new THREE.CanvasTexture(c);
     tex.encoding = THREE.sRGBEncoding;
-    tex.anisotropy = 4;
+    applyCrispTexture(tex);
     _tireSidewallTex = tex;
     return tex;
   }
@@ -1367,7 +1378,7 @@
 
     const tex = new THREE.CanvasTexture(c);
     tex.encoding = THREE.sRGBEncoding;
-    tex.anisotropy = 4;
+    applyCrispTexture(tex);
     _rotorDiscTex = tex;
     return tex;
   }
@@ -6904,9 +6915,8 @@
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(6, 7);
-    tex.anisotropy = 8;
     tex.encoding = THREE.sRGBEncoding;
-    return tex;
+    return applyCrispTexture(tex);
   }
 
   function createGarageLogoBannerTexture() {
@@ -6973,8 +6983,7 @@
 
     const tex = new THREE.CanvasTexture(cv);
     tex.encoding = THREE.sRGBEncoding;
-    tex.anisotropy = 4;
-    return tex;
+    return applyCrispTexture(tex);
   }
 
   function createGarageWallMonitorTexture() {
@@ -7029,7 +7038,7 @@
 
     const tex = new THREE.CanvasTexture(cv);
     tex.encoding = THREE.sRGBEncoding;
-    return tex;
+    return applyCrispTexture(tex);
   }
 
   class AirflowEffectSystem {
@@ -7296,9 +7305,14 @@
         antialias: true,
         powerPreference: 'high-performance'
       });
-      this.renderer.setPixelRatio(
-        Math.min(window.devicePixelRatio || 1, window.APEX_MOBILE ? 1.15 : 1.25)
-      );
+      const capAniso =
+        this.renderer.capabilities && typeof this.renderer.capabilities.getMaxAnisotropy === 'function'
+          ? this.renderer.capabilities.getMaxAnisotropy()
+          : 8;
+      _maxAnisotropy = Math.max(1, Math.min(16, capAniso || 8));
+      this.lowSpecMode = false;
+      this.resolutionScale = 1.0;
+      this.renderer.setPixelRatio(this.computeEffectivePixelRatio());
       this.renderer.setSize(window.innerWidth, window.innerHeight, false);
       this.renderer.outputEncoding = THREE.sRGBEncoding;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -7333,7 +7347,6 @@
       this.smoke = new SmokeSystem(this.scene);
       this.airflow = new AirflowEffectSystem(this.scene);
       this.speedFxLevel = 'subtle'; // 'off' | 'subtle' | 'strong'
-      this.lowSpecMode = false;
       this._lastPlayerCarSpec = null;
       this._lastAiEntries = null;
       this.camSlopeGrade = 0;
@@ -7385,14 +7398,39 @@
       window.addEventListener('resize', () => this.onResize());
     }
 
+    computeEffectivePixelRatio() {
+      if (this.lowSpecMode) return 0.95;
+      const rawDpr = Math.min(window.devicePixelRatio || 1, 4.0);
+      const scale = typeof this.resolutionScale === 'number' ? this.resolutionScale : 1.0;
+      return Math.max(1.0, Math.round(rawDpr * scale * 100) / 100);
+    }
+
+    setResolutionScale(scale) {
+      const clamped = Math.max(0.5, Math.min(1.0, Number(scale) || 1.0));
+      this.resolutionScale = clamped;
+      this.onResize();
+    }
+
+    getRenderStats() {
+      return {
+        width: this.canvas ? this.canvas.width : 0,
+        height: this.canvas ? this.canvas.height : 0,
+        cssWidth: window.innerWidth || 0,
+        cssHeight: window.innerHeight || 0,
+        pixelRatio: this.renderer && typeof this.renderer.getPixelRatio === 'function' ? this.renderer.getPixelRatio() : 1,
+        devicePixelRatio: window.devicePixelRatio || 1,
+        resolutionScale: this.resolutionScale,
+        lowSpecMode: !!this.lowSpecMode,
+        maxAnisotropy: _maxAnisotropy
+      };
+    }
+
     onResize() {
       const w = window.innerWidth;
       const h = window.innerHeight;
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
-      this.renderer.setPixelRatio(
-        this.lowSpecMode ? 0.95 : Math.min(window.devicePixelRatio || 1, window.APEX_MOBILE ? 1.15 : 1.25)
-      );
+      this.renderer.setPixelRatio(this.computeEffectivePixelRatio());
       this.renderer.setSize(w, h, false);
     }
 
@@ -9123,6 +9161,7 @@
         }
         const cwTex = new THREE.CanvasTexture(cwCanvas);
         cwTex.encoding = THREE.sRGBEncoding;
+        applyCrispTexture(cwTex);
         const cwMat = new THREE.MeshBasicMaterial({
           map: cwTex,
           transparent: true,
@@ -10165,6 +10204,7 @@
     WorldRenderer,
     CAMERA_MODES,
     createCarMesh,
-    createStudioEnvMap
+    createStudioEnvMap,
+    getMaxAnisotropy: () => _maxAnisotropy
   };
 })();

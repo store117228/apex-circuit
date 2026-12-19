@@ -14,6 +14,13 @@
   const DRIVE_PREFS_KEY = 'apex_circuit_drive_prefs_v1';
   const DRIVE_USER_DEFAULT_KEY = 'apex_circuit_drive_user_default_v1';
   const LOW_SPEC_STORAGE_KEY = 'apex_circuit_low_spec_v1';
+  const RES_QUALITY_STORAGE_KEY = 'apex_circuit_res_quality_v1';
+  const RES_QUALITY_PRESETS = {
+    native: { scale: 1.0, lowSpec: false, label: '네이티브 100%' },
+    high: { scale: 0.85, lowSpec: false, label: '고화질 85%' },
+    balanced: { scale: 0.70, lowSpec: false, label: '균형 70%' },
+    low: { scale: 1.0, lowSpec: true, label: '저사양' }
+  };
   const FACTORY_DRIVE_PREFS = {
     detailWidgetsVisible: false,
     tcsEnabled: true,
@@ -145,6 +152,17 @@
         return !!initialDrivePrefs.lowSpecMode;
       } catch (e) {
         return !!initialDrivePrefs.lowSpecMode;
+      }
+    })(),
+    resQuality: (() => {
+      try {
+        const savedQ = localStorage.getItem(RES_QUALITY_STORAGE_KEY);
+        if (savedQ && RES_QUALITY_PRESETS[savedQ]) return savedQ;
+        const savedLow = localStorage.getItem(LOW_SPEC_STORAGE_KEY);
+        if (savedLow === '1') return 'low';
+        return initialDrivePrefs.lowSpecMode ? 'low' : 'native';
+      } catch (e) {
+        return initialDrivePrefs.lowSpecMode ? 'low' : 'native';
       }
     })(),
     mode: 'time_attack', // 'time_attack' | 'race' | 'ai_style_battle'
@@ -561,29 +579,11 @@
         hud.showToast(`고속 바람·카메라 연출: ${lblMap[level]}`);
       }
     },
+    onSelectResQuality(preset) {
+      applyGraphicsQuality(preset, false);
+    },
     onSelectLowSpec(enabled) {
-      state.lowSpecMode = !!enabled;
-      if (world && world.setLowSpecMode) world.setLowSpecMode(state.lowSpecMode);
-      if (hud && hud.setLowSpecMode) hud.setLowSpecMode(state.lowSpecMode);
-      if (state.playerPhys && world && world.playerCar && world.syncCarMesh) {
-        world.syncCarMesh(
-          world.playerCar,
-          state.playerPhys,
-          0.016,
-          state.screen === 'garage' ? state.tuning : null
-        );
-      }
-      try {
-        localStorage.setItem(LOW_SPEC_STORAGE_KEY, state.lowSpecMode ? '1' : '0');
-      } catch (e) {}
-      saveActiveDrivePrefs();
-      if (state.screen !== 'garage' && state.screen !== 'title') {
-        hud.showToast(
-          state.lowSpecMode
-            ? '저사양 모드: 켜짐 (0.95× · HUD 25fps · 경량 렌더)'
-            : '저사양 모드: 꺼짐 (기본 그래픽 품질)'
-        );
-      }
+      applyGraphicsQuality(enabled ? 'low' : 'native', false);
     },
     onToggleChannelMute(ch) {
       sound.unlock();
@@ -708,6 +708,77 @@
       } catch (e) {}
     }
   }
+
+  function formatRenderStatsBadge() {
+    if (!world || !world.getRenderStats) return '네이티브 100%';
+    const st = world.getRenderStats();
+    const cfg = RES_QUALITY_PRESETS[state.resQuality] || RES_QUALITY_PRESETS.native;
+    return `${cfg.label} · ${st.width}×${st.height} · DPR ${st.pixelRatio.toFixed(2)} · AF${st.maxAnisotropy}x`;
+  }
+
+  function pushRenderStatsToBridge(fpsValue) {
+    if (!world || !world.getRenderStats) return;
+    const st = world.getRenderStats();
+    const badge = formatRenderStatsBadge();
+    if (hud && hud.syncResQualityButtons) {
+      hud.syncResQualityButtons(state.resQuality, badge);
+    }
+    if (
+      window.ApexAndroidBridge &&
+      typeof window.ApexAndroidBridge.onRenderStatsUpdated === 'function'
+    ) {
+      try {
+        window.ApexAndroidBridge.onRenderStatsUpdated(
+          st.width,
+          st.height,
+          st.pixelRatio,
+          Math.max(0, Math.round(fpsValue || 0)),
+          state.resQuality
+        );
+      } catch (e) {}
+    }
+  }
+
+  function applyGraphicsQuality(preset, silent) {
+    const key = RES_QUALITY_PRESETS[preset] ? preset : 'native';
+    const cfg = RES_QUALITY_PRESETS[key];
+    state.resQuality = key;
+    state.lowSpecMode = !!cfg.lowSpec;
+    if (world && world.setResolutionScale) world.setResolutionScale(cfg.scale);
+    if (world && world.setLowSpecMode) world.setLowSpecMode(state.lowSpecMode);
+    if (hud && hud.setLowSpecMode) hud.setLowSpecMode(state.lowSpecMode);
+    if (state.playerPhys && world && world.playerCar && world.syncCarMesh) {
+      world.syncCarMesh(
+        world.playerCar,
+        state.playerPhys,
+        0.016,
+        state.screen === 'garage' ? state.tuning : null
+      );
+    }
+    try {
+      localStorage.setItem(RES_QUALITY_STORAGE_KEY, key);
+      localStorage.setItem(LOW_SPEC_STORAGE_KEY, state.lowSpecMode ? '1' : '0');
+    } catch (e) {}
+    saveActiveDrivePrefs();
+    pushRenderStatsToBridge(fpsLastShown > 0 ? fpsLastShown : 0);
+    if (!silent && state.screen !== 'garage' && state.screen !== 'title') {
+      const st = world && world.getRenderStats ? world.getRenderStats() : null;
+      const resTxt = st ? ` (${st.width}×${st.height})` : '';
+      hud.showToast(`렌더 품질: ${cfg.label}${resTxt}`);
+    }
+  }
+
+  window.ApexGraphicsControl = {
+    setQuality(preset) {
+      applyGraphicsQuality(preset, true);
+    },
+    getQuality() {
+      return state.resQuality;
+    },
+    getStats() {
+      return world && world.getRenderStats ? world.getRenderStats() : null;
+    }
+  };
 
   function isSpectatorBattleMode() {
     return state.mode === 'ai_style_battle';
@@ -2049,6 +2120,8 @@
   let fpsFrames = 0;
   let fpsLastSample = performance.now();
   let fpsLastShown = -1;
+  let fpsLastResShown = '';
+  let bridgeStatsLastSent = 0;
 
   function loop(now) {
     requestAnimationFrame(loop);
@@ -2059,11 +2132,19 @@
       const fps = Math.round((fpsFrames * 1000) / Math.max(1, fpsElapsed));
       fpsFrames = 0;
       fpsLastSample = now;
-      if (fpsMonitorEl && fps !== fpsLastShown) {
+      const rw = canvas ? canvas.width : 0;
+      const rh = canvas ? canvas.height : 0;
+      const resKey = `${rw}x${rh}`;
+      if (fpsMonitorEl && (fps !== fpsLastShown || resKey !== fpsLastResShown)) {
         fpsLastShown = fps;
-        fpsMonitorEl.textContent = `${fps} FPS`;
+        fpsLastResShown = resKey;
+        fpsMonitorEl.textContent = rw > 0 ? `${fps} FPS · ${rw}×${rh}` : `${fps} FPS`;
         fpsMonitorEl.classList.toggle('mid', fps >= 35 && fps < 55);
         fpsMonitorEl.classList.toggle('low', fps < 35);
+      }
+      if (now - bridgeStatsLastSent >= 1000) {
+        bridgeStatsLastSent = now;
+        pushRenderStatsToBridge(fps);
       }
     }
 
@@ -2271,16 +2352,33 @@
 
   hud.syncAudioControls(sound.getVolumes());
   const _bootLowSpecOverride = state.lowSpecMode;
+  const _bootResQualityOverride = state.resQuality;
   applyDrivePrefsObj(initialDrivePrefs, false);
   try {
     const rawLow = localStorage.getItem(LOW_SPEC_STORAGE_KEY);
-    if (rawLow === '1' || rawLow === '0') state.lowSpecMode = rawLow === '1';
-    else state.lowSpecMode = _bootLowSpecOverride;
+    const rawQ = localStorage.getItem(RES_QUALITY_STORAGE_KEY);
+    if (rawQ && RES_QUALITY_PRESETS[rawQ]) {
+      state.resQuality = rawQ;
+      state.lowSpecMode = !!RES_QUALITY_PRESETS[rawQ].lowSpec;
+    } else if (rawLow === '1' || rawLow === '0') {
+      state.lowSpecMode = rawLow === '1';
+      state.resQuality = state.lowSpecMode ? 'low' : 'native';
+    } else {
+      state.lowSpecMode = _bootLowSpecOverride;
+      state.resQuality = _bootResQualityOverride;
+    }
   } catch (e) {
     state.lowSpecMode = _bootLowSpecOverride;
+    state.resQuality = _bootResQualityOverride;
   }
+  const _bootCfg = RES_QUALITY_PRESETS[state.resQuality] || RES_QUALITY_PRESETS.native;
+  if (world.setResolutionScale) world.setResolutionScale(_bootCfg.scale);
   if (world.setLowSpecMode) world.setLowSpecMode(state.lowSpecMode);
   if (hud.setLowSpecMode) hud.setLowSpecMode(state.lowSpecMode);
+  pushRenderStatsToBridge(0);
+  window.addEventListener('resize', () => {
+    setTimeout(() => pushRenderStatsToBridge(fpsLastShown > 0 ? fpsLastShown : 0), 80);
+  });
   world.setSpeedFxLevel(state.speedFxLevel);
   hud.syncSpeedFxButtons(state.speedFxLevel);
   hud.syncAiSimCollision(state.aiSimCollision);
