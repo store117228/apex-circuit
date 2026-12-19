@@ -1,0 +1,609 @@
+/* =====================================================================
+   APEX CIRCUIT — Dedicated Mobile & Android Landscape UI Stylesheet
+   Scoped to html.apex-mobile so PC desktop layouts remain 100% separate.
+   ===================================================================== */
+
+html.apex-mobile,
+html.apex-mobile body {
+  overscroll-behavior: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.apex-mobile #game-canvas,
+html.apex-mobile #speed-fx-canvas {
+  touch-action: none;
+}
+
+html.apex-mobile input,
+html.apex-mobile select,
+html.apex-mobile textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Hide desktop keyboard hints */
+html.apex-mobile .title-footer-keys,
+html.apex-mobile .garage-orbit-hint {
+  display: none !important;
+}
+
+/* ================= TITLE & GARAGE MOBILE OPTIMIZATION ================= */
+html.apex-mobile .title-screen {
+  overflow-y: auto !important;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  padding: 8px 14px !important;
+  padding-top: max(8px, env(safe-area-inset-top)) !important;
+  padding-bottom: max(8px, env(safe-area-inset-bottom)) !important;
+  padding-left: max(14px, env(safe-area-inset-left)) !important;
+  padding-right: max(14px, env(safe-area-inset-right)) !important;
+  -webkit-overflow-scrolling: touch;
+}
+html.apex-mobile .title-shell {
+  gap: 8px !important;
+  min-height: 100% !important;
+  width: 100% !important;
+}
+html.apex-mobile .title-topbar {
+  padding: 4px 10px !important;
+  flex-wrap: wrap;
+}
+html.apex-mobile .title-main,
+html.apex-mobile .title-main.map-open {
+  grid-template-columns: 1.15fr 0.85fr !important;
+  gap: 12px !important;
+  align-items: stretch !important;
+}
+html.apex-mobile .title-hero {
+  gap: 6px !important;
+  align-items: flex-start !important;
+  text-align: left !important;
+}
+html.apex-mobile .title-map-panel {
+  position: fixed !important;
+  top: max(8px, env(safe-area-inset-top)) !important;
+  right: max(10px, env(safe-area-inset-right)) !important;
+  bottom: max(8px, env(safe-area-inset-bottom)) !important;
+  left: auto !important;
+  width: min(460px, calc(100vw - 20px)) !important;
+  max-height: calc(100vh - 16px) !important;
+  z-index: 85 !important;
+  padding: 10px 12px !important;
+  gap: 6px !important;
+  overflow: hidden !important;
+}
+html.apex-mobile .title-map-panel .tmp-head {
+  padding-bottom: 5px !important;
+  flex-shrink: 0 !important;
+}
+html.apex-mobile .title-map-panel .tmp-title {
+  font-size: 13px !important;
+}
+html.apex-mobile .title-map-panel .title-track-grid {
+  flex: 1 1 120px !important;
+  min-height: 110px !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+html.apex-mobile .title-map-panel .tmp-desc {
+  font-size: 10.5px !important;
+  padding: 5px 8px !important;
+  line-height: 1.3 !important;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 2 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
+  flex-shrink: 0 !important;
+}
+html.apex-mobile .title-map-panel .tmp-race-diff {
+  flex-shrink: 0 !important;
+}
+html.apex-mobile .title-map-panel .tmp-go-btn {
+  padding: 9px 12px !important;
+  font-size: 12.5px !important;
+  flex-shrink: 0 !important;
+}
+html.apex-mobile .title-logo {
+  font-size: clamp(24px, 4.4vw, 36px) !important;
+  line-height: 1.02 !important;
+}
+html.apex-mobile .title-sub {
+  font-size: 11px !important;
+  margin: 0 !important;
+}
+html.apex-mobile .title-showcase-card {
+  padding: 8px 10px !important;
+}
+html.apex-mobile .title-car-svg svg {
+  max-height: 58px !important;
+}
+html.apex-mobile .title-feature-pills {
+  display: none !important;
+}
+html.apex-mobile .title-launcher {
+  padding: 10px !important;
+  gap: 8px !important;
+}
+html.apex-mobile .title-mode-card {
+  padding: 7px 9px !important;
+}
+html.apex-mobile .title-start-btn,
+html.apex-mobile .title-quick-btn {
+  padding: 9px 12px !important;
+}
+html.apex-mobile .title-footer {
+  padding: 2px 6px !important;
+  font-size: 10px !important;
+}
+
+html.apex-mobile .garage-topbar {
+  padding: 5px 10px !important;
+  padding-left: max(10px, env(safe-area-inset-left)) !important;
+  padding-right: max(10px, env(safe-area-inset-right)) !important;
+  gap: 6px !important;
+}
+html.apex-mobile #garage-overlay {
+  padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)) !important;
+  gap: 6px !important;
+}
+html.apex-mobile .mobile-garage-tabs {
+  pointer-events: auto;
+  display: inline-flex;
+  align-self: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 11px;
+  background: rgba(9, 13, 22, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(10px);
+  z-index: 25;
+}
+html.apex-mobile .mgt-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 6px 12px;
+  border-radius: 8px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+html.apex-mobile .mgt-btn.active {
+  background: rgba(34, 211, 238, 0.22);
+  border-color: rgba(34, 211, 238, 0.65);
+  color: #e0f2fe;
+}
+html.apex-mobile .garage-stage {
+  padding: 2px 4px 6px !important;
+  overflow: hidden !important;
+}
+html.apex-mobile #garage-overlay[data-mobile-gtab="showroom"] .showroom-upper {
+  display: none !important;
+}
+html.apex-mobile #garage-overlay[data-mobile-gtab="showroom"] .car-carousel-dock {
+  margin-top: auto !important;
+}
+html.apex-mobile #garage-overlay[data-mobile-gtab="spec"] .quick-track-panel,
+html.apex-mobile #garage-overlay[data-mobile-gtab="spec"] .car-carousel-dock {
+  display: none !important;
+}
+html.apex-mobile #garage-overlay[data-mobile-gtab="spec"] .hero-car-card {
+  width: min(560px, 100%) !important;
+  max-height: 100% !important;
+  margin: 0 auto !important;
+}
+html.apex-mobile #garage-overlay[data-mobile-gtab="track"] .hero-car-card,
+html.apex-mobile #garage-overlay[data-mobile-gtab="track"] .car-carousel-dock {
+  display: none !important;
+}
+html.apex-mobile #garage-overlay[data-mobile-gtab="track"] .quick-track-panel {
+  width: min(640px, 100%) !important;
+  max-height: 100% !important;
+  margin: 0 auto !important;
+}
+html.apex-mobile #garage-overlay[data-mobile-gtab="track"] .track-card-stack {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+html.apex-mobile .hero-car-card,
+html.apex-mobile .quick-track-panel {
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px !important;
+}
+html.apex-mobile .car-carousel-dock {
+  padding: 6px 10px !important;
+}
+html.apex-mobile .game-car-card {
+  flex: 0 0 156px !important;
+}
+
+/* ================= DEDICATED MOBILE IN-RACE HUD DEFAULTS ================= */
+/* Clean, zero-overlap layout reserving bottom-left & bottom-right for touch pads */
+
+html.apex-mobile #fps-monitor {
+  top: 40px !important;
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  font-size: 9px !important;
+  padding: 1px 6px !important;
+  opacity: 0.72 !important;
+  pointer-events: none !important;
+}
+
+/* Top-Left: Timing Strip */
+html.apex-mobile .rm-timing-bar:not(.hud-positioned) {
+  top: max(6px, env(safe-area-inset-top)) !important;
+  left: max(8px, env(safe-area-inset-left)) !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform-origin: top left !important;
+  transform: scale(0.64) !important;
+}
+
+/* Top-Left below Timing: Circular Radar Minimap */
+html.apex-mobile .navmap-card.rm-radar-map:not(.hud-positioned) {
+  top: calc(max(6px, env(safe-area-inset-top)) + 42px) !important;
+  left: max(8px, env(safe-area-inset-left)) !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 168px !important;
+  height: 168px !important;
+  transform-origin: top left !important;
+  transform: scale(0.64) !important;
+}
+
+/* Left below Radar -> next to Radar: Optional Course Map (away from STEER pad!) */
+html.apex-mobile #hud-widget-minimap:not(.hud-positioned) {
+  top: 48px !important;
+  left: max(124px, calc(env(safe-area-inset-left) + 124px)) !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform-origin: top left !important;
+  transform: scale(0.58) !important;
+}
+
+/* Top-Right: Slim 5-button Quick Rail (32px touch target) */
+html.apex-mobile .rm-quick-rail {
+  top: max(6px, env(safe-area-inset-top)) !important;
+  right: max(8px, env(safe-area-inset-right)) !important;
+  bottom: auto !important;
+  left: auto !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  max-height: none !important;
+  max-width: none !important;
+  overflow: visible !important;
+  gap: 5px !important;
+  padding: 4px 6px !important;
+  background: rgba(9, 13, 22, 0.78) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 11px !important;
+  backdrop-filter: blur(8px);
+  z-index: 65 !important;
+}
+html.apex-mobile .rm-quick-rail .rm-rail-btn {
+  width: auto !important;
+  min-width: 44px !important;
+  height: 32px !important;
+  padding: 0 9px !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  border-radius: 8px !important;
+  flex-shrink: 0 !important;
+}
+html.apex-mobile .rm-quick-rail .rm-rail-ico {
+  font-size: 13px !important;
+  line-height: 1 !important;
+}
+html.apex-mobile .rm-quick-rail .rm-rail-lbl {
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  white-space: nowrap !important;
+}
+html.apex-mobile .rm-rail-btn.rm-rail-mobile-pad {
+  background: rgba(34, 211, 238, 0.22) !important;
+  border-color: rgba(34, 211, 238, 0.62) !important;
+  color: #e0f2fe !important;
+}
+html.apex-mobile .rm-rail-btn.rm-rail-mobile-more.active {
+  background: rgba(56, 189, 248, 0.28) !important;
+  border-color: #38bdf8 !important;
+  color: #ffffff !important;
+}
+
+/* Overflow Popover Drawer (2-column secondary actions) */
+html.apex-mobile .mobile-more-menu {
+  position: fixed;
+  top: calc(max(6px, env(safe-area-inset-top)) + 44px);
+  right: max(8px, env(safe-area-inset-right));
+  display: grid;
+  grid-template-columns: repeat(2, minmax(108px, 1fr));
+  gap: 6px;
+  padding: 8px;
+  border-radius: 13px;
+  background: rgba(9, 13, 22, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(12px);
+  z-index: 88;
+  pointer-events: auto;
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+}
+html.apex-mobile .mobile-more-menu.hidden {
+  display: none !important;
+}
+html.apex-mobile .mobile-more-menu .rm-rail-btn {
+  width: 100% !important;
+  height: 36px !important;
+  padding: 0 10px !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 6px !important;
+  border-radius: 8px !important;
+}
+html.apex-mobile .mobile-more-menu .rm-rail-btn.hidden {
+  display: none !important;
+}
+html.apex-mobile .mobile-more-menu .rm-rail-ico {
+  font-size: 14px !important;
+  line-height: 1 !important;
+}
+html.apex-mobile .mobile-more-menu .rm-rail-lbl {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+}
+
+/* Manual Transmission (MT) Paddle Strip — shown only when MT is active */
+html.apex-mobile .mobile-mt-paddles {
+  position: fixed;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  z-index: 55;
+  pointer-events: auto;
+}
+html.apex-mobile .mobile-mt-paddles.hidden {
+  display: none !important;
+}
+html.apex-mobile .mt-paddle-btn {
+  min-width: 72px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(56, 189, 248, 0.58);
+  background: rgba(11, 16, 28, 0.84);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 900;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+html.apex-mobile .mt-paddle-btn.down {
+  border-color: rgba(248, 113, 113, 0.65);
+}
+html.apex-mobile .mt-paddle-btn.up {
+  border-color: rgba(52, 211, 153, 0.68);
+}
+html.apex-mobile .mt-paddle-btn:active {
+  transform: scale(0.94);
+  background: rgba(34, 211, 238, 0.3);
+}
+
+/* Top-Right below Rail: Standings & Lap (capped height so it never hits HANDBRAKE pad) */
+html.apex-mobile .standings-card.rm-standings:not(.hud-positioned) {
+  top: 48px !important;
+  right: max(8px, env(safe-area-inset-right)) !important;
+  left: auto !important;
+  bottom: auto !important;
+  width: 170px !important;
+  max-height: 118px !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  transform-origin: top right !important;
+  transform: scale(0.68) !important;
+}
+
+/* Move UI Restore button to top-right so GAS pedal never covers it */
+html.apex-mobile .rm-restore-btn {
+  top: max(8px, env(safe-area-inset-top)) !important;
+  right: max(10px, env(safe-area-inset-right)) !important;
+  bottom: auto !important;
+  left: auto !important;
+  z-index: 75 !important;
+  padding: 7px 14px !important;
+  font-size: 12px !important;
+}
+
+/* Bottom-Center: Compact Unified Telemetry Bar nestled between left/right touch pads */
+html.apex-mobile #hud-widget-unified:not(.hud-positioned) {
+  left: 50% !important;
+  bottom: 6px !important;
+  top: auto !important;
+  right: auto !important;
+  transform: translateX(-50%) scale(0.48) !important;
+  transform-origin: bottom center !important;
+}
+
+/* Toast & Lap Banner positioned cleanly below top rail */
+html.apex-mobile #hud-toast:not(.hud-positioned) {
+  top: 56px !important;
+  left: 50% !important;
+  transform: translateX(-50%) scale(0.78) !important;
+  transform-origin: top center !important;
+}
+html.apex-mobile #lap-banner:not(.hud-positioned) {
+  top: 66px !important;
+  left: 50% !important;
+  transform: translateX(-50%) scale(0.68) !important;
+  transform-origin: top center !important;
+}
+
+/* Drift Gauge & Countdown */
+html.apex-mobile .drift-gauge-wrap {
+  transform: scale(0.66) !important;
+}
+html.apex-mobile #countdown-banner {
+  font-size: 64px !important;
+}
+
+/* Modals fit mobile landscape viewport */
+html.apex-mobile .modal-card,
+html.apex-mobile .records-modal-card,
+html.apex-mobile .title-car-modal-card,
+html.apex-mobile .vol-modal-card {
+  max-height: 92vh !important;
+  overflow-y: auto !important;
+}
+
+/* Hide non-functional desktop file import/export controls inside Android WebView */
+html.apex-mobile #rec-export-btn,
+html.apex-mobile #rec-import-btn,
+html.apex-mobile #save-sync-btns,
+html.apex-mobile .speed-fx-setting:has(#save-sync-btns) {
+  display: none !important;
+}
+
+/* ================= MOBILE TOUCH HUD EDITOR MODE ================= */
+html.apex-mobile #race-hud.hud-edit-mode .hud-widget {
+  touch-action: none !important;
+  outline: 1.5px dashed rgba(148, 197, 255, 0.55) !important;
+  outline-offset: 2px;
+}
+html.apex-mobile #race-hud.hud-edit-mode .hud-widget.hud-selected {
+  outline: 2.5px solid #22d3ee !important;
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.45) !important;
+  z-index: 62 !important;
+}
+html.apex-mobile #race-hud.hud-edit-mode .hud-widget::after {
+  content: attr(data-scale-pct);
+  position: absolute;
+  top: -18px;
+  right: 0;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(11, 15, 26, 0.88);
+  border: 1px solid rgba(34, 211, 238, 0.65);
+  color: #22d3ee;
+  font-size: 11px;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.mobile-hud-editor-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  width: min(440px, 92vw);
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(11, 15, 26, 0.92);
+  border: 1.5px solid rgba(34, 211, 238, 0.58);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 95;
+  pointer-events: auto;
+  color: #f8fafc;
+}
+.mobile-hud-editor-bar.hidden {
+  display: none !important;
+}
+.mhe-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.mhe-badge {
+  background: rgba(34, 211, 238, 0.22);
+  color: #22d3ee;
+  border: 1px solid rgba(34, 211, 238, 0.55);
+  padding: 2px 7px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 800;
+}
+.mhe-name {
+  flex: 1;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mhe-pct {
+  font-family: monospace;
+  font-size: 13px;
+  font-weight: 900;
+  color: #22d3ee;
+}
+.mhe-scale-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mhe-step-btn {
+  width: 36px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(30, 41, 59, 0.92);
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.mhe-step-btn:active {
+  background: rgba(34, 211, 238, 0.35);
+}
+.mhe-slider {
+  flex: 1;
+  height: 28px;
+  accent-color: #22d3ee;
+}
+.mhe-actions {
+  display: flex;
+  gap: 8px;
+}
+.mhe-act-btn {
+  flex: 1;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(30, 41, 59, 0.88);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mhe-act-btn.primary {
+  background: rgba(34, 197, 94, 0.25);
+  border-color: rgba(34, 197, 94, 0.65);
+  color: #dcfce7;
+}
+.mhe-act-btn.done {
+  background: #22d3ee;
+  border-color: #22d3ee;
+  color: #0b0f1a;
+  font-weight: 900;
+}

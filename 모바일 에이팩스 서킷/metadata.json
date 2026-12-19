@@ -1,0 +1,6 @@
+{
+  "name": "APEX CIRCUIT",
+  "description": "3D 트랙 레이싱 & 드리프트 시뮬레이터 APEX CIRCUIT — 멀티터치 조작 및 오프라인 사운드 지원 안드로이드 앱",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
