@@ -1,0 +1,47 @@
+name: Deploy APEX CIRCUIT to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apex-circuit/apex-circuit/**'
+      - '모바일 에이팩스 서킷/app/src/main/assets/www/**'
+      - '.github/workflows/deploy-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Assemble dist directory (PC at /, Mobile at /mobile/)
+        run: |
+          rm -rf dist
+          mkdir -p dist/mobile
+          rsync -av \
+            --exclude='*.bat' \
+            --exclude='*.ps1' \
+            --exclude='.gitignore' \
+            --exclude='save/' \
+            --exclude='외관따놓은거/' \
+            "apex-circuit/apex-circuit/" dist/
+          rsync -av "모바일 에이팩스 서킷/app/src/main/assets/www/" dist/mobile/
+          touch dist/.nojekyll
+
+      - name: Deploy to gh-pages branch
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: ./dist
+          force_orphan: true
