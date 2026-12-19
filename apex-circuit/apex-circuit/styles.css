@@ -6926,3 +6926,15 @@ button.tsc-track:hover {
   color: #ecfdf5;
   box-shadow: 0 0 10px rgba(52, 211, 153, 0.28);
 }
+.fullscreen-toggle-btn.active {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: #38bdf8;
+  color: #f0f9ff;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.26);
+}
+.rm-rail-btn[data-fullscreen-toggle].active {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: rgba(56, 189, 248, 0.85);
+  color: #f0f9ff;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.28);
+}

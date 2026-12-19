@@ -1,4 +1,10 @@
 *.apk
 *.zip
+*.bak
+*.tmp
+node_modules/
+.DS_Store
+Thumbs.db
+desktop.ini
 .aistudio/
 모바일 에이팩스 서킷/public/

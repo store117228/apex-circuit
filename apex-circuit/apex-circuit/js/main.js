@@ -1482,11 +1482,40 @@
   }
 
   window.addEventListener('keydown', (e) => {
+    const target = e.target;
+    const isTyping = !!(
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+    );
+    if (isTyping) return;
+
+    const navKeys =
+      e.code === 'Space' ||
+      e.code === 'ArrowUp' ||
+      e.code === 'ArrowDown' ||
+      e.code === 'ArrowLeft' ||
+      e.code === 'ArrowRight';
+    if (
+      navKeys &&
+      (state.screen === 'racing' || state.screen === 'countdown' || state.screen === 'garage')
+    ) {
+      e.preventDefault();
+      if (
+        e.code === 'Space' &&
+        document.activeElement &&
+        document.activeElement.tagName === 'BUTTON'
+      ) {
+        document.activeElement.blur();
+      }
+    }
+
     keys[e.code] = true;
     sound.unlock();
 
     if (e.code === 'Space') {
-      e.preventDefault();
       if (state.screen === 'garage') {
         if (!e.repeat && !state.garageRevHold && hud.cb && hud.cb.onRevStart) {
           hud.cb.onRevStart();
@@ -2392,6 +2421,65 @@
     hud.renderTitleLobby(state);
     hud.setScreen('title');
   }
+  // Unlock Web Audio cleanly on first pointer interaction (autoplay policy)
+  window.addEventListener('pointerdown', () => {
+    sound.unlock();
+  }, { passive: true });
+
+  // Fullscreen toggle synchronization (Title bar + Race HUD rail)
+  function isDocFullscreen() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+  function syncFullscreenButtons() {
+    const active = isDocFullscreen();
+    document.querySelectorAll('[data-fullscreen-toggle]').forEach((btn) => {
+      btn.classList.toggle('active', active);
+      const lbl = btn.querySelector('[data-fullscreen-lbl]');
+      if (lbl) {
+        lbl.textContent = active ? '창모드' : '전체화면';
+      } else {
+        btn.textContent = active ? '⛶ 창모드' : '⛶ 전체화면';
+      }
+      btn.title = active ? '전체화면 종료' : '전체화면 전환';
+    });
+  }
+  function toggleDocFullscreen() {
+    const docEl = document.documentElement;
+    if (isDocFullscreen()) {
+      const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+      if (typeof exitFn === 'function') {
+        try {
+          const p = exitFn.call(document);
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (err) {}
+      }
+    } else {
+      const reqFn = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+      if (typeof reqFn === 'function') {
+        try {
+          const p = reqFn.call(docEl);
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (err) {}
+      }
+    }
+  }
+  document.querySelectorAll('[data-fullscreen-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      toggleDocFullscreen();
+      btn.blur();
+    });
+  });
+  document.addEventListener('fullscreenchange', syncFullscreenButtons);
+  document.addEventListener('webkitfullscreenchange', syncFullscreenButtons);
+  syncFullscreenButtons();
+
+  // Refresh title lobby once async static save seed completes on first visit
+  window.addEventListener('apex-save-seeded', () => {
+    if (state.screen === 'title' && hud && hud.renderTitleLobby) {
+      hud.renderTitleLobby(state);
+    }
+  });
+
   publishGameSyncState('boot');
   requestAnimationFrame(loop);
 })();

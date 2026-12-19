@@ -4,7 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>APEX CIRCUIT — 3D 트랙 레이싱</title>
-  <link rel="stylesheet" href="styles.css" />
+  <meta name="description" content="13종 실차 컨셉 물리 · 듀얼 엔진 사운드 · 피반령 와인딩 & 서킷 3D 웹 레이싱 시뮬레이터" />
+  <meta name="theme-color" content="#0b0f1a" />
+  <meta property="og:title" content="APEX CIRCUIT — 3D 트랙 레이싱" />
+  <meta property="og:description" content="13종 실차 컨셉 물리 · 듀얼 엔진 사운드 · 3D 쇼룸 차고지 & 엔진 스튜디오를 브라우저에서 바로 플레이하세요." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="stylesheet" href="./styles.css?v=1" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -27,7 +33,8 @@
         </div>
         <div class="title-top-right">
           <button type="button" id="title-records-btn" class="records-link-btn" data-open-records title="서킷별 차량 순위표 · 차량 프로필 · 기록 비교">🏆 기록실</button>
-          <a href="engine-studio.html" target="_blank" class="studio-link-btn" title="사운드 · 드리프트 · 차량 제원 통합 스튜디오">🛠️ 엔진 스튜디오</a>
+          <a href="./engine-studio.html" target="_blank" class="studio-link-btn" title="사운드 · 드리프트 · 차량 제원 통합 스튜디오">🛠️ 엔진 스튜디오</a>
+          <button type="button" id="title-fullscreen-btn" class="lowspec-quick-btn fullscreen-toggle-btn" data-fullscreen-toggle title="전체화면 전환">⛶ 전체화면</button>
           <button type="button" id="title-lowspec-btn" class="lowspec-quick-btn" data-low-spec-toggle title="저사양 모드 켜기/끄기 (노트북 최적화)">🔋 저사양 OFF</button>
           <div class="volume-control" data-vol-wrap>
             <button type="button" class="vol-trigger-btn" data-vol-toggle title="볼륨 설정 열기 (마스터 / 배기 / 충돌·효과음 · M 음소거)">
@@ -178,7 +185,7 @@
       <div class="topbar-actions">
         <div id="topbar-summary" class="topbar-summary">GT-R R35 · APEX GP 서킷</div>
         <button type="button" id="garage-records-btn" class="records-link-btn" data-open-records title="서킷별 차량 순위표 · 차량 프로필 · 기록 비교">🏆 기록실</button>
-        <a href="engine-studio.html" target="_blank" class="studio-link-btn" title="사운드 · 드리프트 · 물리 엔진 통합 튜닝 스튜디오 열기">🛠️ 엔진 스튜디오</a>
+        <a href="./engine-studio.html" target="_blank" class="studio-link-btn" title="사운드 · 드리프트 · 물리 엔진 통합 튜닝 스튜디오 열기">🛠️ 엔진 스튜디오</a>
         <button type="button" id="garage-lowspec-btn" class="lowspec-quick-btn" data-low-spec-toggle title="저사양 모드 켜기/끄기 (노트북 최적화)">🔋 저사양 OFF</button>
         <div class="volume-control" data-vol-wrap>
           <button type="button" class="vol-trigger-btn" data-vol-toggle title="볼륨 설정 열기 (마스터 / 배기 / 충돌·효과음 · M 음소거)">
@@ -616,6 +623,10 @@
         <span class="rm-rail-ico">🔋</span>
         <span class="rm-rail-lbl" data-low-spec-lbl>저사양</span>
       </button>
+      <button type="button" id="hud-btn-fullscreen" class="rm-rail-btn" data-fullscreen-toggle title="전체화면 전환">
+        <span class="rm-rail-ico">⛶</span>
+        <span class="rm-rail-lbl" data-fullscreen-lbl>전체화면</span>
+      </button>
     </div>
 
     <!-- OPTIONAL DETAIL WIDGETS (HIDDEN BY DEFAULT, TOGGLED VIA 📊 상세 계측) -->
@@ -810,7 +821,7 @@
             <span>변경 즉시 현재 주행 차량에 적용됩니다 · <kbd>T</kbd> TCS 전환</span>
           </div>
           <div class="pit-head-actions">
-            <a href="engine-studio.html" target="_blank" class="studio-link-btn" title="차량 제원·기어비·사운드·물리 엔진 스튜디오 열기">🛠️ 엔진 스튜디오</a>
+            <a href="./engine-studio.html" target="_blank" class="studio-link-btn" title="차량 제원·기어비·사운드·물리 엔진 스튜디오 열기">🛠️ 엔진 스튜디오</a>
             <button id="pit-reset-btn" type="button" class="secondary-btn rec-pit-reset-btn">순정 초기화</button>
           </div>
         </div>
@@ -1145,21 +1156,21 @@
     </div>
   </div>
 
-  <!-- Scripts in strict dependency order (no ES modules so file:// works cleanly) -->
-  <script src="js/save-sync.js"></script>
-  <script src="vendor/three.min.js"></script>
-  <script src="js/tracks.js"></script>
-  <script src="js/cars.js"></script>
-  <script src="js/cars-config.js"></script>
-  <script src="js/physics-config.js"></script>
-  <script src="js/physics.js"></script>
-  <script src="js/engine-sound-config.js"></script>
-  <script src="js/audio.js"></script>
-  <script src="js/car-fascia-assets.js"></script>
-  <script src="js/renderer.js"></script>
-  <script src="js/ai.js"></script>
-  <script src="js/records.js"></script>
-  <script src="js/hud.js"></script>
-  <script src="js/main.js"></script>
+  <!-- Scripts in strict dependency order (relative paths for Cloudflare Pages & file://) -->
+  <script src="./js/save-sync.js?v=1"></script>
+  <script src="./vendor/three.min.js?v=1"></script>
+  <script src="./js/tracks.js?v=1"></script>
+  <script src="./js/cars.js?v=1"></script>
+  <script src="./js/cars-config.js?v=1"></script>
+  <script src="./js/physics-config.js?v=1"></script>
+  <script src="./js/physics.js?v=1"></script>
+  <script src="./js/engine-sound-config.js?v=1"></script>
+  <script src="./js/audio.js?v=1"></script>
+  <script src="./js/car-fascia-assets.js?v=1"></script>
+  <script src="./js/renderer.js?v=1"></script>
+  <script src="./js/ai.js?v=1"></script>
+  <script src="./js/records.js?v=1"></script>
+  <script src="./js/hud.js?v=1"></script>
+  <script src="./js/main.js?v=1"></script>
 </body>
 </html>

@@ -187,7 +187,7 @@
     }
     audioBundlePromise = new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = 'assets/audio/audio-bundle.js';
+      script.src = './assets/audio/audio-bundle.js';
       script.async = true;
       script.onload = () => {
         if (ApexGP.AudioBundle) {
@@ -199,7 +199,7 @@
       };
       script.onerror = () => {
         audioBundlePromise = null;
-        reject(new Error('Failed to load assets/audio/audio-bundle.js'));
+        reject(new Error('Failed to load ./assets/audio/audio-bundle.js'));
       };
       (document.head || document.body || document.documentElement).appendChild(script);
     });
@@ -1176,8 +1176,8 @@
       const ctx = this.ctx;
 
       Promise.all([
-        fetchDecodeAudio(ctx, 'assets/audio/skid_sustain.mp3'),
-        fetchDecodeAudio(ctx, 'assets/audio/skid_chirp.mp3')
+        fetchDecodeAudio(ctx, './assets/audio/skid_sustain.mp3'),
+        fetchDecodeAudio(ctx, './assets/audio/skid_chirp.mp3')
       ])
         .then(([rawSustain, rawChirp]) => {
           if (!this.ctx || this.ctx !== ctx) return;
@@ -1212,7 +1212,7 @@
       if (this.dirtSampleLoading || this.dirtSampleReady || !this.ctx) return;
       this.dirtSampleLoading = true;
       const ctx = this.ctx;
-      fetchDecodeAudio(ctx, 'assets/audio/offtrack_dirt.mp3')
+      fetchDecodeAudio(ctx, './assets/audio/offtrack_dirt.mp3')
         .then((rawDirt) => {
           if (!this.ctx || this.ctx !== ctx) return;
           const dirtLoop = buildSeamlessLoopBuffer(ctx, rawDirt, 0.18, 1.65, 0.22, 0.78);
