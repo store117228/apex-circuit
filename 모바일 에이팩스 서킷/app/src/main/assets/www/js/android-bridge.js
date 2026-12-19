@@ -1,6 +1,7 @@
 /* =====================================================================
    APEX CIRCUIT — Android Mobile Runtime & Native Touch Bridge
-   Separates Mobile HUD storage from PC and exposes native pad editor.
+   Separates Mobile HUD storage from PC, enforces AT-only & 60fps mobile UX,
+   and provides the in-race popup menu + native pad editor bridge.
    ===================================================================== */
 (function () {
   'use strict';
@@ -66,9 +67,7 @@
     KeyC: 'c',
     KeyR: 'r',
     KeyT: 't',
-    KeyG: 'g',
-    KeyE: 'e',
-    KeyQ: 'q',
+    KeyL: 'l',
     KeyM: 'm',
     KeyB: 'b',
     KeyH: 'h',
@@ -87,6 +86,18 @@
       cancelable: true
     });
     window.dispatchEvent(ev);
+  }
+
+  function closeInRaceMenuPopup() {
+    var backdrop = document.getElementById('hud-mobile-menu-backdrop');
+    var moreBtn = document.getElementById('hud-mobile-more-btn');
+    if (backdrop && !backdrop.classList.contains('hidden')) {
+      backdrop.classList.add('hidden');
+      if (moreBtn) moreBtn.classList.remove('active');
+      reportStateNow();
+      return true;
+    }
+    return false;
   }
 
   window.ApexTouchInput = {
@@ -114,6 +125,12 @@
       setTimeout(function () {
         fireKey('keyup', code);
       }, 40);
+    },
+    isInRaceMenuOpen: function () {
+      return isVisible('hud-mobile-menu-backdrop');
+    },
+    closeInRaceMenu: function () {
+      return closeInRaceMenuPopup();
     },
     exitHudEditMode: function () {
       var hudEditBtn = document.getElementById('hud-edit-btn');
@@ -159,6 +176,18 @@
     }
   };
 
+  // Intercept Escape (Android Back) when the in-race menu popup is open
+  window.addEventListener(
+    'keydown',
+    function (e) {
+      if (e.code === 'Escape' && closeInRaceMenuPopup()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    },
+    true
+  );
+
   // 3. Report active game screen & HUD edit mode to Android host.
   var lastReported = '';
   var lastHudEditing = null;
@@ -170,7 +199,12 @@
   }
 
   function detectGameScreen() {
-    if (isVisible('records-modal') || isVisible('volume-mixer-modal') || isVisible('title-car-modal')) {
+    if (
+      isVisible('hud-mobile-menu-backdrop') ||
+      isVisible('records-modal') ||
+      isVisible('volume-mixer-modal') ||
+      isVisible('title-car-modal')
+    ) {
       return 'modal';
     }
     if (isVisible('finish-modal')) return 'finish';
@@ -229,15 +263,111 @@
 
   function injectMobileQuickRailButtons() {
     var rail = document.getElementById('hud-quick-rail');
-    if (!rail || document.getElementById('hud-mobile-pad-btn')) return;
+    if (!rail || document.getElementById('hud-mobile-more-btn')) return;
+
+    var raceHud = document.getElementById('race-hud');
+    if (!raceHud) return;
+
+    // Sync live ON/OFF visual state for driving option toggles inside the popup
+    function syncMenuOptionStates() {
+      var opts = window.ApexMobileOptions || {};
+      var lineBtn = document.getElementById('hud-mobile-line-btn');
+      var tcsBtn = document.getElementById('hud-mobile-tcs-btn');
+      var detailBtn = document.getElementById('hud-btn-detail');
+      var lowspecBtn = document.getElementById('hud-btn-lowspec');
+
+      if (lineBtn) {
+        var lineOn = opts.showRacingLine !== false;
+        lineBtn.classList.toggle('opt-on', lineOn);
+        var lineLbl = lineBtn.querySelector('.rm-rail-lbl');
+        if (lineLbl) lineLbl.textContent = lineOn ? '라인 ON' : '라인 OFF';
+      }
+      if (tcsBtn) {
+        var tcsLamp = document.getElementById('hud-tcs-lamp');
+        var tcsOn =
+          opts.tcsEnabled !== undefined
+            ? !!opts.tcsEnabled
+            : !(tcsLamp && tcsLamp.classList.contains('off'));
+        tcsBtn.classList.toggle('opt-on', tcsOn);
+        var tcsLbl = tcsBtn.querySelector('.rm-rail-lbl');
+        if (tcsLbl) tcsLbl.textContent = tcsOn ? 'TCS ON' : 'TCS OFF';
+      }
+      if (detailBtn) {
+        var detOn = detailBtn.classList.contains('active');
+        detailBtn.classList.toggle('opt-on', detOn);
+        var detLbl = detailBtn.querySelector('.rm-rail-lbl');
+        if (detLbl) detLbl.textContent = detOn ? '코스맵 ON' : '코스맵 OFF';
+      }
+      if (lowspecBtn) {
+        var lowOn = lowspecBtn.classList.contains('active');
+        lowspecBtn.classList.toggle('opt-on', lowOn);
+      }
+    }
+
+    // Build grouped, slim centered popup modal with backdrop for in-race menu (pauses race)
+    var backdrop = document.getElementById('hud-mobile-menu-backdrop');
+    if (!backdrop) {
+      backdrop = document.createElement('div');
+      backdrop.id = 'hud-mobile-menu-backdrop';
+      backdrop.className = 'mobile-menu-backdrop hidden';
+
+      var card = document.createElement('div');
+      card.id = 'hud-mobile-more-menu';
+      card.className = 'mobile-more-menu';
+
+      var head = document.createElement('div');
+      head.className = 'mobile-menu-head';
+      head.innerHTML =
+        '<div class="mobile-menu-title"><span class="mobile-pause-pill">⏸ 일시정지</span> 주행 메뉴</div>' +
+        '<button type="button" id="hud-mobile-menu-close" class="mobile-menu-close" aria-label="계속 주행">▶ 계속</button>';
+
+      var secActionsTitle = document.createElement('div');
+      secActionsTitle.className = 'mobile-menu-sec-title';
+      secActionsTitle.textContent = '메뉴';
+
+      var actionsGrid = document.createElement('div');
+      actionsGrid.id = 'hud-mobile-menu-grid';
+      actionsGrid.className = 'mobile-menu-grid';
+
+      var secOptsTitle = document.createElement('div');
+      secOptsTitle.className = 'mobile-menu-sec-title';
+      secOptsTitle.textContent = '주행 옵션';
+
+      var optsGrid = document.createElement('div');
+      optsGrid.id = 'hud-mobile-options-grid';
+      optsGrid.className = 'mobile-menu-grid mobile-options-grid';
+
+      card.appendChild(head);
+      card.appendChild(secActionsTitle);
+      card.appendChild(actionsGrid);
+      card.appendChild(secOptsTitle);
+      card.appendChild(optsGrid);
+      backdrop.appendChild(card);
+      (document.body || raceHud).appendChild(backdrop);
+
+      backdrop.addEventListener('click', function (e) {
+        if (e.target === backdrop) {
+          closeInRaceMenuPopup();
+        }
+      });
+      var closeX = head.querySelector('#hud-mobile-menu-close');
+      if (closeX) {
+        closeX.addEventListener('click', function () {
+          closeInRaceMenuPopup();
+        });
+      }
+    }
+
+    var menuGrid = document.getElementById('hud-mobile-menu-grid');
+    var optionsGrid = document.getElementById('hud-mobile-options-grid');
 
     var padBtn = createQuickActionBtn(
       'hud-mobile-pad-btn',
       '🎮',
-      '패드',
+      '패드 편집',
       '터치 버튼 위치·크기 편집',
       function () {
-        closeMoreMenu();
+        closeInRaceMenuPopup();
         window.ApexTouchInput.releaseAll();
         if (window.ApexAndroidBridge && typeof window.ApexAndroidBridge.openPadEditor === 'function') {
           try {
@@ -254,176 +384,137 @@
       '복귀',
       '트랙 중앙 복귀',
       function () {
-        closeMoreMenu();
+        closeInRaceMenuPopup();
         window.ApexTouchInput.pressOnce('KeyR');
       }
     );
 
     var moreBtn = createQuickActionBtn(
       'hud-mobile-more-btn',
-      '⋯',
-      '더보기',
-      '추가 기능 및 설정 열기',
+      '☰',
+      '메뉴',
+      '주행 메뉴 팝업 열기',
       function () {
-        var menu = document.getElementById('hud-mobile-more-menu');
-        if (!menu) return;
-        var nextOpen = menu.classList.contains('hidden');
-        menu.classList.toggle('hidden', !nextOpen);
+        var bd = document.getElementById('hud-mobile-menu-backdrop');
+        if (!bd) return;
+        var nextOpen = bd.classList.contains('hidden');
+        bd.classList.toggle('hidden', !nextOpen);
         moreBtn.classList.toggle('active', nextOpen);
+        if (nextOpen) {
+          window.ApexTouchInput.releaseAll();
+          syncMenuOptionStates();
+        }
+        reportStateNow();
       }
     );
     moreBtn.classList.add('rm-rail-mobile-more');
 
-    var raceHud = document.getElementById('race-hud');
-    var moreMenu = document.getElementById('hud-mobile-more-menu');
-    if (!moreMenu && raceHud) {
-      moreMenu = document.createElement('div');
-      moreMenu.id = 'hud-mobile-more-menu';
-      moreMenu.className = 'mobile-more-menu hidden';
-      raceHud.appendChild(moreMenu);
-    }
-
-    function closeMoreMenu() {
-      var menu = document.getElementById('hud-mobile-more-menu');
-      if (menu) menu.classList.add('hidden');
-      moreBtn.classList.remove('active');
-    }
-
-    // Relocate secondary buttons into 2-column popover drawer
-    var secondarySelectors = [
-      '#hud-btn-pit',
-      '#hud-btn-detail',
-      '#hud-edit-btn',
-      '.rm-rail-vol',
-      '#hud-btn-hide',
-      '#hud-btn-lowspec',
-      '#hud-save-default-btn',
-      '#hud-reset-btn',
-      '#hud-ta-result-btn'
-    ];
-    if (moreMenu) {
-      secondarySelectors.forEach(function (sel) {
-        var el = rail.querySelector(sel);
-        if (el) {
-          el.addEventListener('click', function () {
-            closeMoreMenu();
-          });
-          moreMenu.appendChild(el);
-        }
-      });
-
-      // Add mobile-accessible toggles for Racing Line (L), TCS (T), and AT/MT (G)
-      moreMenu.appendChild(
-        createQuickActionBtn(
-          'hud-mobile-line-btn',
-          '🛣️',
-          '라인',
-          '레이싱 라인 표시/숨김',
-          function () {
-            window.ApexTouchInput.pressOnce('KeyL');
-            closeMoreMenu();
-          }
-        )
-      );
-      moreMenu.appendChild(
-        createQuickActionBtn(
-          'hud-mobile-tcs-btn',
-          '⚙️',
-          'TCS',
-          'TCS 차체 자세제어 토글',
-          function () {
-            window.ApexTouchInput.pressOnce('KeyT');
-            closeMoreMenu();
-          }
-        )
-      );
-      moreMenu.appendChild(
-        createQuickActionBtn(
-          'hud-mobile-trans-btn',
-          '🔀',
-          'AT/MT',
-          '자동/수동 변속 전환',
-          function () {
-            window.ApexTouchInput.pressOnce('KeyG');
-            closeMoreMenu();
-          }
-        )
-      );
-    }
-
-    // Keep 5 primary buttons visible in slim top-right rail: 차고, 시점, 복귀, 패드, 더보기
     var escBtn = document.getElementById('hud-esc-btn');
     var camBtn = document.getElementById('hud-btn-cam');
     var oldSep = rail.querySelector('.rm-rail-sep');
     if (oldSep) oldSep.remove();
-    if (escBtn) {
-      var escLbl = escBtn.querySelector('.rm-rail-lbl');
-      if (escLbl) escLbl.textContent = '차고';
-      rail.appendChild(escBtn);
+
+    // Hide duplicate HUD save/reset buttons from the popup (kept inside HUD Edit Mode bar)
+    ['#hud-save-default-btn', '#hud-reset-btn'].forEach(function (sel) {
+      var dup = rail.querySelector(sel);
+      if (dup) dup.style.display = 'none';
+    });
+
+    // Group 1: Main Actions (close popup on tap)
+    if (menuGrid) {
+      if (escBtn) {
+        var escLbl = escBtn.querySelector('.rm-rail-lbl');
+        if (escLbl) escLbl.textContent = '차고지';
+        escBtn.addEventListener('click', function () {
+          closeInRaceMenuPopup();
+        });
+        menuGrid.appendChild(escBtn);
+      }
+
+      ['#hud-btn-pit'].forEach(function (sel) {
+        var el = rail.querySelector(sel);
+        if (el) {
+          el.addEventListener('click', function () {
+            closeInRaceMenuPopup();
+          });
+          menuGrid.appendChild(el);
+        }
+      });
+
+      menuGrid.appendChild(padBtn);
+
+      ['#hud-edit-btn', '.rm-rail-vol', '#hud-ta-result-btn'].forEach(function (sel) {
+        var el = rail.querySelector(sel);
+        if (el) {
+          el.addEventListener('click', function () {
+            closeInRaceMenuPopup();
+          });
+          menuGrid.appendChild(el);
+        }
+      });
     }
+
+    // Group 2: Driving Options (live ON/OFF toggles; stay open for quick multi-toggle except UI 숨김)
+    if (optionsGrid) {
+      var detailBtn = rail.querySelector('#hud-btn-detail');
+      if (detailBtn) {
+        detailBtn.addEventListener('click', function () {
+          setTimeout(syncMenuOptionStates, 20);
+        });
+        optionsGrid.appendChild(detailBtn);
+      }
+
+      optionsGrid.appendChild(
+        createQuickActionBtn(
+          'hud-mobile-line-btn',
+          '🛣️',
+          '라인 ON',
+          '레이싱 라인 표시/숨김',
+          function () {
+            window.ApexTouchInput.pressOnce('KeyL');
+            setTimeout(syncMenuOptionStates, 60);
+          }
+        )
+      );
+
+      optionsGrid.appendChild(
+        createQuickActionBtn(
+          'hud-mobile-tcs-btn',
+          '⚙️',
+          'TCS ON',
+          'TCS 차체 자세제어 토글',
+          function () {
+            window.ApexTouchInput.pressOnce('KeyT');
+            setTimeout(syncMenuOptionStates, 60);
+          }
+        )
+      );
+
+      var lowspecBtn = rail.querySelector('#hud-btn-lowspec');
+      if (lowspecBtn) {
+        lowspecBtn.addEventListener('click', function () {
+          setTimeout(syncMenuOptionStates, 20);
+        });
+        optionsGrid.appendChild(lowspecBtn);
+      }
+
+      var hideBtn = rail.querySelector('#hud-btn-hide');
+      if (hideBtn) {
+        hideBtn.addEventListener('click', function () {
+          closeInRaceMenuPopup();
+        });
+        optionsGrid.appendChild(hideBtn);
+      }
+    }
+
+    // Keep ONLY 3 compact floating buttons in top-right rail: 시점, 복귀, 메뉴
     if (camBtn) {
       var camLbl = camBtn.querySelector('.rm-rail-lbl');
       if (camLbl) camLbl.textContent = '시점';
       rail.appendChild(camBtn);
     }
     rail.appendChild(recoverBtn);
-    rail.appendChild(padBtn);
     rail.appendChild(moreBtn);
-
-    // Close popover when tapping outside
-    document.addEventListener('pointerdown', function (e) {
-      if (!moreMenu || moreMenu.classList.contains('hidden')) return;
-      if (moreMenu.contains(e.target) || moreBtn.contains(e.target)) return;
-      closeMoreMenu();
-    });
-
-    // Add manual transmission paddle buttons (visible only when #hud-uni-trans === 'MT')
-    injectMobileMtPaddles();
-  }
-
-  function injectMobileMtPaddles() {
-    var raceHud = document.getElementById('race-hud');
-    if (!raceHud || document.getElementById('mobile-mt-paddles')) return;
-
-    var wrap = document.createElement('div');
-    wrap.id = 'mobile-mt-paddles';
-    wrap.className = 'mobile-mt-paddles hidden';
-
-    var downBtn = document.createElement('button');
-    downBtn.type = 'button';
-    downBtn.className = 'mt-paddle-btn down';
-    downBtn.textContent = '− 기어';
-    downBtn.addEventListener('pointerdown', function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      window.ApexTouchInput.pressOnce('KeyQ');
-    });
-
-    var upBtn = document.createElement('button');
-    upBtn.type = 'button';
-    upBtn.className = 'mt-paddle-btn up';
-    upBtn.textContent = '+ 기어';
-    upBtn.addEventListener('pointerdown', function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      window.ApexTouchInput.pressOnce('KeyE');
-    });
-
-    wrap.appendChild(downBtn);
-    wrap.appendChild(upBtn);
-    raceHud.appendChild(wrap);
-
-    var transEl = document.getElementById('hud-uni-trans');
-    function syncMtVisibility() {
-      if (!transEl) return;
-      var isMt = (transEl.textContent || '').trim().toUpperCase() === 'MT';
-      wrap.classList.toggle('hidden', !isMt);
-    }
-    if (transEl) {
-      syncMtVisibility();
-      var transObs = new MutationObserver(syncMtVisibility);
-      transObs.observe(transEl, { childList: true, characterData: true, subtree: true });
-    }
   }
 
   function injectMobileGarageTabs() {
@@ -496,7 +587,7 @@
       specTitle.textContent = 'AI 시뮬레이션 관전 · 카드 또는 3D 차량 탭으로 시점 전환';
     }
 
-    // Replace PC-only wording ("노트북 최적화", "Esc", "휠") in titles/labels
+    // Replace PC-only wording ("노트북 최적화", "클릭", "Esc", "휠") in titles/labels
     var els = document.querySelectorAll('[title], .vol-ch-sub, .rec-tune-title-wrap span');
     els.forEach(function (el) {
       if (el.title && el.title.indexOf('노트북 최적화') !== -1) {
@@ -506,7 +597,7 @@
         el.textContent = el.textContent.replace(/노트북 최적화/g, '모바일 최적화');
       }
       if (el.parentElement && el.parentElement.classList && el.parentElement.classList.contains('rec-tune-title-wrap')) {
-        el.textContent = '변경 즉시 현재 주행 차량에 적용됩니다 · 상단 더보기에서 TCS 전환';
+        el.textContent = '변경 즉시 현재 주행 차량에 적용됩니다 · 메뉴 팝업에서 TCS 전환';
       }
     });
 
@@ -518,7 +609,7 @@
 
     var lowSpecOnBtn = document.querySelector('[data-low-spec="on"]');
     if (lowSpecOnBtn) {
-      lowSpecOnBtn.textContent = '켜기 (권장·발열/배터리 절약)';
+      lowSpecOnBtn.textContent = '켜기 (발열·배터리 절약)';
     }
 
     var lapBannerResultBtn = document.getElementById('lap-banner-result-btn');
@@ -546,21 +637,6 @@
     injectMobileGarageTabs();
     applyMobileCopyCleanup();
 
-    // Open engine-studio.html in the same WebView instead of popup tab
-    document.addEventListener(
-      'click',
-      function (e) {
-        var anchor = e.target && e.target.closest ? e.target.closest('a[target="_blank"]') : null;
-        if (!anchor) return;
-        var href = anchor.getAttribute('href') || '';
-        if (href && href.indexOf('http://') !== 0 && href.indexOf('https://') !== 0) {
-          e.preventDefault();
-          window.location.href = href;
-        }
-      },
-      true
-    );
-
     // Disable browser context menu during touch play
     window.addEventListener('contextmenu', function (e) {
       e.preventDefault();
@@ -572,6 +648,7 @@
       'title-map-panel',
       'garage-overlay',
       'race-hud',
+      'hud-mobile-menu-backdrop',
       'spectator-panel',
       'finish-modal',
       'records-modal',

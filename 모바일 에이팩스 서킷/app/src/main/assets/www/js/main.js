@@ -122,7 +122,7 @@
     garageRevHold: false,
     garageAudioTimer: 0,
     tcsEnabled: initialDrivePrefs.tcsEnabled !== false,
-    manualGear: !!initialDrivePrefs.manualGear,
+    manualGear: window.APEX_MOBILE ? false : !!initialDrivePrefs.manualGear,
     taAutoResult: (() => {
       try {
         const legacy = localStorage.getItem('apex_circuit_ta_auto_result_v1');
@@ -679,7 +679,7 @@
   function applyDrivePrefsObj(prefs, persistActive) {
     const p = Object.assign({}, FACTORY_DRIVE_PREFS, prefs || {});
     state.tcsEnabled = p.tcsEnabled !== false;
-    state.manualGear = !!p.manualGear;
+    state.manualGear = window.APEX_MOBILE ? false : !!p.manualGear;
     state.taAutoResult = p.taAutoResult !== false;
     state.lowSpecMode = !!p.lowSpecMode;
     if (p.speedFxLevel === 'off' || p.speedFxLevel === 'subtle' || p.speedFxLevel === 'strong') {
@@ -1569,6 +1569,11 @@
         hud.showToast(muted ? '사운드: 음소거' : '사운드: 켜짐');
       }
     } else if (e.code === 'KeyG' && state.screen === 'racing') {
+      if (window.APEX_MOBILE) {
+        state.manualGear = false;
+        state.playerPhys.manualGear = false;
+        return;
+      }
       state.manualGear = !state.playerPhys.manualGear;
       state.playerPhys.manualGear = state.manualGear;
       state.playerPhys.autoOverrideTimer = 0;
@@ -1578,9 +1583,9 @@
       );
 
     } else if (e.code === 'KeyE' && state.screen === 'racing') {
-      state.playerPhys.shiftUp();
+      if (!window.APEX_MOBILE) state.playerPhys.shiftUp();
     } else if (e.code === 'KeyQ' && state.screen === 'racing') {
-      state.playerPhys.shiftDown();
+      if (!window.APEX_MOBILE) state.playerPhys.shiftDown();
     } else if (isSpectatorBattleMode() && state.screen !== 'garage' && state.screen !== 'title') {
       const cnt = state.aiDrivers.length;
       const digitMap = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Digit6: 5, Digit7: 6 };
@@ -2186,14 +2191,24 @@
   let fpsLastShown = -1;
   let fpsLastResShown = '';
   let bridgeStatsLastSent = 0;
+  const MOBILE_TARGET_FPS = 60;
+  const MOBILE_FRAME_MS = 1000 / MOBILE_TARGET_FPS;
+  let lastMobileRenderAt = 0;
 
   function loop(now) {
     requestAnimationFrame(loop);
+    if (window.APEX_MOBILE) {
+      if (lastMobileRenderAt > 0 && (now - lastMobileRenderAt) < (MOBILE_FRAME_MS - 0.75)) {
+        return;
+      }
+      lastMobileRenderAt = now;
+    }
 
     fpsFrames += 1;
     const fpsElapsed = now - fpsLastSample;
     if (fpsElapsed >= 250) {
-      const fps = Math.round((fpsFrames * 1000) / Math.max(1, fpsElapsed));
+      const rawFps = Math.round((fpsFrames * 1000) / Math.max(1, fpsElapsed));
+      const fps = window.APEX_MOBILE ? Math.min(60, rawFps) : rawFps;
       fpsFrames = 0;
       fpsLastSample = now;
       const rw = canvas ? canvas.width : 0;
@@ -2220,7 +2235,16 @@
       return;
     }
 
-    const recordsModalPaused = !!(hud.isRecordsModalOpen && hud.isRecordsModalOpen());
+    window.ApexMobileOptions = {
+      tcsEnabled: !!state.tcsEnabled,
+      showRacingLine: !!(world && world.showRacingLine)
+    };
+    const mobileMenuPaused = !!(
+      window.ApexTouchInput &&
+      typeof window.ApexTouchInput.isInRaceMenuOpen === 'function' &&
+      window.ApexTouchInput.isInRaceMenuOpen()
+    );
+    const recordsModalPaused = !!(hud.isRecordsModalOpen && hud.isRecordsModalOpen()) || mobileMenuPaused || !!hud.hudEditMode;
 
     if (state.screen === 'countdown' && !recordsModalPaused) {
       state.countdownTimer -= frameDt;

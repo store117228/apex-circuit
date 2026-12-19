@@ -23,7 +23,8 @@
     unified: 0.48,
     minimap: 0.58,
     lap_banner: 0.68,
-    hud_toast: 0.78
+    hud_toast: 0.78,
+    drift_gauge: 0.68
   };
   const HUD_WIDGET_LABELS = {
     timing: '타이밍 바',
@@ -32,7 +33,8 @@
     unified: '통합 계기판',
     minimap: '전체 코스맵',
     lap_banner: '랩 완주 팝업',
-    hud_toast: '알림 팝업'
+    hud_toast: '알림 팝업',
+    drift_gauge: '드리프트 게이지'
   };
 
   function buildCarThumbSVG(car, paintHex) {
@@ -647,17 +649,39 @@
       const scaledH = baseH * effScale;
       const clampedLeft = Math.max(4, Math.min(window.innerWidth - scaledW - 4, left));
       const clampedTop = Math.max(4, Math.min(window.innerHeight - scaledH - 4, top));
-      return {
+      const res = {
         left: Math.round(clampedLeft),
         top: Math.round(clampedTop),
         scale: Number(effScale.toFixed(3))
       };
+      if (el && el.dataset && el.dataset.hudWidget === 'drift_gauge') {
+        const centerX = clampedLeft + scaledW * 0.5;
+        const side = centerX > window.innerWidth * 0.5 ? 'right' : 'left';
+        const rawInset = side === 'right' ? window.innerWidth - scaledW - clampedLeft : clampedLeft;
+        const maxInset = Math.max(4, window.innerWidth * 0.5 - scaledW * 0.5);
+        res.edgeInset = Math.round(Math.max(4, Math.min(maxInset, rawInset)));
+        res.editSide = side;
+      }
+      return res;
     }
 
     applyWidgetLayout(el, cfg) {
       if (!el || !cfg) return;
       el.classList.add('hud-positioned');
-      el.style.left = `${cfg.left}px`;
+      let effLeft = cfg.left;
+      if (el.dataset && el.dataset.hudWidget === 'drift_gauge' && isFinite(cfg.edgeInset)) {
+        const scaledW = (el.offsetWidth || 176) * (cfg.scale || 1);
+        const side = el.classList.contains('hud-dragging')
+          ? (cfg.editSide || this.lastDriftGaugeSide || 'left')
+          : (this.lastDriftGaugeSide || cfg.editSide || 'left');
+        if (!el.classList.contains('hud-dragging')) {
+          effLeft =
+            side === 'right'
+              ? Math.max(4, Math.min(window.innerWidth - scaledW - 4, Math.round(window.innerWidth - scaledW - cfg.edgeInset)))
+              : Math.max(4, Math.min(window.innerWidth - scaledW - 4, Math.round(cfg.edgeInset)));
+        }
+      }
+      el.style.left = `${effLeft}px`;
       el.style.top = `${cfg.top}px`;
       el.style.right = 'auto';
       el.style.bottom = 'auto';
@@ -675,6 +699,9 @@
         const saved = id ? this.hudLayout[id] : null;
         if (saved && isFinite(saved.left) && isFinite(saved.top)) {
           const clamped = this.clampWidgetRect(el, saved.left, saved.top, saved.scale || 1);
+          if (id === 'drift_gauge' && isFinite(saved.edgeInset)) {
+            clamped.edgeInset = saved.edgeInset;
+          }
           this.hudLayout[id] = clamped;
           this.applyWidgetLayout(el, clamped);
         }
@@ -751,9 +778,10 @@
       bar.id = 'mobile-hud-editor-bar';
       bar.className = 'mobile-hud-editor-bar hidden';
       bar.innerHTML =
-        '<div class="mhe-head">' +
-          '<span class="mhe-badge">HUD 편집</span>' +
-          '<strong id="mhe-widget-name" class="mhe-name">위젯을 탭해 선택하세요</strong>' +
+        '<div class="mhe-head" id="mhe-drag-handle" title="드래그해 편집 바 이동">' +
+          '<span class="mhe-grip" aria-hidden="true">⋮⋮</span>' +
+          '<span class="mhe-badge">HUD</span>' +
+          '<strong id="mhe-widget-name" class="mhe-name">위젯을 탭해 선택</strong>' +
           '<span id="mhe-scale-val" class="mhe-pct">100%</span>' +
         '</div>' +
         '<div class="mhe-scale-row">' +
@@ -762,13 +790,61 @@
           '<button type="button" id="mhe-scale-plus" class="mhe-step-btn" aria-label="크기 확대">+</button>' +
         '</div>' +
         '<div class="mhe-actions">' +
-          '<button type="button" id="mhe-reset-btn" class="mhe-act-btn">↺ 모바일 기본</button>' +
+          '<button type="button" id="mhe-reset-btn" class="mhe-act-btn">↺ 기본</button>' +
           '<button type="button" id="mhe-save-btn" class="mhe-act-btn primary">💾 저장</button>' +
           '<button type="button" id="mhe-done-btn" class="mhe-act-btn done">✓ 완료</button>' +
         '</div>';
 
       bar.addEventListener('pointerdown', (e) => e.stopPropagation());
       this.el.raceHud.appendChild(bar);
+
+      // Make the compact HUD editor bar draggable anywhere on screen
+      const dragHandle = bar.querySelector('#mhe-drag-handle');
+      if (dragHandle) {
+        let barDrag = null;
+        dragHandle.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 && e.pointerType === 'mouse') return;
+          e.preventDefault();
+          e.stopPropagation();
+          const rect = bar.getBoundingClientRect();
+          bar.style.left = `${Math.round(rect.left)}px`;
+          bar.style.top = `${Math.round(rect.top)}px`;
+          bar.style.bottom = 'auto';
+          bar.style.transform = 'none';
+          bar.classList.add('mhe-dragging');
+          barDrag = {
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            origLeft: rect.left,
+            origTop: rect.top,
+            w: rect.width,
+            h: rect.height
+          };
+          try {
+            if (dragHandle.setPointerCapture) dragHandle.setPointerCapture(e.pointerId);
+          } catch (err) {}
+        });
+        dragHandle.addEventListener('pointermove', (e) => {
+          if (!barDrag || e.pointerId !== barDrag.pointerId) return;
+          const nextL = Math.max(4, Math.min(window.innerWidth - barDrag.w - 4, barDrag.origLeft + (e.clientX - barDrag.startX)));
+          const nextT = Math.max(4, Math.min(window.innerHeight - barDrag.h - 4, barDrag.origTop + (e.clientY - barDrag.startY)));
+          bar.style.left = `${Math.round(nextL)}px`;
+          bar.style.top = `${Math.round(nextT)}px`;
+        });
+        const endBarDrag = (e) => {
+          if (!barDrag || (e.pointerId !== undefined && e.pointerId !== barDrag.pointerId)) return;
+          bar.classList.remove('mhe-dragging');
+          try {
+            if (dragHandle.hasPointerCapture && dragHandle.hasPointerCapture(barDrag.pointerId)) {
+              dragHandle.releasePointerCapture(barDrag.pointerId);
+            }
+          } catch (err) {}
+          barDrag = null;
+        };
+        dragHandle.addEventListener('pointerup', endBarDrag);
+        dragHandle.addEventListener('pointercancel', endBarDrag);
+      }
       this._mobileInspectorBar = bar;
       this._mheNameEl = bar.querySelector('#mhe-widget-name');
       this._mheValEl = bar.querySelector('#mhe-scale-val');
@@ -899,6 +975,7 @@
           this.el.toast.classList.remove('hidden');
         }
         this.applyAllHudLayouts();
+        this.drawDriftGauge(null);
         if (IS_MOBILE_HUD) {
           const defaultSel =
             this._selectedHudWidgetEl ||
@@ -920,6 +997,9 @@
         }
         if (this.el.lapBanner && this.lapBannerTimer <= 0) {
           this.el.lapBanner.classList.add('hidden');
+        }
+        if (this.el.driftGaugeWrap && !this._lastDriftActive) {
+          this.el.driftGaugeWrap.classList.remove('visible');
         }
         this.saveHudLayout();
         if (!silent) {
@@ -1039,6 +1119,10 @@
         } catch (err) {}
 
         if (finished.id && finished.latestCfg) {
+          if (finished.id === 'drift_gauge' && finished.latestCfg.editSide) {
+            this.lastDriftGaugeSide = finished.latestCfg.editSide;
+            this.drawDriftGauge(null);
+          }
           this.hudLayout[finished.id] = finished.latestCfg;
           this.saveHudLayout();
         }
@@ -1054,7 +1138,7 @@
         el.addEventListener('pointerdown', (e) => {
           if (e.button !== 0 && e.pointerType === 'mouse') return;
           if (IS_MOBILE_HUD && !this.hudEditMode) return;
-          if ((id === 'lap_banner' || id === 'hud_toast') && !this.hudEditMode) return;
+          if ((id === 'lap_banner' || id === 'hud_toast' || id === 'drift_gauge') && !this.hudEditMode) return;
           e.preventDefault();
 
           const rect = el.getBoundingClientRect();
@@ -1549,9 +1633,15 @@
         if (this.el.recTaResultBtn) this.el.recTaResultBtn.classList.toggle('hidden', !(inRacePause && this.recState.canShowTaResult));
         if (this.el.recGarageBtn) this.el.recGarageBtn.classList.toggle('hidden', !inRacePause);
         if (this.el.recFootHint) {
-          this.el.recFootHint.textContent = inRacePause
-            ? 'Esc: 주행 재개 (3·2·1) · 차고 이동은 버튼 클릭'
-            : '기록은 브라우저에 영구 저장됩니다 · Esc 닫기';
+          if (window.APEX_MOBILE) {
+            this.el.recFootHint.textContent = inRacePause
+              ? '뒤로가기 또는 ✕ 버튼으로 주행 재개 (3·2·1)'
+              : '기록은 기기에 자동 저장됩니다 · 뒤로가기 또는 ✕ 닫기';
+          } else {
+            this.el.recFootHint.textContent = inRacePause
+              ? 'Esc: 주행 재개 (3·2·1) · 차고 이동은 버튼 클릭'
+              : '기록은 브라우저에 영구 저장됩니다 · Esc 닫기';
+          }
         }
         this._populateRecordSelects();
         this.renderRecordsModal();
@@ -3705,24 +3795,50 @@
       const ctx = this.driftGaugeCtx;
       if (!wrap || !ctx) return;
 
-      const absRawSlip = Math.abs(phys.slipAngleDeg || 0);
-      const speedKmh = phys.getSpeedKmh ? phys.getSpeedKmh() : 0;
-      const active = phys.isDrifting || (absRawSlip >= 7.5 && speedKmh > 25);
+      const hasPhys = !!phys;
+      const absRawSlipLive = hasPhys ? Math.abs(phys.slipAngleDeg || 0) : 0;
+      const speedKmh = hasPhys && phys.getSpeedKmh ? phys.getSpeedKmh() : 0;
+      const liveActive = hasPhys && (phys.isDrifting || (absRawSlipLive >= 7.5 && speedKmh > 25));
+      this._lastDriftActive = liveActive;
+
+      const editPreview = this.hudEditMode && !liveActive;
+      const active = liveActive || editPreview;
 
       wrap.classList.toggle('visible', active);
       if (!active) return;
 
+      const effPhys = editPreview
+        ? {
+            slipAngleDeg: this.lastDriftGaugeSide === 'right' ? 26 : -26,
+            driftDir: this.lastDriftGaugeSide === 'right' ? -1 : 1,
+            driftZone: 'optimal',
+            driftAngleOptMin: 14,
+            driftAngleOptMax: 30,
+            driftAngleDeepMax: 39,
+            driftBoostReady: 0.72
+          }
+        : phys;
+      const absRawSlip = editPreview ? 26 : absRawSlipLive;
+
       // Directional placement requested by user:
       //  - Left drift  (driftDir < 0, slipAngleDeg > 0) -> RIGHT side ('right')
       //  - Right drift (driftDir > 0, slipAngleDeg < 0) -> LEFT side  ('left')
-      const dirSign = phys.driftDir !== 0 ? phys.driftDir : -Math.sign(phys.slipAngleDeg || 0);
+      const dirSign = effPhys.driftDir !== 0 ? effPhys.driftDir : -Math.sign(effPhys.slipAngleDeg || 0);
       const side = dirSign < 0 ? 'right' : dirSign > 0 ? 'left' : this.lastDriftGaugeSide;
+      const sideChanged = side !== this.lastDriftGaugeSide;
       this.lastDriftGaugeSide = side;
 
       wrap.classList.toggle('drift-side-left', side === 'left');
       wrap.classList.toggle('drift-side-right', side === 'right');
 
-      const { w, h } = this.prepareHiDpiCanvas(this.el.driftGaugeCanvas, ctx, 176, 236, 'drift');
+      // Mirror custom horizontal edgeInset automatically when drift side switches
+      if (this.hudLayout && this.hudLayout.drift_gauge && !wrap.classList.contains('hud-dragging')) {
+        if (sideChanged || !wrap.classList.contains('hud-positioned')) {
+          this.applyWidgetLayout(wrap, this.hudLayout.drift_gauge);
+        }
+      }
+
+      const { w, h } = this.prepareHiDpiCanvas(this.el.driftGaugeCanvas, ctx, 176, 236, 'drift_gauge');
       ctx.clearRect(0, 0, w, h);
 
       const isRightSide = side === 'right';
@@ -3742,11 +3858,11 @@
       };
 
       const zoneColor =
-        phys.driftZone === 'optimal'
+        effPhys.driftZone === 'optimal'
           ? '#4ade80'
-          : phys.driftZone === 'deep'
+          : effPhys.driftZone === 'deep'
             ? '#fbbf24'
-            : phys.driftZone === 'over'
+            : effPhys.driftZone === 'over'
               ? '#f87171'
               : '#38bdf8';
 
@@ -3760,7 +3876,7 @@
       ctx.stroke();
 
       // 2. Subtle colored zone guide segments (car-specific shallow / optimal / deep / over bounds)
-      const gz = phys.driftGaugeZones || { shallow: 12, optimal: 28, deep: 38, max: maxDeg };
+      const gz = effPhys.driftGaugeZones || { shallow: 12, optimal: 28, deep: 38, max: maxDeg };
       const zones = [
         { from: 0, to: gz.shallow, color: 'rgba(56, 189, 248, 0.30)' },
         { from: gz.shallow, to: gz.optimal, color: 'rgba(74, 222, 128, 0.36)' },
@@ -3829,12 +3945,12 @@
       };
       ctx.fillStyle = zoneColor;
       ctx.font = '900 10.5px Inter, sans-serif';
-      ctx.fillText(zoneLabels[phys.driftZone] || 'DRIFT', textX, cy + 16);
+      ctx.fillText(zoneLabels[effPhys.driftZone] || 'DRIFT', textX, cy + 16);
 
-      if ((phys.driftDuration || 0) >= 0.4) {
+      if ((effPhys.driftDuration || 0) >= 0.4) {
         ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
         ctx.font = '700 9.5px "JetBrains Mono", monospace';
-        ctx.fillText(`${phys.driftDuration.toFixed(1)}s`, textX, cy + 31);
+        ctx.fillText(`${effPhys.driftDuration.toFixed(1)}s`, textX, cy + 31);
       }
       ctx.restore();
     }
