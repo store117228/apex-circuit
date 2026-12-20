@@ -203,7 +203,8 @@
     mpLastFlameTimer: 0,
     mpFinishReported: false,
     mpSessionPrepared: false,
-    mpRemoteColCooldowns: Object.create(null)
+    mpRemoteColCooldowns: Object.create(null),
+    mpRemoteGhostTimers: Object.create(null)
   };
 
   // Input state
@@ -1166,6 +1167,7 @@
     state.mpFinishReported = false;
     state.mpRemoteVehicles = [];
     state.mpRemoteColCooldowns = Object.create(null);
+    state.mpRemoteGhostTimers = Object.create(null);
     if (world.clearRemoteCars) world.clearRemoteCars();
     if (sound.clearRemoteVehicles) sound.clearRemoteVehicles();
     if (hud.updateMultiplayerHudBadge) hud.updateMultiplayerHudBadge(null);
@@ -1188,11 +1190,18 @@
   function resolvePlayerVsRemoteCollisions(playerPhys, remotes, dt) {
     if (!playerPhys || !remotes || remotes.length === 0) return;
 
-    // Tick per-remote impact sound cooldowns
+    // Tick per-remote impact sound cooldowns & post-collision ghost timers
     const cds = state.mpRemoteColCooldowns;
     for (const k in cds) {
       if (cds[k] > 0) cds[k] = Math.max(0, cds[k] - dt);
     }
+    const gTimers = state.mpRemoteGhostTimers;
+    for (const k in gTimers) {
+      if (gTimers[k] > 0) gTimers[k] = Math.max(0, gTimers[k] - dt);
+    }
+
+    // If local player is currently ghosted after an impact, pass through cleanly
+    if ((playerPhys.collisionGhostTimer || 0) > 0) return;
 
     const clampVal = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
     const getDeepestContact = (cx, cz, fx, fz, rx, rz, hl, hw, dirX, dirZ) => {
@@ -1232,20 +1241,23 @@
     const invMA = 1 / massA;
     const invIA = 1 / Math.max(massA * 1.55, 100);
 
-    // Base-game car-to-car collision tuning (ApexGP.Physics.resolveCarCollisions parity)
-    const CAR_IMPULSE_MULT = 1.5;
-    const RESTITUTION = 0.54;
-    const MU_CAR = 0.17;
+    // Strong network car-to-car collision tuning (compensates for remote car not being pushed locally,
+    // matching ApexGP.Physics.resolveCarCollisions perceived impact + immediate 2.0s~5.0s ghosting)
+    const CAR_IMPULSE_MULT = 2.0;
+    const RESTITUTION = 0.62;
+    const MU_CAR = 0.20;
     let touched = false;
 
     for (let i = 0; i < remotes.length; i++) {
       const r = remotes[i];
       if (!r || !isFinite(r.x) || !isFinite(r.z)) continue;
       if ((r.staleMs || 0) > 650) continue;
+      if ((gTimers[r.id] || 0) > 0 || (r.collisionGhostTimer || 0) > 0 || (r.ghostTimer || 0) > 0) continue;
 
       const rCar = ApexGP.Cars && r.carId ? ApexGP.Cars.get(r.carId) : null;
-      const hlB = (rCar && rCar.length ? rCar.length * 0.5 : 2.2);
-      const hwB = (rCar && rCar.width ? rCar.width * 0.5 : 0.95);
+      const rStyle = (rCar && rCar.style) || {};
+      const hlB = (rStyle.bodyLen || 4.4) * 0.5;
+      const hwB = (rStyle.bodyWidth || 1.9) * 0.5;
       const dx = r.x - playerPhys.x;
       const dz = r.z - playerPhys.z;
       const maxBound = hlA + hlB + hwA + hwB;
@@ -1307,11 +1319,12 @@
       const invMB = 1 / massB;
       const invIB = 1 / Math.max(massB * 1.55, 100);
       const invMSum = invMA + invMB;
+      const massRatioA = clampVal((invMA / invMSum) * 1.75, 0.72, 1.0);
 
-      // Full base-game positional separation (clamped only against extreme packet teleport)
-      const sep = clampVal(minOverlap * 1.12 + 0.06, 0.06, 2.2);
-      playerPhys.x -= nx * sep * (invMA / invMSum);
-      playerPhys.z -= nz * sep * (invMA / invMSum);
+      // Full separation on local car (remote keeps interpolating until its own client resolves)
+      const sep = clampVal(minOverlap * 1.25 + 0.10, 0.10, 2.8) * massRatioA;
+      playerPhys.x -= nx * sep;
+      playerPhys.z -= nz * sep;
 
       const vxA = playerPhys.vLong * fxA + playerPhys.vLat * rxA;
       const vzA = playerPhys.vLong * fzA + playerPhys.vLat * rzA;
@@ -1347,54 +1360,63 @@
         const rACrossT = rAz * tx - rAx * tz;
         const rBCrossT = rBz * tx - rBx * tz;
         const denomT = invMSum + rACrossT * rACrossT * invIA + rBCrossT * rBCrossT * invIB;
-        const jT = clampVal(-rvT / Math.max(denomT, 1e-6), -MU_CAR * jN, MU_CAR * jN) * 1.25;
+        const jT = clampVal(-rvT / Math.max(denomT, 1e-6), -MU_CAR * jN, MU_CAR * jN) * 1.3;
 
         const jx = jN * nx + jT * tx;
         const jz = jN * nz + jT * tz;
         const jMag = Math.hypot(jx, jz);
-        dvA = Math.min(26, jMag * invMA);
+        dvA = Math.min(32, jMag * invMA);
         const scaleA = jMag * invMA > 1e-5 ? dvA / (jMag * invMA) : 1;
 
         newVxA -= jx * invMA * scaleA;
         newVzA -= jz * invMA * scaleA;
 
-        if (closing > 1.5) {
-          const retainA = 1 - clampVal(dvA * 0.018 + closing * 0.010, 0, 0.26);
+        if (closing > 1.2) {
+          const retainA = 1 - clampVal(dvA * 0.019 + closing * 0.011, 0, 0.30);
           newVxA *= retainA;
           newVzA *= retainA;
         }
 
-        const dYawA = clampVal(-((rAz * jx - rAx * jz) * invIA) * 0.56, -3.2, 3.2);
-        playerPhys.yawRate = clampVal(yawA + dYawA, -4.4, 4.4);
+        const dYawA = clampVal(-((rAz * jx - rAx * jz) * invIA) * 0.72, -3.8, 3.8);
+        playerPhys.yawRate = clampVal(yawA + dYawA, -4.8, 4.8);
       }
 
-      // Full base-game outward separation velocity so contact knocks cars apart crisply
+      // Strong outward separation velocity so single-sided network contact knocks player crisply clear
       const postVelN = (vxB - newVxA) * nx + (vzB - newVzA) * nz;
-      const minRepel = Math.max(4.8, closing * 0.825);
+      const minRepel = Math.max(7.2, closing * 1.15);
       if (postVelN < minRepel) {
-        const boost = Math.min(22, (minRepel - postVelN) * (invMA / invMSum));
+        const boost = Math.min(28, (minRepel - postVelN) * massRatioA);
         newVxA -= nx * boost;
         newVzA -= nz * boost;
+        dvA = Math.max(dvA, boost);
       }
 
       playerPhys.vLong = newVxA * fxA + newVzA * fzA;
       playerPhys.vLat = newVxA * rxA + newVzA * rzA;
       touched = true;
 
+      // Immediate impulse-scaled post-collision ghosting (EXACT base-game formula: 2.0s light ~ 5.0s heavy!)
+      const ghostSeverity = clampVal(((dvA - 1.5) / 14.5) * 0.70 + ((closing - 1.0) / 13.0) * 0.30, 0, 1);
+      const ghostDur = 2.0 + ghostSeverity * 3.0;
+      playerPhys.collisionGhostTimer = Math.max(playerPhys.collisionGhostTimer || 0, ghostDur);
+      gTimers[r.id] = ghostDur;
+
       if (velAlongN < 0 && closing > 0.5 && typeof playerPhys.resetDriftLatchesOnImpact === 'function') {
         playerPhys.resetDriftLatchesOnImpact();
       }
 
-      if ((closing > 0.5 || dvA > 0.8) && (cds[r.id] || 0) <= 0) {
-        const mag = clampVal((closing / 12.0) * 1.15 + (dvA / 14.0) * 0.55, 0.28, 1.50);
+      if ((closing > 0.4 || dvA > 0.7) && (cds[r.id] || 0) <= 0) {
+        const mag = clampVal((closing / 10.0) * 1.2 + (dvA / 12.0) * 0.65, 0.35, 1.65);
         cds[r.id] = 0.14;
         playerPhys.carHitCount = (playerPhys.carHitCount || 0) + 1;
         playerPhys.lastImpactMag = mag;
         if (playerPhys.pendingImpacts && playerPhys.pendingImpacts.length < 3) {
           playerPhys.pendingImpacts.push({ intensity: mag, type: 'car', closing, dv: dvA });
         }
-        playerPhys.impactShake = Math.max(playerPhys.impactShake || 0, clampVal(mag, 0.25, 1.45));
+        playerPhys.impactShake = Math.max(playerPhys.impactShake || 0, clampVal(mag, 0.35, 1.6));
       }
+      // Once ghosted on impact, stop checking additional remote overlaps on this exact tick
+      break;
     }
 
     if (touched && typeof playerPhys.resolveWallCollision === 'function') {
@@ -2785,22 +2807,15 @@
         }
       }
       if (isMpHostAi) {
-        // Multiplayer car-to-car physical collision ALWAYS ON
-        for (let i = 0; i < allCars.length; i++) {
-          if (allCars[i]) allCars[i].collisionGhostTimer = 0;
-        }
+        // Multiplayer car-to-car physical collision ON with impulse-scaled post-collision ghosting
         ApexGP.Physics.resolveCarCollisions(allCars);
-        for (let i = 0; i < allCars.length; i++) {
-          if (allCars[i]) allCars[i].collisionGhostTimer = 0;
-        }
       } else if (state.ghostTimer <= 0) {
         ApexGP.Physics.resolveCarCollisions(allCars);
       }
     }
 
-    // Multiplayer Car-to-Car Physical Collision (ALWAYS ON against remote players & synced AI)
+    // Multiplayer Car-to-Car Physical Collision (ALWAYS ON against remote players & synced AI; respects post-collision ghosting)
     if (isMultiplayerMode() && state.screen === 'racing' && state.mpRemoteVehicles.length > 0) {
-      if (state.playerPhys) state.playerPhys.collisionGhostTimer = 0;
       resolvePlayerVsRemoteCollisions(state.playerPhys, state.mpRemoteVehicles, dt);
     }
   }
@@ -3227,7 +3242,8 @@
             bestLap: p.bestLap,
             totalTime: p.totalTime || 0,
             finished: !!p.raceFinished,
-            finishTime: p.finishTime
+            finishTime: p.finishTime,
+            ghostTimer: Math.max(0, p.collisionGhostTimer || 0)
           });
 
           if (ApexGP.Multiplayer.isHost() && state.aiDrivers.length > 0) {
@@ -3262,7 +3278,8 @@
                 bestLap: ap.bestLap,
                 totalTime: ap.totalTime || 0,
                 finished: !!ap.raceFinished,
-                finishTime: ap.finishTime
+                finishTime: ap.finishTime,
+                ghostTimer: Math.max(0, ap.collisionGhostTimer || 0)
               };
             });
             ApexGP.Multiplayer.sendHostAiStates(aiStates);
@@ -3277,6 +3294,7 @@
         if (world.updateRemoteCars) {
           const renderStates = remotes.map((r) => {
             const isHostPeer = !r.isAi && hostIdNow && r.id === hostIdNow;
+            const localPairGhost = (state.mpRemoteGhostTimers && state.mpRemoteGhostTimers[r.id]) || 0;
             return {
               id: r.id,
               carId: r.carId || 'gtr',
@@ -3296,7 +3314,8 @@
               speed: r.speed,
               vx: r.vx,
               vz: r.vz,
-              popTriggered: !!r.popTriggered
+              popTriggered: !!r.popTriggered,
+              collisionGhostTimer: Math.max(r.collisionGhostTimer || 0, r.ghostTimer || 0, localPairGhost)
             };
           });
           world.updateRemoteCars(renderStates, frameDt, {
@@ -3361,7 +3380,7 @@
         (state.screen === 'racing' || state.screen === 'countdown');
       if (!audioActiveNow) {
         sound.silence();
-        if (mpNow && sound.clearRemoteVehicles) {
+        if (sound.clearRemoteVehicles) {
           sound.clearRemoteVehicles();
         }
       } else {
@@ -3370,24 +3389,54 @@
           true,
           { fxScale: fxScaleNow, cameraMode: world.cameraMode }
         );
-        if (mpNow && sound.updateRemoteVehicles && state.playerPhys) {
-          const audioRemotes = state.mpRemoteVehicles.map((r) => ({
-            id: r.id,
-            carId: r.carId || 'gtr',
-            x: r.x,
-            z: r.z,
-            rpm: r.rpm || 1200,
-            throttle: r.throttle || 0,
-            speed: r.speed || 0,
-            popTriggered: !!r.popTriggered
-          }));
-          // On Host with fillAi, include local AI vehicles in spatial audio as well
-          if (ApexGP.Multiplayer.isHost() && state.aiDrivers.length > 0) {
+        if (sound.updateRemoteVehicles && focusPhys) {
+          if (mpNow && state.playerPhys) {
+            const audioRemotes = state.mpRemoteVehicles.map((r) => ({
+              id: r.id,
+              carId: r.carId || 'gtr',
+              x: r.x,
+              z: r.z,
+              rpm: r.rpm || 1200,
+              throttle: r.throttle || 0,
+              speed: r.speed || 0,
+              popTriggered: !!r.popTriggered
+            }));
+            // On Host with fillAi, include local AI vehicles in spatial audio as well
+            if (ApexGP.Multiplayer.isHost() && state.aiDrivers.length > 0) {
+              for (let i = 0; i < state.aiDrivers.length; i++) {
+                const ai = state.aiDrivers[i];
+                if (!ai || !ai.phys) continue;
+                audioRemotes.push({
+                  id: ai.mpId || `host_ai_${i}`,
+                  carId: ai.carId || (ai.phys.carDef && ai.phys.carDef.id) || 'gtr',
+                  x: ai.phys.x,
+                  z: ai.phys.z,
+                  rpm: ai.phys.rpm || 1200,
+                  throttle: ai.phys.throttle || 0,
+                  speed: Math.hypot(ai.phys.vLong || 0, ai.phys.vLat || 0),
+                  popTriggered: (ai.phys.flameTimer || 0) > 0.04
+                });
+              }
+            }
+            sound.updateRemoteVehicles(
+              {
+                x: state.playerPhys.x,
+                z: state.playerPhys.z,
+                heading: state.playerPhys.heading,
+                active: true
+              },
+              audioRemotes,
+              frameDt
+            );
+          } else if (state.aiDrivers && state.aiDrivers.length > 0 && !isFast) {
+            // Solo race & 1x~2x AI battle: hear nearby AI cars' spatial engine & popcorn exhaust!
+            const aiAudioRemotes = [];
             for (let i = 0; i < state.aiDrivers.length; i++) {
               const ai = state.aiDrivers[i];
               if (!ai || !ai.phys) continue;
-              audioRemotes.push({
-                id: ai.mpId || `host_ai_${i}`,
+              if (isBattle && ai.phys === focusPhys) continue;
+              aiAudioRemotes.push({
+                id: `solo_ai_${i}`,
                 carId: ai.carId || (ai.phys.carDef && ai.phys.carDef.id) || 'gtr',
                 x: ai.phys.x,
                 z: ai.phys.z,
@@ -3397,17 +3446,19 @@
                 popTriggered: (ai.phys.flameTimer || 0) > 0.04
               });
             }
+            sound.updateRemoteVehicles(
+              {
+                x: focusPhys.x,
+                z: focusPhys.z,
+                heading: focusPhys.heading,
+                active: true
+              },
+              aiAudioRemotes,
+              frameDt
+            );
+          } else if (sound.clearRemoteVehicles) {
+            sound.clearRemoteVehicles();
           }
-          sound.updateRemoteVehicles(
-            {
-              x: state.playerPhys.x,
-              z: state.playerPhys.z,
-              heading: state.playerPhys.heading,
-              active: true
-            },
-            audioRemotes,
-            frameDt
-          );
         }
       }
 
@@ -3443,9 +3494,7 @@
         simSpeed: state.simSpeed,
         styleSummary: state.styleOptimizer ? state.styleOptimizer.getSummary(state.simSpeed) : null,
         standings: cachedStandings,
-        ghostTimer: isMultiplayerMode()
-          ? 0
-          : Math.max(state.ghostTimer || 0, (state.playerPhys && state.playerPhys.collisionGhostTimer) || 0)
+        ghostTimer: Math.max(state.ghostTimer || 0, (state.playerPhys && state.playerPhys.collisionGhostTimer) || 0)
       });
     }
 

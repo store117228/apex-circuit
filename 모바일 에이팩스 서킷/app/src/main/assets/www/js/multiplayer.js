@@ -174,7 +174,8 @@
       bestLap: typeof src.bestLap === 'number' && Number.isFinite(src.bestLap) ? src.bestLap : null,
       totalTime: num(src.totalTime, 0),
       finished: !!src.finished,
-      finishTime: typeof src.finishTime === 'number' && Number.isFinite(src.finishTime) ? src.finishTime : null
+      finishTime: typeof src.finishTime === 'number' && Number.isFinite(src.finishTime) ? src.finishTime : null,
+      ghostTimer: Math.max(0, num(src.ghostTimer !== undefined ? src.ghostTimer : src.collisionGhostTimer, 0))
     };
   }
 
@@ -533,12 +534,15 @@
         bestLap: b.bestLap,
         totalTime: lerp(a.totalTime, b.totalTime, alpha),
         finished: b.finished,
-        finishTime: b.finishTime
+        finishTime: b.finishTime,
+        ghostTimer: Math.max(0, lerp(a.ghostTimer || 0, b.ghostTimer || 0, alpha))
       };
     }
 
     const popTriggered = !!buf.pendingPop;
     buf.pendingPop = false;
+
+    const gt = Math.max(0, num(out.ghostTimer, 0));
 
     return {
       id: buf.meta.id,
@@ -574,6 +578,8 @@
       totalTime: out.totalTime,
       finished: out.finished,
       finishTime: out.finishTime,
+      ghostTimer: gt,
+      collisionGhostTimer: gt,
       staleMs: Math.max(0, Math.round(nowMs - buf.lastRecvMono))
     };
   }
