@@ -704,7 +704,8 @@
         trackId: opts.trackId || state.trackId,
         totalLaps: opts.totalLaps || 3,
         mode: opts.mode || 'multi_race',
-        fillAi: !!opts.fillAi
+        fillAi: !!opts.fillAi,
+        collisionEnabled: opts.collisionEnabled !== false
       })
         .then((res) => {
           hud.setMultiplayerBusy(false, '');
@@ -1255,6 +1256,8 @@
 
   function applyRemoteCollisionEvent(ev) {
     if (!ev || !isMultiplayerMode() || state.screen !== 'racing' || !state.playerPhys) return;
+    const mpCur = ApexGP.Multiplayer && ApexGP.Multiplayer.getState();
+    if (mpCur && mpCur.collisionEnabled === false) return;
     if (ApexGP.Multiplayer && ApexGP.Multiplayer.isHost()) return; // Host applies directly
     const evId = ev.eventId;
     if (evId != null) {
@@ -1270,6 +1273,8 @@
 
   function resolveHostMultiplayerCollisions(dt) {
     if (!ApexGP.Multiplayer || !ApexGP.Multiplayer.isHost()) return;
+    const mpColState = ApexGP.Multiplayer.getState();
+    if (mpColState && mpColState.collisionEnabled === false) return;
     if (state.ghostTimer > 0) return;
     if (!state.playerPhys) return;
 
@@ -1687,8 +1692,8 @@
       state.screen = 'racing';
       state.resumeCountdown = false;
       state.goBannerTimer = 0.75;
-      // Match solo race: 5.0s start ghosting in multi_race to prevent Turn-1 lag pileups; freeroam starts live
-      state.ghostTimer = state.mode === 'multi_race' ? 5.0 : 0;
+      // Match solo race: 5.0s start ghosting in multi_race when collisions are ON; freeroam/ghost mode has no countdown timer
+      state.ghostTimer = state.mode === 'multi_race' && (!mpState || mpState.collisionEnabled !== false) ? 5.0 : 0;
       hud.showCountdown('GO!');
     });
 
@@ -3493,11 +3498,15 @@
         state.mpRemoteVehicles = remotes;
         const mpStateNow = ApexGP.Multiplayer.getState();
         const hostIdNow = mpStateNow ? mpStateNow.hostId : null;
+        const mpCollisionOn = !mpStateNow || mpStateNow.collisionEnabled !== false;
 
         if (world.updateRemoteCars) {
           const renderStates = remotes.map((r) => {
             const isHostPeer = !r.isAi && hostIdNow && r.id === hostIdNow;
             const localPairGhost = (state.mpRemoteGhostTimers && state.mpRemoteGhostTimers[r.id]) || 0;
+            const effGhost = mpCollisionOn
+              ? Math.max(r.collisionGhostTimer || 0, r.ghostTimer || 0, localPairGhost, state.ghostTimer || 0)
+              : 1.0;
             return {
               id: r.id,
               carId: r.carId || 'gtr',
@@ -3518,7 +3527,7 @@
               vx: r.vx,
               vz: r.vz,
               popTriggered: !!r.popTriggered,
-              collisionGhostTimer: Math.max(r.collisionGhostTimer || 0, r.ghostTimer || 0, localPairGhost)
+              collisionGhostTimer: effGhost
             };
           });
           world.updateRemoteCars(renderStates, frameDt, {
@@ -3536,7 +3545,8 @@
             playerCount: (mpStateNow.players || []).length,
             maxPlayers: mpStateNow.maxPlayers || 4,
             isHost: ApexGP.Multiplayer.isHost(),
-            pingMs: localP ? localP.pingMs : 0
+            pingMs: localP ? localP.pingMs : 0,
+            collisionEnabled: mpCollisionOn
           });
         }
       } else {

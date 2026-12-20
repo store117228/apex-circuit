@@ -143,6 +143,7 @@
       trackId: s.trackId,
       totalLaps: s.totalLaps,
       fillAi: !!s.fillAi,
+      collisionEnabled: s.collisionEnabled !== false,
       maxPlayers: s.maxPlayers,
       players: Array.isArray(s.players) ? s.players.map(clonePlayer) : []
     };
@@ -1383,6 +1384,7 @@
         const totalLaps = clamp(Math.round(num(opts.totalLaps, 3)), 1, 10);
         const trackId = typeof opts.trackId === 'string' && opts.trackId ? opts.trackId : 'apex_gp';
         const fillAi = !!opts.fillAi;
+        const collisionEnabled = opts.collisionEnabled !== false;
 
         lobbyState = {
           roomCode: roomCode,
@@ -1392,6 +1394,7 @@
           trackId: trackId,
           totalLaps: totalLaps,
           fillAi: fillAi,
+          collisionEnabled: collisionEnabled,
           maxPlayers: MAX_PLAYERS,
           players: [
             {
@@ -1577,6 +1580,10 @@
     }
     if (typeof partial.fillAi === 'boolean' && lobbyState.fillAi !== partial.fillAi) {
       lobbyState.fillAi = partial.fillAi;
+      changed = true;
+    }
+    if (typeof partial.collisionEnabled === 'boolean' && lobbyState.collisionEnabled !== partial.collisionEnabled) {
+      lobbyState.collisionEnabled = partial.collisionEnabled;
       changed = true;
     }
 

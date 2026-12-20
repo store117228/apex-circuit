@@ -1295,8 +1295,8 @@ html.apex-mobile .mp-entry-view {
   overflow-y: auto !important;
   overflow-x: hidden !important;
   -webkit-overflow-scrolling: touch;
-  padding: 8px 12px 10px !important;
-  gap: 8px !important;
+  padding: 6px 12px 8px !important;
+  gap: 6px !important;
 }
 html.apex-mobile .mp-lobby-view {
   flex: 1 1 0% !important;
@@ -1323,9 +1323,9 @@ html.apex-mobile .mp-entry-nick-row .mp-field-label {
 }
 html.apex-mobile .mp-input,
 html.apex-mobile .mp-select {
-  padding: 6px 10px !important;
-  font-size: 12.5px !important;
-  min-height: 32px !important;
+  padding: 5px 10px !important;
+  font-size: 12px !important;
+  min-height: 30px !important;
   box-sizing: border-box !important;
 }
 html.apex-mobile .mp-tabs {
@@ -1333,20 +1333,23 @@ html.apex-mobile .mp-tabs {
   gap: 6px !important;
 }
 html.apex-mobile .mp-tab-btn {
-  padding: 7px 10px !important;
-  font-size: 12px !important;
-  min-height: 34px !important;
+  padding: 5px 10px !important;
+  font-size: 11.5px !important;
+  min-height: 30px !important;
   touch-action: manipulation;
 }
 html.apex-mobile .mp-pane {
-  gap: 8px !important;
+  gap: 6px !important;
   flex-shrink: 0 !important;
 }
 html.apex-mobile .mp-form-grid {
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  gap: 7px 10px !important;
+  gap: 5px 8px !important;
   align-items: end !important;
+}
+html.apex-mobile .mp-form-grid .mp-field {
+  gap: 3px !important;
 }
 html.apex-mobile .mp-mode-toggle-row {
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -1356,22 +1359,25 @@ html.apex-mobile .mp-laps-row {
   gap: 5px !important;
 }
 html.apex-mobile .mp-pill-btn {
-  padding: 6px 6px !important;
+  padding: 5px 6px !important;
   font-size: 10.5px !important;
   white-space: nowrap !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
 }
 html.apex-mobile .mp-toggle-label {
-  padding: 6px 9px !important;
-  font-size: 10.5px !important;
-  gap: 6px !important;
-  min-height: 32px !important;
+  padding: 5px 8px !important;
+  font-size: 10px !important;
+  gap: 5px !important;
+  min-height: 28px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
 }
 html.apex-mobile .mp-action-btn {
-  padding: 9px 14px !important;
+  padding: 8px 14px !important;
   font-size: 13px !important;
-  min-height: 38px !important;
+  min-height: 34px !important;
   touch-action: manipulation;
 }
 html.apex-mobile .mp-code-input {

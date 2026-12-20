@@ -539,6 +539,7 @@
         mpHostLapsField: document.getElementById('mp-host-laps-field'),
         mpEntryLapsBtns: document.querySelectorAll('[data-mp-entry-laps]'),
         mpHostFillAiChk: document.getElementById('mp-host-fill-ai-chk'),
+        mpHostCollisionChk: document.getElementById('mp-host-collision-chk'),
         mpCreateRoomBtn: document.getElementById('mp-create-room-btn'),
         mpRoomCodeInput: document.getElementById('mp-room-code-input'),
         mpJoinRoomBtn: document.getElementById('mp-join-room-btn'),
@@ -556,6 +557,8 @@
         mpLobbyLapsRow: document.getElementById('mp-lobby-laps-row'),
         mpLobbyLapsBtns: document.querySelectorAll('[data-mp-laps]'),
         mpLobbyFillAi: document.getElementById('mp-lobby-fill-ai'),
+        mpLobbyCollisionChk: document.getElementById('mp-lobby-collision-chk'),
+        mpLobbyCollisionLabel: document.getElementById('mp-lobby-collision-label'),
         mpLobbyCarSelect: document.getElementById('mp-lobby-car-select'),
         mpLobbyPaintSwatches: document.getElementById('mp-lobby-paint-swatches'),
         mpLobbyHint: document.getElementById('mp-lobby-hint'),
@@ -2227,7 +2230,8 @@
             mode: this._mpEntryMode,
             trackId: (this.el.mpHostTrackSelect && this.el.mpHostTrackSelect.value) || 'apex_gp',
             totalLaps: this._mpEntryLaps,
-            fillAi: !!(this.el.mpHostFillAiChk && this.el.mpHostFillAiChk.checked)
+            fillAi: !!(this.el.mpHostFillAiChk && this.el.mpHostFillAiChk.checked),
+            collisionEnabled: this.el.mpHostCollisionChk ? !!this.el.mpHostCollisionChk.checked : true
           };
           if (this.cb.onMpCreateRoom) this.cb.onMpCreateRoom(opts);
         });
@@ -2329,6 +2333,15 @@
           if (this.el.mpLobbyFillAi.disabled) return;
           if (this.cb.onMpUpdateSettings) {
             this.cb.onMpUpdateSettings({ fillAi: !!this.el.mpLobbyFillAi.checked });
+          }
+        });
+      }
+
+      if (this.el.mpLobbyCollisionChk) {
+        this.el.mpLobbyCollisionChk.addEventListener('change', () => {
+          if (this.el.mpLobbyCollisionChk.disabled) return;
+          if (this.cb.onMpUpdateSettings) {
+            this.cb.onMpUpdateSettings({ collisionEnabled: !!this.el.mpLobbyCollisionChk.checked });
           }
         });
       }
@@ -2554,6 +2567,16 @@
         this.el.mpLobbyFillAi.checked = !!mpState.fillAi;
         this.el.mpLobbyFillAi.disabled = !isHost;
       }
+      if (this.el.mpLobbyCollisionChk) {
+        const colOn = mpState.collisionEnabled !== false;
+        this.el.mpLobbyCollisionChk.checked = colOn;
+        this.el.mpLobbyCollisionChk.disabled = !isHost;
+        if (this.el.mpLobbyCollisionLabel) {
+          this.el.mpLobbyCollisionLabel.textContent = colOn
+            ? '💥 차량 충돌 허용 (해제 시 고스팅)'
+            : '👻 고스팅 모드 (충돌 미허용 · 통과)';
+        }
+      }
 
       // Local car & paint
       const activeCarId = (localPlayer && localPlayer.carId) || (appState && appState.carId) || 'gtr';
@@ -2600,7 +2623,10 @@
       this.el.hudMpBadge.classList.remove('hidden');
       if (this.el.hudMpRoomText) this.el.hudMpRoomText.textContent = `ROOM ${info.roomCode || '------'}`;
       if (this.el.hudMpModeText) {
-        this.el.hudMpModeText.textContent = info.mode === 'multi_freeroam' ? 'FREE ROAM' : 'MULTI RACE';
+        const baseMode = info.mode === 'multi_freeroam' ? 'FREE ROAM' : 'MULTI RACE';
+        this.el.hudMpModeText.textContent = info.collisionEnabled === false
+          ? `${baseMode} · 👻 고스팅`
+          : baseMode;
       }
       if (this.el.hudMpPlayersText) {
         this.el.hudMpPlayersText.textContent = `${info.playerCount || 1}/${info.maxPlayers || 4}`;
