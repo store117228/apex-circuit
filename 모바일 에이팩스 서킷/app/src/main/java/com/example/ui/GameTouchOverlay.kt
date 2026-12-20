@@ -68,6 +68,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.changedToDown
+import kotlin.math.max
+import kotlin.math.min
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -250,11 +255,14 @@ fun GameTouchOverlay(
         val brakePlacement = uiState.placements[PadControlId.BRAKE] ?: DefaultPadPlacements.defaults.getValue(PadControlId.BRAKE)
         val brakeW = (76f * brakePlacement.scale).dp
         val brakeH = (86f * brakePlacement.scale).dp
+        val brakeWPx = with(density) { brakeW.toPx() }
+        val brakeHPx = with(density) { brakeH.toPx() }
+        val brakeRect = computeSlotRect(brakePlacement, brakeWPx, brakeHPx, containerWidthPx, containerHeightPx)
         PositionedPadSlot(
           id = PadControlId.BRAKE,
           placement = brakePlacement,
-          widthPx = with(density) { brakeW.toPx() },
-          heightPx = with(density) { brakeH.toPx() },
+          widthPx = brakeWPx,
+          heightPx = brakeHPx,
           containerWidthPx = containerWidthPx,
           containerHeightPx = containerHeightPx,
           isEditing = isEditing,
@@ -271,15 +279,10 @@ fun GameTouchOverlay(
             pressed = !isEditing && TouchControlKey.BRAKE in uiState.pressedKeys,
             width = brakeW,
             height = brakeH,
-            interactive = padInteractive,
+            interactive = false,
             contentDesc = stringResource(R.string.cd_brake),
             testTag = "btn_brake",
-            onPressedChange = { isDown ->
-              if (isDown && currentHaptics) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-              }
-              onSetKey(TouchControlKey.BRAKE, isDown)
-            },
+            onPressedChange = {},
           )
         }
 
@@ -287,11 +290,14 @@ fun GameTouchOverlay(
         val gasPlacement = uiState.placements[PadControlId.GAS] ?: DefaultPadPlacements.defaults.getValue(PadControlId.GAS)
         val gasW = (84f * gasPlacement.scale).dp
         val gasH = (108f * gasPlacement.scale).dp
+        val gasWPx = with(density) { gasW.toPx() }
+        val gasHPx = with(density) { gasH.toPx() }
+        val gasRect = computeSlotRect(gasPlacement, gasWPx, gasHPx, containerWidthPx, containerHeightPx)
         PositionedPadSlot(
           id = PadControlId.GAS,
           placement = gasPlacement,
-          widthPx = with(density) { gasW.toPx() },
-          heightPx = with(density) { gasH.toPx() },
+          widthPx = gasWPx,
+          heightPx = gasHPx,
           containerWidthPx = containerWidthPx,
           containerHeightPx = containerHeightPx,
           isEditing = isEditing,
@@ -308,15 +314,10 @@ fun GameTouchOverlay(
             pressed = !isEditing && TouchControlKey.THROTTLE in uiState.pressedKeys,
             width = gasW,
             height = gasH,
-            interactive = padInteractive,
+            interactive = false,
             contentDesc = stringResource(R.string.cd_throttle),
             testTag = "btn_throttle",
-            onPressedChange = { isDown ->
-              if (isDown && currentHaptics) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-              }
-              onSetKey(TouchControlKey.THROTTLE, isDown)
-            },
+            onPressedChange = {},
           )
         }
 
@@ -324,11 +325,14 @@ fun GameTouchOverlay(
         val hbPlacement = uiState.placements[PadControlId.HANDBRAKE] ?: DefaultPadPlacements.defaults.getValue(PadControlId.HANDBRAKE)
         val hbW = (108f * hbPlacement.scale).dp
         val hbH = (58f * hbPlacement.scale).dp
+        val hbWPx = with(density) { hbW.toPx() }
+        val hbHPx = with(density) { hbH.toPx() }
+        val hbRect = computeSlotRect(hbPlacement, hbWPx, hbHPx, containerWidthPx, containerHeightPx)
         PositionedPadSlot(
           id = PadControlId.HANDBRAKE,
           placement = hbPlacement,
-          widthPx = with(density) { hbW.toPx() },
-          heightPx = with(density) { hbH.toPx() },
+          widthPx = hbWPx,
+          heightPx = hbHPx,
           containerWidthPx = containerWidthPx,
           containerHeightPx = containerHeightPx,
           isEditing = isEditing,
@@ -345,15 +349,23 @@ fun GameTouchOverlay(
             pressed = !isEditing && TouchControlKey.HANDBRAKE in uiState.pressedKeys,
             width = hbW,
             height = hbH,
-            interactive = padInteractive,
+            interactive = false,
             contentDesc = stringResource(R.string.cd_handbrake),
             testTag = "btn_handbrake",
-            onPressedChange = { isDown ->
-              if (isDown && currentHaptics) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-              }
-              onSetKey(TouchControlKey.HANDBRAKE, isDown)
-            },
+            onPressedChange = {},
+          )
+        }
+
+        // Unified multi-touch & slide layer for Gas / Brake / Handbrake
+        if (padInteractive) {
+          PedalSlideTouchLayer(
+            brakeRect = brakeRect,
+            gasRect = gasRect,
+            hbRect = hbRect,
+            containerWidthPx = containerWidthPx,
+            containerHeightPx = containerHeightPx,
+            hapticsEnabled = currentHaptics,
+            onSetKey = onSetKey,
           )
         }
 
@@ -1041,4 +1053,156 @@ private fun PedalIconCanvas(
       }
     }
   }
+}
+
+
+private fun computeSlotRect(
+  placement: ControlPlacement,
+  widthPx: Float,
+  heightPx: Float,
+  containerWidthPx: Float,
+  containerHeightPx: Float,
+): Rect {
+  val leftPx = (placement.xFraction * containerWidthPx - widthPx / 2f)
+    .coerceIn(4f, (containerWidthPx - widthPx - 4f).coerceAtLeast(4f))
+  val topPx = (placement.yFraction * containerHeightPx - heightPx / 2f)
+    .coerceIn(4f, (containerHeightPx - heightPx - 4f).coerceAtLeast(4f))
+  return Rect(leftPx, topPx, leftPx + widthPx, topPx + heightPx)
+}
+
+private fun resolvePedalHit(
+  point: Offset,
+  brakeRect: Rect,
+  gasRect: Rect,
+  hbRect: Rect,
+  expandPx: Float,
+): TouchControlKey? {
+  if (gasRect.contains(point)) return TouchControlKey.THROTTLE
+  if (brakeRect.contains(point)) return TouchControlKey.BRAKE
+  if (hbRect.contains(point)) return TouchControlKey.HANDBRAKE
+  if (expandPx <= 0f) return null
+
+  var bestKey: TouchControlKey? = null
+  var bestDistSq = Float.MAX_VALUE
+  val candidates = arrayOf(
+    TouchControlKey.THROTTLE to gasRect,
+    TouchControlKey.BRAKE to brakeRect,
+    TouchControlKey.HANDBRAKE to hbRect,
+  )
+  for ((key, rect) in candidates) {
+    if (rect.inflate(expandPx).contains(point)) {
+      val dx = point.x - rect.center.x
+      val dy = point.y - rect.center.y
+      val distSq = dx * dx + dy * dy
+      if (distSq < bestDistSq) {
+        bestDistSq = distSq
+        bestKey = key
+      }
+    }
+  }
+  return bestKey
+}
+
+@Composable
+private fun PedalSlideTouchLayer(
+  brakeRect: Rect,
+  gasRect: Rect,
+  hbRect: Rect,
+  containerWidthPx: Float,
+  containerHeightPx: Float,
+  hapticsEnabled: Boolean,
+  onSetKey: (TouchControlKey, Boolean) -> Unit,
+) {
+  val density = LocalDensity.current
+  val haptic = LocalHapticFeedback.current
+  val tapSlopPx = with(density) { 4.dp.toPx() }
+  val slideSlopPx = with(density) { 8.dp.toPx() }
+
+  val unionLeft = (min(brakeRect.left, min(gasRect.left, hbRect.left)) - slideSlopPx)
+    .coerceIn(0f, containerWidthPx)
+  val unionTop = (min(brakeRect.top, min(gasRect.top, hbRect.top)) - slideSlopPx)
+    .coerceIn(0f, containerHeightPx)
+  val unionRight = (max(brakeRect.right, max(gasRect.right, hbRect.right)) + slideSlopPx)
+    .coerceIn(unionLeft, containerWidthPx)
+  val unionBottom = (max(brakeRect.bottom, max(gasRect.bottom, hbRect.bottom)) + slideSlopPx)
+    .coerceIn(unionTop, containerHeightPx)
+
+  val unionW = with(density) { (unionRight - unionLeft).coerceAtLeast(1f).toDp() }
+  val unionH = with(density) { (unionBottom - unionTop).coerceAtLeast(1f).toDp() }
+
+  val curBrakeRect by rememberUpdatedState(brakeRect)
+  val curGasRect by rememberUpdatedState(gasRect)
+  val curHbRect by rememberUpdatedState(hbRect)
+  val curOrigin by rememberUpdatedState(Offset(unionLeft, unionTop))
+  val curHaptics by rememberUpdatedState(hapticsEnabled)
+  val curOnSetKey by rememberUpdatedState(onSetKey)
+
+  Box(
+    modifier = Modifier
+      .offset { androidx.compose.ui.unit.IntOffset(unionLeft.roundToInt(), unionTop.roundToInt()) }
+      .size(width = unionW, height = unionH)
+      .pointerInput(Unit) {
+        awaitPointerEventScope {
+          val activePointers = mutableSetOf<PointerId>()
+          var prevBrake = false
+          var prevGas = false
+          var prevHb = false
+
+          while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Main)
+            var wantBrake = false
+            var wantGas = false
+            var wantHb = false
+            val origin = curOrigin
+
+            for (change in event.changes) {
+              val containerPos = change.position + origin
+              if (change.changedToDown()) {
+                val downHit = resolvePedalHit(containerPos, curBrakeRect, curGasRect, curHbRect, tapSlopPx)
+                if (downHit != null) {
+                  activePointers.add(change.id)
+                  change.consume()
+                }
+              }
+
+              if (change.id in activePointers) {
+                change.consume()
+                if (!change.pressed) {
+                  activePointers.remove(change.id)
+                } else {
+                  when (resolvePedalHit(containerPos, curBrakeRect, curGasRect, curHbRect, slideSlopPx)) {
+                    TouchControlKey.BRAKE -> wantBrake = true
+                    TouchControlKey.THROTTLE -> wantGas = true
+                    TouchControlKey.HANDBRAKE -> wantHb = true
+                    else -> {}
+                  }
+                }
+              }
+            }
+
+            if (wantBrake != prevBrake) {
+              if (wantBrake && curHaptics) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              }
+              prevBrake = wantBrake
+              curOnSetKey(TouchControlKey.BRAKE, wantBrake)
+            }
+            if (wantGas != prevGas) {
+              if (wantGas && curHaptics) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              }
+              prevGas = wantGas
+              curOnSetKey(TouchControlKey.THROTTLE, wantGas)
+            }
+            if (wantHb != prevHb) {
+              if (wantHb && curHaptics) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+              }
+              prevHb = wantHb
+              curOnSetKey(TouchControlKey.HANDBRAKE, wantHb)
+            }
+          }
+        }
+      },
+  )
 }
