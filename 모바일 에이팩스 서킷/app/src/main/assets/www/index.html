@@ -107,6 +107,13 @@
                 <span>최대 40× 배속 비교</span>
               </div>
             </button>
+            <button type="button" class="title-mode-card mp-mode-card" id="title-mp-open-btn" data-open-multiplayer>
+              <span class="tmc-ico">🌐</span>
+              <div class="tmc-text">
+                <strong>멀티플레이 <span class="mp-new-pill">P2P</span></strong>
+                <span>최대 4인 실시간 레이스 · 자유 주행</span>
+              </div>
+            </button>
           </div>
 
           <div class="title-cta-stack">
@@ -471,6 +478,18 @@
 
     <!-- TOP-CENTER TOAST / 0-100 POPUP (Direct child of #race-hud so visible even when UI is hidden via H; editable in HUD mode) -->
     <div id="hud-toast" class="hud-widget hidden" data-hud-widget="hud_toast"></div>
+
+    <!-- TOP-CENTER MULTIPLAYER ROOM / CONNECTION BADGE -->
+    <div id="hud-mp-badge" class="hud-mp-badge hidden" aria-live="polite">
+      <span class="mp-live-dot" aria-hidden="true"></span>
+      <span id="hud-mp-room-text">ROOM ------</span>
+      <span class="hud-mp-sep">·</span>
+      <span id="hud-mp-mode-text">RACE</span>
+      <span class="hud-mp-sep">·</span>
+      <span id="hud-mp-players-text">1/4</span>
+      <span class="hud-mp-sep">·</span>
+      <span id="hud-mp-ping-text">--ms</span>
+    </div>
 
     <!-- TOP-RIGHT (BELOW UTILITY): MINIMAL FRAMELESS LAP & STANDINGS -->
     <div id="hud-widget-standings" class="standings-card rm-standings hud-widget" data-hud-widget="standings">
@@ -1146,22 +1165,209 @@
     </div>
   </div>
 
+  <!-- ================= MULTIPLAYER ROOM MODAL (P2P · MAX 4 PLAYERS) ================= -->
+  <div id="mp-modal" class="mp-modal-backdrop hidden" data-mp-modal>
+    <div class="mp-modal-card" data-mp-modal-card>
+      <div class="mp-modal-head">
+        <div class="mp-head-left">
+          <span class="mp-head-dot" aria-hidden="true"></span>
+          <h2 class="mp-head-title">🌐 APEX MULTIPLAYER</h2>
+          <span id="mp-conn-pill" class="mp-conn-pill">P2P READY</span>
+        </div>
+        <button type="button" id="mp-modal-close" class="vol-close-btn" title="닫기 (Esc)">✕</button>
+      </div>
+
+      <!-- VIEW 1: ENTRY (HOST / JOIN) -->
+      <div id="mp-entry-view" class="mp-entry-view">
+        <div class="mp-entry-nick-row">
+          <label for="mp-nickname-input" class="mp-field-label">드라이버 닉네임</label>
+          <input
+            type="text"
+            id="mp-nickname-input"
+            class="mp-input"
+            maxlength="16"
+            placeholder="RACER-0000"
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="mp-tabs" role="tablist">
+          <button type="button" id="mp-tab-host" class="mp-tab-btn active" data-mp-tab="host" role="tab">🏠 방 만들기 (Host)</button>
+          <button type="button" id="mp-tab-join" class="mp-tab-btn" data-mp-tab="join" role="tab">🔗 방 참가 (Join)</button>
+        </div>
+
+        <!-- HOST TAB PANE -->
+        <div id="mp-pane-host" class="mp-pane active">
+          <div class="mp-form-grid">
+            <div class="mp-field">
+              <span class="mp-field-label">세션 모드</span>
+              <div class="mp-mode-toggle-row">
+                <button type="button" class="mp-pill-btn active" data-mp-entry-mode="multi_race">🏁 실시간 서킷 레이스</button>
+                <button type="button" class="mp-pill-btn" data-mp-entry-mode="multi_freeroam">🌀 자유 주행 / 드리프트</button>
+              </div>
+            </div>
+
+            <div class="mp-field">
+              <label for="mp-host-track-select" class="mp-field-label">서킷 / 스테이지</label>
+              <select id="mp-host-track-select" class="mp-select"></select>
+            </div>
+
+            <div class="mp-field" id="mp-host-laps-field">
+              <span class="mp-field-label">랩 수</span>
+              <div class="mp-laps-row">
+                <button type="button" class="mp-pill-btn" data-mp-entry-laps="2">2L</button>
+                <button type="button" class="mp-pill-btn active" data-mp-entry-laps="3">3L</button>
+                <button type="button" class="mp-pill-btn" data-mp-entry-laps="5">5L</button>
+                <button type="button" class="mp-pill-btn" data-mp-entry-laps="10">10L</button>
+              </div>
+            </div>
+
+            <div class="mp-field">
+              <label class="mp-toggle-label">
+                <input type="checkbox" id="mp-host-fill-ai-chk" />
+                <span>🤖 빈 슬롯 AI 채우기 (기본 OFF · 호스트 연산 동기화)</span>
+              </label>
+            </div>
+          </div>
+
+          <button type="button" id="mp-create-room-btn" class="primary-btn mp-action-btn">
+            🚀 멀티플레이 방 만들기
+          </button>
+        </div>
+
+        <!-- JOIN TAB PANE -->
+        <div id="mp-pane-join" class="mp-pane">
+          <div class="mp-field">
+            <label for="mp-room-code-input" class="mp-field-label">6자리 방 코드 입력</label>
+            <input
+              type="text"
+              id="mp-room-code-input"
+              class="mp-input mp-code-input"
+              maxlength="6"
+              placeholder="ABC123"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <span class="mp-field-hint">초대 링크(?room=XXXXXX)로 접속하면 코드가 자동으로 입력됩니다.</span>
+          </div>
+
+          <button type="button" id="mp-join-room-btn" class="primary-btn mp-action-btn">
+            ⚡ 방 참가하기
+          </button>
+        </div>
+
+        <div id="mp-entry-status" class="mp-status-msg hidden" role="status"></div>
+      </div>
+
+      <!-- VIEW 2: ACTIVE ROOM LOBBY -->
+      <div id="mp-lobby-view" class="mp-lobby-view hidden">
+        <div class="mp-lobby-topbar">
+          <div class="mp-room-code-wrap">
+            <span class="mp-room-kicker">ROOM CODE</span>
+            <strong id="mp-lobby-code" class="mp-room-code-val">------</strong>
+            <span id="mp-lobby-role-badge" class="mp-badge host">HOST</span>
+          </div>
+          <div class="mp-lobby-top-actions">
+            <button type="button" id="mp-copy-invite-btn" class="secondary-btn mp-sm-btn">🔗 초대 링크 복사</button>
+            <button type="button" id="mp-leave-room-btn" class="mp-danger-btn mp-sm-btn">방 나가기</button>
+          </div>
+        </div>
+
+        <div class="mp-lobby-grid">
+          <!-- LEFT: 4 PLAYER SLOTS -->
+          <section class="mp-lobby-section">
+            <div class="mp-sec-head">
+              <span>참가 드라이버</span>
+              <span id="mp-lobby-slot-count" class="mp-sec-meta">1 / 4</span>
+            </div>
+            <div id="mp-player-list" class="mp-player-list"></div>
+          </section>
+
+          <!-- RIGHT: ROOM SETTINGS + LOCAL VEHICLE -->
+          <section class="mp-lobby-section mp-settings-col">
+            <div class="mp-sec-head">
+              <span>방 설정</span>
+              <span id="mp-settings-lock-note" class="mp-sec-meta">호스트 제어</span>
+            </div>
+
+            <div class="mp-field">
+              <span class="mp-field-label">모드</span>
+              <div class="mp-mode-toggle-row" id="mp-lobby-mode-btns">
+                <button type="button" class="mp-pill-btn active" data-mp-mode="multi_race">🏁 실시간 서킷 레이스</button>
+                <button type="button" class="mp-pill-btn" data-mp-mode="multi_freeroam">🌀 자유 주행 / 드리프트</button>
+              </div>
+            </div>
+
+            <div class="mp-field">
+              <label for="mp-lobby-track-select" class="mp-field-label">서킷</label>
+              <select id="mp-lobby-track-select" class="mp-select"></select>
+            </div>
+
+            <div class="mp-field" id="mp-lobby-laps-row">
+              <span class="mp-field-label">랩 수</span>
+              <div class="mp-laps-row" id="mp-lobby-laps-btns">
+                <button type="button" class="mp-pill-btn" data-mp-laps="2">2L</button>
+                <button type="button" class="mp-pill-btn active" data-mp-laps="3">3L</button>
+                <button type="button" class="mp-pill-btn" data-mp-laps="5">5L</button>
+                <button type="button" class="mp-pill-btn" data-mp-laps="10">10L</button>
+              </div>
+            </div>
+
+            <div class="mp-field">
+              <label class="mp-toggle-label">
+                <input type="checkbox" id="mp-lobby-fill-ai" />
+                <span>🤖 빈 슬롯 AI 채우기</span>
+              </label>
+            </div>
+
+            <div class="mp-divider"></div>
+
+            <div class="mp-sec-head">
+              <span>내 차량 · 도색</span>
+              <span class="mp-sec-meta">실시간 동기화</span>
+            </div>
+
+            <div class="mp-field">
+              <label for="mp-lobby-car-select" class="mp-field-label">차량 선택</label>
+              <select id="mp-lobby-car-select" class="mp-select"></select>
+            </div>
+
+            <div class="mp-field">
+              <span class="mp-field-label">도색 컬러</span>
+              <div id="mp-lobby-paint-swatches" class="mp-paint-picker"></div>
+            </div>
+          </section>
+        </div>
+
+        <div class="mp-lobby-foot">
+          <span id="mp-lobby-hint" class="mp-lobby-hint">초대 링크를 공유하고 준비가 완료되면 레이스를 시작하세요.</span>
+          <div class="mp-lobby-foot-actions">
+            <button type="button" id="mp-ready-toggle-btn" class="secondary-btn mp-ready-btn hidden">✅ 준비 완료</button>
+            <button type="button" id="mp-start-session-btn" class="primary-btn mp-start-btn">🏁 레이스 시작</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Scripts in strict dependency order (no ES modules so file:// works cleanly) -->
   <script src="js/android-bridge.js"></script>
-  <script src="js/save-sync.js"></script>
-  <script src="vendor/three.min.js"></script>
-  <script src="js/tracks.js"></script>
-  <script src="js/cars.js"></script>
-  <script src="js/cars-config.js"></script>
-  <script src="js/physics-config.js"></script>
-  <script src="js/physics.js"></script>
-  <script src="js/engine-sound-config.js"></script>
-  <script src="js/audio.js"></script>
-  <script src="js/car-fascia-assets.js"></script>
-  <script src="js/renderer.js"></script>
-  <script src="js/ai.js"></script>
-  <script src="js/records.js"></script>
-  <script src="js/hud.js"></script>
-  <script src="js/main.js"></script>
+  <script src="./js/save-sync.js?v=1"></script>
+  <script src="./vendor/three.min.js?v=1"></script>
+  <script src="./js/tracks.js?v=1"></script>
+  <script src="./js/cars.js?v=1"></script>
+  <script src="./js/cars-config.js?v=1"></script>
+  <script src="./js/physics-config.js?v=1"></script>
+  <script src="./js/physics.js?v=1"></script>
+  <script src="./js/engine-sound-config.js?v=1"></script>
+  <script src="./js/audio.js?v=1"></script>
+  <script src="./js/car-fascia-assets.js?v=1"></script>
+  <script src="./js/renderer.js?v=1"></script>
+  <script src="./js/ai.js?v=1"></script>
+  <script src="./js/records.js?v=1"></script>
+  <script src="./vendor/peerjs.min.js?v=1"></script>
+  <script src="./js/multiplayer.js?v=1"></script>
+  <script src="./js/hud.js?v=1"></script>
+  <script src="./js/main.js?v=1"></script>
 </body>
 </html>

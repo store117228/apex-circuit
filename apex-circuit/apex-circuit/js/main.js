@@ -1195,6 +1195,31 @@
     }
 
     const clampVal = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+    const getDeepestContact = (cx, cz, fx, fz, rx, rz, hl, hw, dirX, dirZ) => {
+      let maxProj = -Infinity;
+      const pts = [];
+      for (let si = -1; si <= 1; si += 2) {
+        for (let sj = -1; sj <= 1; sj += 2) {
+          const ox = si * hw * rx + sj * hl * fx;
+          const oz = si * hw * rz + sj * hl * fz;
+          const proj = ox * dirX + oz * dirZ;
+          pts.push({ x: cx + ox, z: cz + oz, proj });
+          if (proj > maxProj) maxProj = proj;
+        }
+      }
+      let sumX = 0;
+      let sumZ = 0;
+      let cnt = 0;
+      for (let p = 0; p < pts.length; p++) {
+        if (pts[p].proj >= maxProj - 0.12) {
+          sumX += pts[p].x;
+          sumZ += pts[p].z;
+          cnt++;
+        }
+      }
+      return cnt > 0 ? { x: sumX / cnt, z: sumZ / cnt } : { x: cx, z: cz };
+    };
+
     const sinA = Math.sin(playerPhys.heading);
     const cosA = Math.cos(playerPhys.heading);
     const fxA = sinA;
@@ -1207,14 +1232,20 @@
     const invMA = 1 / massA;
     const invIA = 1 / Math.max(massA * 1.55, 100);
 
+    // Base-game car-to-car collision tuning (ApexGP.Physics.resolveCarCollisions parity)
+    const CAR_IMPULSE_MULT = 1.5;
+    const RESTITUTION = 0.54;
+    const MU_CAR = 0.17;
+    let touched = false;
+
     for (let i = 0; i < remotes.length; i++) {
       const r = remotes[i];
       if (!r || !isFinite(r.x) || !isFinite(r.z)) continue;
       if ((r.staleMs || 0) > 650) continue;
 
       const rCar = ApexGP.Cars && r.carId ? ApexGP.Cars.get(r.carId) : null;
-      const hlB = 2.2;
-      const hwB = 0.95;
+      const hlB = (rCar && rCar.length ? rCar.length * 0.5 : 2.2);
+      const hwB = (rCar && rCar.width ? rCar.width * 0.5 : 0.95);
       const dx = r.x - playerPhys.x;
       const dz = r.z - playerPhys.z;
       const maxBound = hlA + hlB + hwA + hwB;
@@ -1229,10 +1260,10 @@
       const rzB = sinB;
 
       const axes = [
-        { x: fxA, z: fzA },
-        { x: rxA, z: rzA },
-        { x: fxB, z: fzB },
-        { x: rxB, z: rzB }
+        { x: fxA, z: fzA, fromA: true },
+        { x: rxA, z: rzA, fromA: true },
+        { x: fxB, z: fzB, fromA: false },
+        { x: rxB, z: rzB, fromA: false }
       ];
 
       let minOverlap = Infinity;
@@ -1263,87 +1294,111 @@
         nz = -nz;
       }
 
-      // Clamped penetration separation so network latency never launches cars off-track
-      const sep = clampVal(minOverlap * 0.72 + 0.04, 0.02, 1.35);
-      playerPhys.x -= nx * sep;
-      playerPhys.z -= nz * sep;
+      const contactPt = bestAxis.fromA
+        ? getDeepestContact(r.x, r.z, fxB, fzB, rxB, rzB, hlB, hwB, -nx, -nz)
+        : getDeepestContact(playerPhys.x, playerPhys.z, fxA, fzA, rxA, rzA, hlA, hwA, nx, nz);
+
+      const rAx = contactPt.x - playerPhys.x;
+      const rAz = contactPt.z - playerPhys.z;
+      const rBx = contactPt.x - r.x;
+      const rBz = contactPt.z - r.z;
+
+      const massB = Math.max((rCar && rCar.mass) || 1450, 100);
+      const invMB = 1 / massB;
+      const invIB = 1 / Math.max(massB * 1.55, 100);
+      const invMSum = invMA + invMB;
+
+      // Full base-game positional separation (clamped only against extreme packet teleport)
+      const sep = clampVal(minOverlap * 1.12 + 0.06, 0.06, 2.2);
+      playerPhys.x -= nx * sep * (invMA / invMSum);
+      playerPhys.z -= nz * sep * (invMA / invMSum);
 
       const vxA = playerPhys.vLong * fxA + playerPhys.vLat * rxA;
       const vzA = playerPhys.vLong * fzA + playerPhys.vLat * rzA;
       const rSpd = isFinite(r.speed) ? r.speed : 0;
       const vxB = isFinite(r.vx) ? r.vx : sinB * rSpd;
       const vzB = isFinite(r.vz) ? r.vz : cosB * rSpd;
+      const yawA = isFinite(playerPhys.yawRate) ? playerPhys.yawRate : 0;
+      const yawB = isFinite(r.yawRate) ? r.yawRate : 0;
 
-      const rvX = vxB - vxA;
-      const rvZ = vzB - vzA;
+      const vCAx = vxA + yawA * rAz;
+      const vCAz = vzA - yawA * rAx;
+      const vCBx = vxB + yawB * rBz;
+      const vCBz = vzB - yawB * rBx;
+
+      const rvX = vCBx - vCAx;
+      const rvZ = vCBz - vCAz;
       const velAlongN = rvX * nx + rvZ * nz;
       const closing = Math.max(0, -velAlongN);
-
-      const massB = Math.max((rCar && rCar.mass) || 1450, 100);
-      const invMB = 1 / massB;
-      const invMSum = invMA + invMB;
 
       let newVxA = vxA;
       let newVzA = vzA;
       let dvA = 0;
 
       if (velAlongN < 0) {
-        const e = 0.42;
-        const jN = (-(1 + e) * velAlongN) / Math.max(invMSum, 1e-6);
+        const rACrossN = rAz * nx - rAx * nz;
+        const rBCrossN = rBz * nx - rBx * nz;
+        const denomN = invMSum + rACrossN * rACrossN * invIA + rBCrossN * rBCrossN * invIB;
+        const jN = (-(1 + RESTITUTION) * velAlongN / Math.max(denomN, 1e-6)) * CAR_IMPULSE_MULT;
+
         const tx = -nz;
         const tz = nx;
         const rvT = rvX * tx + rvZ * tz;
-        const muCar = 0.14;
-        const jT = clampVal(-rvT / Math.max(invMSum, 1e-6), -muCar * jN, muCar * jN);
+        const rACrossT = rAz * tx - rAx * tz;
+        const rBCrossT = rBz * tx - rBx * tz;
+        const denomT = invMSum + rACrossT * rACrossT * invIA + rBCrossT * rBCrossT * invIB;
+        const jT = clampVal(-rvT / Math.max(denomT, 1e-6), -MU_CAR * jN, MU_CAR * jN) * 1.25;
 
         const jx = jN * nx + jT * tx;
         const jz = jN * nz + jT * tz;
         const jMag = Math.hypot(jx, jz);
-        dvA = Math.min(18.0, jMag * invMA);
+        dvA = Math.min(26, jMag * invMA);
         const scaleA = jMag * invMA > 1e-5 ? dvA / (jMag * invMA) : 1;
 
         newVxA -= jx * invMA * scaleA;
         newVzA -= jz * invMA * scaleA;
 
         if (closing > 1.5) {
-          const retainA = 1 - clampVal(dvA * 0.015 + closing * 0.008, 0, 0.22);
+          const retainA = 1 - clampVal(dvA * 0.018 + closing * 0.010, 0, 0.26);
           newVxA *= retainA;
           newVzA *= retainA;
         }
 
-        // Mild contact yaw kick clamped to avoid spin-orbiting
-        const contactOffsetX = clampVal(dx * 0.5, -hlA, hlA);
-        const contactOffsetZ = clampVal(dz * 0.5, -hlA, hlA);
-        const dYawA = clampVal(-((contactOffsetZ * jx - contactOffsetX * jz) * invIA) * 0.38, -2.2, 2.2);
-        playerPhys.yawRate = clampVal(playerPhys.yawRate + dYawA, -4.0, 4.0);
+        const dYawA = clampVal(-((rAz * jx - rAx * jz) * invIA) * 0.56, -3.2, 3.2);
+        playerPhys.yawRate = clampVal(yawA + dYawA, -4.4, 4.4);
       }
 
-      // Gentle outward separation velocity to prevent sticking on network overlap
+      // Full base-game outward separation velocity so contact knocks cars apart crisply
       const postVelN = (vxB - newVxA) * nx + (vzB - newVzA) * nz;
-      const minRepel = clampVal(closing * 0.52, 2.2, 9.5);
+      const minRepel = Math.max(4.8, closing * 0.825);
       if (postVelN < minRepel) {
-        const boost = Math.min(8.5, (minRepel - postVelN) * (invMA / invMSum));
+        const boost = Math.min(22, (minRepel - postVelN) * (invMA / invMSum));
         newVxA -= nx * boost;
         newVzA -= nz * boost;
       }
 
       playerPhys.vLong = newVxA * fxA + newVzA * fzA;
       playerPhys.vLat = newVxA * rxA + newVzA * rzA;
+      touched = true;
 
-      if (velAlongN < 0 && closing > 0.6 && typeof playerPhys.resetDriftLatchesOnImpact === 'function') {
+      if (velAlongN < 0 && closing > 0.5 && typeof playerPhys.resetDriftLatchesOnImpact === 'function') {
         playerPhys.resetDriftLatchesOnImpact();
       }
 
-      if ((closing > 0.6 || dvA > 0.9) && (cds[r.id] || 0) <= 0) {
-        const mag = clampVal((closing / 12.0) * 1.05 + (dvA / 14.0) * 0.5, 0.25, 1.35);
-        cds[r.id] = 0.20;
+      if ((closing > 0.5 || dvA > 0.8) && (cds[r.id] || 0) <= 0) {
+        const mag = clampVal((closing / 12.0) * 1.15 + (dvA / 14.0) * 0.55, 0.28, 1.50);
+        cds[r.id] = 0.14;
         playerPhys.carHitCount = (playerPhys.carHitCount || 0) + 1;
         playerPhys.lastImpactMag = mag;
         if (playerPhys.pendingImpacts && playerPhys.pendingImpacts.length < 3) {
           playerPhys.pendingImpacts.push({ intensity: mag, type: 'car', closing, dv: dvA });
         }
-        playerPhys.impactShake = Math.max(playerPhys.impactShake || 0, clampVal(mag, 0.22, 1.3));
+        playerPhys.impactShake = Math.max(playerPhys.impactShake || 0, clampVal(mag, 0.25, 1.45));
       }
+    }
+
+    if (touched && typeof playerPhys.resolveWallCollision === 'function') {
+      playerPhys.resolveWallCollision(0.008, true);
     }
   }
 
@@ -3156,6 +3211,7 @@
             speed: spdMs,
             vx: vxW,
             vz: vzW,
+            yawRate: p.yawRate || 0,
             steer: p.steerAngle || 0,
             steerAngle: p.steerAngle || 0,
             wheelSpin: p.wheelSpin || 0,
@@ -3191,6 +3247,7 @@
                 speed: Math.hypot(ap.vLong || 0, ap.vLat || 0),
                 vx: (ap.vLong || 0) * aSin + (ap.vLat || 0) * -aCos,
                 vz: (ap.vLong || 0) * aCos + (ap.vLat || 0) * aSin,
+                yawRate: ap.yawRate || 0,
                 steer: ap.steerAngle || 0,
                 wheelSpin: ap.wheelSpin || 0,
                 brake: ap.brake || 0,

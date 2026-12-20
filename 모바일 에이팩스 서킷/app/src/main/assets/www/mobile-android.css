@@ -924,3 +924,40 @@ html.apex-mobile #race-hud.hud-edit-mode .hud-widget::after {
   color: #0b0f1a;
   font-weight: 900;
 }
+
+/* ================= MOBILE MULTIPLAYER MODAL & HUD BADGE ================= */
+.mp-modal-backdrop {
+  padding: 10px env(safe-area-inset-right, 10px) 10px env(safe-area-inset-left, 10px);
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+}
+.mp-modal-card {
+  width: min(760px, 96vw) !important;
+  max-height: 92vh !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 14px !important;
+}
+.mp-lobby-foot-actions button,
+.mp-tab-btn,
+.mp-action-btn,
+.mp-copy-btn {
+  min-height: 36px;
+  touch-action: manipulation;
+}
+#hud-mp-badge {
+  top: max(8px, env(safe-area-inset-top, 8px)) !important;
+  font-size: 11px !important;
+  padding: 4px 9px !important;
+}
+@media (max-height: 500px) {
+  .mp-modal-card {
+    max-height: 94vh !important;
+    padding: 8px 12px !important;
+  }
+  .mp-lobby-grid {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px !important;
+  }
+}

@@ -514,7 +514,53 @@
         specCard3: document.getElementById('spec-card-3'),
         specOverviewTitle: document.getElementById('spec-overview-title'),
         specOverviewStats: document.getElementById('spec-overview-stats'),
-        specOverviewSub: document.getElementById('spec-overview-sub')
+        specOverviewSub: document.getElementById('spec-overview-sub'),
+
+        // Multiplayer UI
+        titleMpOpenBtn: document.getElementById('title-mp-open-btn'),
+        hudMpBadge: document.getElementById('hud-mp-badge'),
+        hudMpRoomText: document.getElementById('hud-mp-room-text'),
+        hudMpModeText: document.getElementById('hud-mp-mode-text'),
+        hudMpPlayersText: document.getElementById('hud-mp-players-text'),
+        hudMpPingText: document.getElementById('hud-mp-ping-text'),
+        mpModal: document.getElementById('mp-modal'),
+        mpModalCard: document.querySelector('[data-mp-modal-card]'),
+        mpModalClose: document.getElementById('mp-modal-close'),
+        mpConnPill: document.getElementById('mp-conn-pill'),
+        mpEntryView: document.getElementById('mp-entry-view'),
+        mpNicknameInput: document.getElementById('mp-nickname-input'),
+        mpTabBtns: document.querySelectorAll('[data-mp-tab]'),
+        mpTabHost: document.getElementById('mp-tab-host'),
+        mpTabJoin: document.getElementById('mp-tab-join'),
+        mpPaneHost: document.getElementById('mp-pane-host'),
+        mpPaneJoin: document.getElementById('mp-pane-join'),
+        mpEntryModeBtns: document.querySelectorAll('[data-mp-entry-mode]'),
+        mpHostTrackSelect: document.getElementById('mp-host-track-select'),
+        mpHostLapsField: document.getElementById('mp-host-laps-field'),
+        mpEntryLapsBtns: document.querySelectorAll('[data-mp-entry-laps]'),
+        mpHostFillAiChk: document.getElementById('mp-host-fill-ai-chk'),
+        mpCreateRoomBtn: document.getElementById('mp-create-room-btn'),
+        mpRoomCodeInput: document.getElementById('mp-room-code-input'),
+        mpJoinRoomBtn: document.getElementById('mp-join-room-btn'),
+        mpEntryStatus: document.getElementById('mp-entry-status'),
+        mpLobbyView: document.getElementById('mp-lobby-view'),
+        mpLobbyCode: document.getElementById('mp-lobby-code'),
+        mpLobbyRoleBadge: document.getElementById('mp-lobby-role-badge'),
+        mpCopyInviteBtn: document.getElementById('mp-copy-invite-btn'),
+        mpLeaveRoomBtn: document.getElementById('mp-leave-room-btn'),
+        mpLobbySlotCount: document.getElementById('mp-lobby-slot-count'),
+        mpPlayerList: document.getElementById('mp-player-list'),
+        mpSettingsLockNote: document.getElementById('mp-settings-lock-note'),
+        mpLobbyModeBtns: document.querySelectorAll('[data-mp-mode]'),
+        mpLobbyTrackSelect: document.getElementById('mp-lobby-track-select'),
+        mpLobbyLapsRow: document.getElementById('mp-lobby-laps-row'),
+        mpLobbyLapsBtns: document.querySelectorAll('[data-mp-laps]'),
+        mpLobbyFillAi: document.getElementById('mp-lobby-fill-ai'),
+        mpLobbyCarSelect: document.getElementById('mp-lobby-car-select'),
+        mpLobbyPaintSwatches: document.getElementById('mp-lobby-paint-swatches'),
+        mpLobbyHint: document.getElementById('mp-lobby-hint'),
+        mpReadyToggleBtn: document.getElementById('mp-ready-toggle-btn'),
+        mpStartSessionBtn: document.getElementById('mp-start-session-btn')
       };
 
       this.telemetryCtx = this.el.telemetryCanvas ? this.el.telemetryCanvas.getContext('2d') : null;
@@ -1969,6 +2015,599 @@
           if (this.cb.onShowSimReport) this.cb.onShowSimReport();
         });
       }
+
+      this.bindMultiplayerEvents();
+    }
+
+    _escapeHtml(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    getMultiplayerNickname() {
+      const storageKey = 'apex_circuit_mp_nickname_v1';
+      let nick = '';
+      if (this.el.mpNicknameInput && this.el.mpNicknameInput.value.trim()) {
+        nick = this.el.mpNicknameInput.value.trim().slice(0, 16);
+      } else {
+        try {
+          nick = (localStorage.getItem(storageKey) || '').trim().slice(0, 16);
+        } catch (e) {}
+      }
+      if (!nick) {
+        nick = 'RACER-' + String(Math.floor(1000 + Math.random() * 9000));
+        try {
+          localStorage.setItem(storageKey, nick);
+        } catch (e) {}
+      }
+      if (this.el.mpNicknameInput && this.el.mpNicknameInput.value !== nick) {
+        this.el.mpNicknameInput.value = nick;
+      }
+      return nick;
+    }
+
+    _populateMultiplayerSelects() {
+      const tracks = (ApexGP.Tracks && ApexGP.Tracks.list) || [];
+      const fillTracks = (sel) => {
+        if (!sel || sel.options.length > 0) return;
+        tracks.forEach((t) => {
+          const opt = document.createElement('option');
+          opt.value = t.id;
+          opt.textContent = `${t.name} (${(t.totalLength / 1000).toFixed(2)}km)`;
+          sel.appendChild(opt);
+        });
+      };
+      fillTracks(this.el.mpHostTrackSelect);
+      fillTracks(this.el.mpLobbyTrackSelect);
+
+      const cars = (ApexGP.Cars && ApexGP.Cars.list) || [];
+      if (this.el.mpLobbyCarSelect && this.el.mpLobbyCarSelect.options.length === 0) {
+        cars.forEach((c) => {
+          const opt = document.createElement('option');
+          opt.value = c.id;
+          opt.textContent = `${c.name} (${c.drivetrain} · ${c.hp || ''}HP)`;
+          this.el.mpLobbyCarSelect.appendChild(opt);
+        });
+      }
+    }
+
+    _renderMpPaintSwatches(activeHex, carId) {
+      const wrap = this.el.mpLobbyPaintSwatches;
+      if (!wrap) return;
+      const car = ApexGP.Cars && ApexGP.Cars.get(carId);
+      const baseColors = [
+        car && car.defaultColor ? car.defaultColor : '#38bdf8',
+        '#ef4444',
+        '#f97316',
+        '#eab308',
+        '#22c55e',
+        '#06b6d4',
+        '#3b82f6',
+        '#a855f7',
+        '#ec4899',
+        '#f8fafc',
+        '#1e293b'
+      ];
+      const unique = [];
+      baseColors.forEach((hex) => {
+        const norm = String(hex || '').toLowerCase();
+        if (norm && !unique.includes(norm)) unique.push(norm);
+      });
+      const activeNorm = String(activeHex || '').toLowerCase();
+      wrap.innerHTML = unique
+        .map(
+          (hex) =>
+            `<button type="button" class="mp-paint-btn${hex === activeNorm ? ' active' : ''}" data-mp-paint="${hex}" style="background:${hex}" title="${hex}"></button>`
+        )
+        .join('');
+      wrap.querySelectorAll('[data-mp-paint]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const hex = btn.dataset.mpPaint;
+          if (this.cb.onMpUpdateLocalVehicle) {
+            this.cb.onMpUpdateLocalVehicle({ paintHex: hex });
+          }
+          btn.blur();
+        });
+      });
+    }
+
+    bindMultiplayerEvents() {
+      this._mpEntryMode = 'multi_race';
+      this._mpEntryLaps = 3;
+      this._mpActiveTab = 'host';
+      this._mpBusy = false;
+
+      this._populateMultiplayerSelects();
+      this.getMultiplayerNickname();
+
+      const setTab = (tab) => {
+        this._mpActiveTab = tab === 'join' ? 'join' : 'host';
+        if (this.el.mpTabBtns) {
+          this.el.mpTabBtns.forEach((b) => {
+            b.classList.toggle('active', b.dataset.mpTab === this._mpActiveTab);
+          });
+        }
+        if (this.el.mpPaneHost) this.el.mpPaneHost.classList.toggle('active', this._mpActiveTab === 'host');
+        if (this.el.mpPaneJoin) this.el.mpPaneJoin.classList.toggle('active', this._mpActiveTab === 'join');
+        this.setMultiplayerError('');
+      };
+      this._setMpTab = setTab;
+
+      if (this.el.titleMpOpenBtn) {
+        this.el.titleMpOpenBtn.addEventListener('click', () => {
+          this.openMultiplayerModal();
+          this.el.titleMpOpenBtn.blur();
+        });
+      }
+      if (this.el.mpModalClose) {
+        this.el.mpModalClose.addEventListener('click', () => {
+          this.closeMultiplayerModal();
+          this.el.mpModalClose.blur();
+        });
+      }
+      if (this.el.mpModal) {
+        this.el.mpModal.addEventListener('click', (e) => {
+          if (e.target === this.el.mpModal && !(ApexGP.Multiplayer && ApexGP.Multiplayer.isInRoom())) {
+            this.closeMultiplayerModal();
+          }
+        });
+      }
+      if (this.el.mpModalCard) {
+        this.el.mpModalCard.addEventListener('click', (e) => e.stopPropagation());
+      }
+
+      if (this.el.mpNicknameInput) {
+        this.el.mpNicknameInput.addEventListener('input', () => {
+          const v = this.el.mpNicknameInput.value.trim().slice(0, 16);
+          if (v) {
+            try {
+              localStorage.setItem('apex_circuit_mp_nickname_v1', v);
+            } catch (e) {}
+          }
+        });
+      }
+
+      if (this.el.mpTabBtns) {
+        this.el.mpTabBtns.forEach((btn) => {
+          btn.addEventListener('click', () => setTab(btn.dataset.mpTab));
+        });
+      }
+
+      if (this.el.mpEntryModeBtns) {
+        this.el.mpEntryModeBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            this._mpEntryMode = btn.dataset.mpEntryMode === 'multi_freeroam' ? 'multi_freeroam' : 'multi_race';
+            this.el.mpEntryModeBtns.forEach((b) =>
+              b.classList.toggle('active', b.dataset.mpEntryMode === this._mpEntryMode)
+            );
+            if (this.el.mpHostLapsField) {
+              this.el.mpHostLapsField.classList.toggle('hidden', this._mpEntryMode === 'multi_freeroam');
+            }
+          });
+        });
+      }
+
+      if (this.el.mpEntryLapsBtns) {
+        this.el.mpEntryLapsBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            this._mpEntryLaps = Number(btn.dataset.mpEntryLaps) || 3;
+            this.el.mpEntryLapsBtns.forEach((b) =>
+              b.classList.toggle('active', Number(b.dataset.mpEntryLaps) === this._mpEntryLaps)
+            );
+          });
+        });
+      }
+
+      if (this.el.mpRoomCodeInput) {
+        this.el.mpRoomCodeInput.addEventListener('input', () => {
+          const clean = (ApexGP.Multiplayer && ApexGP.Multiplayer.normalizeRoomCode)
+            ? ApexGP.Multiplayer.normalizeRoomCode(this.el.mpRoomCodeInput.value)
+            : this.el.mpRoomCodeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+          if (this.el.mpRoomCodeInput.value !== clean) {
+            this.el.mpRoomCodeInput.value = clean;
+          }
+        });
+        this.el.mpRoomCodeInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && this.el.mpJoinRoomBtn) {
+            e.preventDefault();
+            this.el.mpJoinRoomBtn.click();
+          }
+        });
+      }
+
+      if (this.el.mpCreateRoomBtn) {
+        this.el.mpCreateRoomBtn.addEventListener('click', () => {
+          if (this._mpBusy) return;
+          const opts = {
+            name: this.getMultiplayerNickname(),
+            mode: this._mpEntryMode,
+            trackId: (this.el.mpHostTrackSelect && this.el.mpHostTrackSelect.value) || 'apex_gp',
+            totalLaps: this._mpEntryLaps,
+            fillAi: !!(this.el.mpHostFillAiChk && this.el.mpHostFillAiChk.checked)
+          };
+          if (this.cb.onMpCreateRoom) this.cb.onMpCreateRoom(opts);
+        });
+      }
+
+      if (this.el.mpJoinRoomBtn) {
+        this.el.mpJoinRoomBtn.addEventListener('click', () => {
+          if (this._mpBusy) return;
+          const rawCode = this.el.mpRoomCodeInput ? this.el.mpRoomCodeInput.value : '';
+          const code = (ApexGP.Multiplayer && ApexGP.Multiplayer.normalizeRoomCode)
+            ? ApexGP.Multiplayer.normalizeRoomCode(rawCode)
+            : rawCode.trim().toUpperCase();
+          if (code.length < 4) {
+            this.setMultiplayerError('6자리 방 코드를 입력해 주세요.');
+            return;
+          }
+          if (this.cb.onMpJoinRoom) {
+            this.cb.onMpJoinRoom(code, { name: this.getMultiplayerNickname() });
+          }
+        });
+      }
+
+      if (this.el.mpCopyInviteBtn) {
+        this.el.mpCopyInviteBtn.addEventListener('click', () => {
+          const code = this.el.mpLobbyCode ? this.el.mpLobbyCode.textContent.trim() : '';
+          if (!code || code === '------') return;
+          const url = (ApexGP.Multiplayer && ApexGP.Multiplayer.buildInviteUrl)
+            ? ApexGP.Multiplayer.buildInviteUrl(code)
+            : window.location.href;
+          const done = () => {
+            this.showToast('🔗 초대 링크가 클립보드에 복사되었습니다!', 2.4);
+            const orig = this.el.mpCopyInviteBtn.textContent;
+            this.el.mpCopyInviteBtn.textContent = '✅ 복사 완료!';
+            setTimeout(() => {
+              if (this.el.mpCopyInviteBtn) this.el.mpCopyInviteBtn.textContent = orig;
+            }, 1500);
+          };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(done).catch(() => {
+              const ta = document.createElement('textarea');
+              ta.value = url;
+              document.body.appendChild(ta);
+              ta.select();
+              try { document.execCommand('copy'); } catch (err) {}
+              document.body.removeChild(ta);
+              done();
+            });
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = url;
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); } catch (err) {}
+            document.body.removeChild(ta);
+            done();
+          }
+        });
+      }
+
+      if (this.el.mpLeaveRoomBtn) {
+        this.el.mpLeaveRoomBtn.addEventListener('click', () => {
+          if (this.cb.onMpLeaveRoom) this.cb.onMpLeaveRoom();
+        });
+      }
+
+      if (this.el.mpLobbyModeBtns) {
+        this.el.mpLobbyModeBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (btn.disabled) return;
+            if (this.cb.onMpUpdateSettings) {
+              this.cb.onMpUpdateSettings({ mode: btn.dataset.mpMode });
+            }
+          });
+        });
+      }
+
+      if (this.el.mpLobbyTrackSelect) {
+        this.el.mpLobbyTrackSelect.addEventListener('change', () => {
+          if (this.el.mpLobbyTrackSelect.disabled) return;
+          if (this.cb.onMpUpdateSettings) {
+            this.cb.onMpUpdateSettings({ trackId: this.el.mpLobbyTrackSelect.value });
+          }
+        });
+      }
+
+      if (this.el.mpLobbyLapsBtns) {
+        this.el.mpLobbyLapsBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (btn.disabled) return;
+            if (this.cb.onMpUpdateSettings) {
+              this.cb.onMpUpdateSettings({ totalLaps: Number(btn.dataset.mpLaps) || 3 });
+            }
+          });
+        });
+      }
+
+      if (this.el.mpLobbyFillAi) {
+        this.el.mpLobbyFillAi.addEventListener('change', () => {
+          if (this.el.mpLobbyFillAi.disabled) return;
+          if (this.cb.onMpUpdateSettings) {
+            this.cb.onMpUpdateSettings({ fillAi: !!this.el.mpLobbyFillAi.checked });
+          }
+        });
+      }
+
+      if (this.el.mpLobbyCarSelect) {
+        this.el.mpLobbyCarSelect.addEventListener('change', () => {
+          const carId = this.el.mpLobbyCarSelect.value;
+          const car = ApexGP.Cars && ApexGP.Cars.get(carId);
+          if (this.cb.onMpUpdateLocalVehicle) {
+            this.cb.onMpUpdateLocalVehicle({
+              carId,
+              paintHex: car ? car.defaultColor : undefined
+            });
+          }
+        });
+      }
+
+      if (this.el.mpReadyToggleBtn) {
+        this.el.mpReadyToggleBtn.addEventListener('click', () => {
+          if (this.cb.onMpToggleReady) this.cb.onMpToggleReady();
+        });
+      }
+
+      if (this.el.mpStartSessionBtn) {
+        this.el.mpStartSessionBtn.addEventListener('click', () => {
+          if (this.cb.onMpStartSession) this.cb.onMpStartSession();
+        });
+      }
+    }
+
+    openMultiplayerModal(opts) {
+      if (!this.el.mpModal) return;
+      this._populateMultiplayerSelects();
+      this.getMultiplayerNickname();
+      if (this.closeTitleMapPanel) this.closeTitleMapPanel();
+      if (this.closeTitleCarModal) this.closeTitleCarModal();
+
+      const inRoom = !!(ApexGP.Multiplayer && ApexGP.Multiplayer.isInRoom());
+      if (this.el.mpEntryView) this.el.mpEntryView.classList.toggle('hidden', inRoom);
+      if (this.el.mpLobbyView) this.el.mpLobbyView.classList.toggle('hidden', !inRoom);
+
+      if (!inRoom && opts) {
+        if (opts.tab && this._setMpTab) this._setMpTab(opts.tab);
+        if (opts.roomCode && this.el.mpRoomCodeInput) {
+          this.el.mpRoomCodeInput.value = opts.roomCode;
+        }
+        if (opts.trackId && this.el.mpHostTrackSelect) {
+          this.el.mpHostTrackSelect.value = opts.trackId;
+        }
+      }
+      this.el.mpModal.classList.remove('hidden');
+    }
+
+    closeMultiplayerModal() {
+      if (this.el.mpModal) this.el.mpModal.classList.add('hidden');
+    }
+
+    isMultiplayerModalOpen() {
+      return !!(this.el.mpModal && !this.el.mpModal.classList.contains('hidden'));
+    }
+
+    setMultiplayerBusy(busy, statusText) {
+      this._mpBusy = !!busy;
+      if (this.el.mpCreateRoomBtn) this.el.mpCreateRoomBtn.disabled = this._mpBusy;
+      if (this.el.mpJoinRoomBtn) this.el.mpJoinRoomBtn.disabled = this._mpBusy;
+      if (this.el.mpConnPill) {
+        this.el.mpConnPill.classList.toggle('busy', this._mpBusy);
+        if (this._mpBusy) {
+          this.el.mpConnPill.textContent = 'CONNECTING...';
+        } else if (!(ApexGP.Multiplayer && ApexGP.Multiplayer.isInRoom())) {
+          this.el.mpConnPill.textContent = 'P2P READY';
+        }
+      }
+      if (this.el.mpEntryStatus) {
+        if (statusText) {
+          this.el.mpEntryStatus.textContent = statusText;
+          this.el.mpEntryStatus.classList.remove('hidden', 'error');
+        } else if (!this._mpBusy) {
+          this.el.mpEntryStatus.classList.add('hidden');
+        }
+      }
+    }
+
+    setMultiplayerError(msg) {
+      if (!this.el.mpEntryStatus) return;
+      if (!msg) {
+        this.el.mpEntryStatus.classList.add('hidden');
+        this.el.mpEntryStatus.classList.remove('error');
+        return;
+      }
+      this.el.mpEntryStatus.textContent = `⚠️ ${msg}`;
+      this.el.mpEntryStatus.classList.remove('hidden');
+      this.el.mpEntryStatus.classList.add('error');
+    }
+
+    renderMultiplayerLobby(mpState, appState) {
+      this._populateMultiplayerSelects();
+      const inRoom = !!(mpState && mpState.roomCode);
+      if (this.el.mpEntryView) this.el.mpEntryView.classList.toggle('hidden', inRoom);
+      if (this.el.mpLobbyView) this.el.mpLobbyView.classList.toggle('hidden', !inRoom);
+
+      if (!inRoom) {
+        if (this.el.mpConnPill) {
+          this.el.mpConnPill.classList.remove('connected', 'busy');
+          this.el.mpConnPill.textContent = 'P2P READY';
+        }
+        return;
+      }
+
+      const localId = ApexGP.Multiplayer ? ApexGP.Multiplayer.getLocalPlayerId() : null;
+      const isHost = ApexGP.Multiplayer ? ApexGP.Multiplayer.isHost() : false;
+      const players = Array.isArray(mpState.players) ? mpState.players : [];
+      const maxSlots = mpState.maxPlayers || 4;
+      const localPlayer = players.find((p) => p.id === localId) || null;
+
+      if (this.el.mpConnPill) {
+        this.el.mpConnPill.classList.remove('busy');
+        this.el.mpConnPill.classList.add('connected');
+        this.el.mpConnPill.textContent = `ONLINE · ${players.length}/${maxSlots}`;
+      }
+      if (this.el.mpLobbyCode) this.el.mpLobbyCode.textContent = mpState.roomCode;
+      if (this.el.mpLobbyRoleBadge) {
+        this.el.mpLobbyRoleBadge.textContent = isHost ? 'HOST' : 'GUEST';
+        this.el.mpLobbyRoleBadge.className = `mp-badge ${isHost ? 'host' : 'guest'}`;
+      }
+      if (this.el.mpLobbySlotCount) {
+        const aiCnt = mpState.fillAi ? Math.max(0, maxSlots - players.length) : 0;
+        this.el.mpLobbySlotCount.textContent = aiCnt > 0
+          ? `${players.length}명 + AI ${aiCnt}대 / ${maxSlots}`
+          : `${players.length} / ${maxSlots}`;
+      }
+
+      // Render 4 slots
+      if (this.el.mpPlayerList) {
+        const slotMap = new Map();
+        players.forEach((p, idx) => {
+          const s = typeof p.slotIndex === 'number' ? p.slotIndex : idx;
+          slotMap.set(s, p);
+        });
+        let html = '';
+        for (let s = 0; s < maxSlots; s++) {
+          const p = slotMap.get(s);
+          if (p) {
+            const car = ApexGP.Cars && ApexGP.Cars.get(p.carId);
+            const carName = car ? car.name : p.carId || 'GT-R R35';
+            const swatch = p.paintHex || (car && car.defaultColor) || '#38bdf8';
+            const isLocal = p.id === localId;
+            const pingTxt = p.isHost ? 'HOST' : `${Math.max(1, Math.round(p.pingMs || 0))}ms`;
+            html += `
+              <div class="mp-slot-card${isLocal ? ' is-local' : ''}">
+                <div class="mp-slot-left">
+                  <span class="mp-slot-num">${s + 1}</span>
+                  <span class="mp-paint-swatch" style="background:${this._escapeHtml(swatch)}"></span>
+                  <div class="mp-slot-info">
+                    <span class="mp-slot-name">${this._escapeHtml(p.name)}${isLocal ? ' (나)' : ''}</span>
+                    <span class="mp-slot-car">${this._escapeHtml(carName)}</span>
+                  </div>
+                </div>
+                <div class="mp-slot-right">
+                  ${p.isHost ? '<span class="mp-badge host">HOST</span>' : ''}
+                  <span class="mp-badge ${p.ready ? 'ready' : 'wait'}">${p.ready ? 'READY' : '대기'}</span>
+                  <span class="mp-badge ping">${pingTxt}</span>
+                </div>
+              </div>
+            `;
+          } else if (mpState.fillAi) {
+            html += `
+              <div class="mp-slot-card is-ai">
+                <div class="mp-slot-left">
+                  <span class="mp-slot-num">${s + 1}</span>
+                  <span class="mp-paint-swatch" style="background:#f59e0b"></span>
+                  <div class="mp-slot-info">
+                    <span class="mp-slot-name">AI 드라이버 #${s + 1}</span>
+                    <span class="mp-slot-car">호스트 연산 동기화</span>
+                  </div>
+                </div>
+                <div class="mp-slot-right">
+                  <span class="mp-badge ai">AI</span>
+                </div>
+              </div>
+            `;
+          } else {
+            html += `
+              <div class="mp-slot-card is-empty">
+                <div class="mp-slot-left">
+                  <span class="mp-slot-num">${s + 1}</span>
+                  <div class="mp-slot-info">
+                    <span class="mp-slot-name">빈 슬롯</span>
+                    <span class="mp-slot-car">초대 링크로 친구를 초대하세요</span>
+                  </div>
+                </div>
+              </div>
+            `;
+          }
+        }
+        this.el.mpPlayerList.innerHTML = html;
+      }
+
+      // Room settings (Host editable, Client read-only)
+      if (this.el.mpSettingsLockNote) {
+        this.el.mpSettingsLockNote.textContent = isHost ? '호스트 제어' : '호스트 설정 동기화';
+      }
+      if (this.el.mpLobbyModeBtns) {
+        this.el.mpLobbyModeBtns.forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.mpMode === mpState.mode);
+          btn.disabled = !isHost;
+        });
+      }
+      if (this.el.mpLobbyTrackSelect) {
+        this.el.mpLobbyTrackSelect.value = mpState.trackId || 'apex_gp';
+        this.el.mpLobbyTrackSelect.disabled = !isHost;
+      }
+      if (this.el.mpLobbyLapsRow) {
+        this.el.mpLobbyLapsRow.classList.toggle('hidden', mpState.mode === 'multi_freeroam');
+      }
+      if (this.el.mpLobbyLapsBtns) {
+        this.el.mpLobbyLapsBtns.forEach((btn) => {
+          btn.classList.toggle('active', Number(btn.dataset.mpLaps) === Number(mpState.totalLaps || 3));
+          btn.disabled = !isHost;
+        });
+      }
+      if (this.el.mpLobbyFillAi) {
+        this.el.mpLobbyFillAi.checked = !!mpState.fillAi;
+        this.el.mpLobbyFillAi.disabled = !isHost;
+      }
+
+      // Local car & paint
+      const activeCarId = (localPlayer && localPlayer.carId) || (appState && appState.carId) || 'gtr';
+      const activePaint = (localPlayer && localPlayer.paintHex) || (appState && appState.paintHex) || '#38bdf8';
+      if (this.el.mpLobbyCarSelect && this.el.mpLobbyCarSelect.value !== activeCarId) {
+        this.el.mpLobbyCarSelect.value = activeCarId;
+      }
+      this._renderMpPaintSwatches(activePaint, activeCarId);
+
+      // Footer buttons
+      if (this.el.mpStartSessionBtn) {
+        this.el.mpStartSessionBtn.classList.toggle('hidden', !isHost);
+        this.el.mpStartSessionBtn.textContent =
+          mpState.mode === 'multi_freeroam' ? '🌀 자유 주행 시작' : '🏁 레이스 시작';
+      }
+      if (this.el.mpReadyToggleBtn) {
+        this.el.mpReadyToggleBtn.classList.toggle('hidden', isHost);
+        const isReady = !!(localPlayer && localPlayer.ready);
+        this.el.mpReadyToggleBtn.classList.toggle('is-ready', isReady);
+        this.el.mpReadyToggleBtn.textContent = isReady ? '⏸️ 준비 취소' : '✅ 준비 완료';
+      }
+      if (this.el.mpLobbyHint) {
+        const unreadyGuests = players.filter((p) => !p.isHost && !p.ready).length;
+        if (isHost) {
+          this.el.mpLobbyHint.textContent =
+            unreadyGuests > 0
+              ? `준비 대기 중인 참가자 ${unreadyGuests}명 (호스트는 언제든 시작 가능)`
+              : '모든 준비가 완료되었습니다! 레이스를 시작하세요.';
+        } else {
+          this.el.mpLobbyHint.textContent =
+            localPlayer && localPlayer.ready
+              ? '준비 완료! 호스트가 세션을 시작할 때까지 기다려 주세요.'
+              : '차량과 도색을 선택한 뒤 [준비 완료]를 눌러주세요.';
+        }
+      }
+    }
+
+    updateMultiplayerHudBadge(info) {
+      if (!this.el.hudMpBadge) return;
+      if (!info || !info.active) {
+        this.el.hudMpBadge.classList.add('hidden');
+        return;
+      }
+      this.el.hudMpBadge.classList.remove('hidden');
+      if (this.el.hudMpRoomText) this.el.hudMpRoomText.textContent = `ROOM ${info.roomCode || '------'}`;
+      if (this.el.hudMpModeText) {
+        this.el.hudMpModeText.textContent = info.mode === 'multi_freeroam' ? 'FREE ROAM' : 'MULTI RACE';
+      }
+      if (this.el.hudMpPlayersText) {
+        this.el.hudMpPlayersText.textContent = `${info.playerCount || 1}/${info.maxPlayers || 4}`;
+      }
+      if (this.el.hudMpPingText) {
+        this.el.hudMpPingText.textContent = info.isHost ? 'HOST' : `${Math.max(1, Math.round(info.pingMs || 0))}ms`;
+      }
     }
 
     drawTrackPreview(canvas, track) {
@@ -2800,6 +3439,14 @@
       if (this.el.finishBest) this.el.finishBest.textContent = formatTime(summary.bestLap);
       if (this.el.finishTopSpeed) this.el.finishTopSpeed.textContent = `${Math.round(summary.topSpeedKmh || 0)} km/h`;
 
+      if (this.el.finishRetryBtn) {
+        this.el.finishRetryBtn.classList.remove('hidden');
+        this.el.finishRetryBtn.textContent = '다시 달리기';
+      }
+      if (this.el.finishGarageBtn) {
+        this.el.finishGarageBtn.textContent = '차고로 이동';
+      }
+
       this.setScreen('finish');
     }
 
@@ -2810,6 +3457,13 @@
       if (this.el.finishBroadcastBody) this.el.finishBroadcastBody.classList.add('hidden');
       if (this.el.finishContinueBtn) this.el.finishContinueBtn.classList.add('hidden');
       if (this.el.finishTaAutoWrap) this.el.finishTaAutoWrap.classList.add('hidden');
+      if (this.el.finishRetryBtn) {
+        this.el.finishRetryBtn.classList.remove('hidden');
+        this.el.finishRetryBtn.textContent = '다시 달리기';
+      }
+      if (this.el.finishGarageBtn) {
+        this.el.finishGarageBtn.textContent = '차고로 이동';
+      }
       this.el.finishTitle.textContent = `AI 시뮬레이션 최종 결과 (${report.trackName} · ${report.totalLaps}L)`;
       if (this.el.finishReportWrap) {
         const rowsHtml = (report.rows || [])
@@ -2865,6 +3519,69 @@
         `;
         this.el.finishReportWrap.classList.remove('hidden');
       }
+      this.setScreen('finish');
+    }
+
+    showMultiplayerFinish(report) {
+      if (!report) return;
+      if (this.el.finishCard) this.el.finishCard.classList.add('finish-wide');
+      if (this.el.finishSimHeader) this.el.finishSimHeader.classList.remove('hidden');
+      if (this.el.finishBroadcastBody) this.el.finishBroadcastBody.classList.add('hidden');
+      if (this.el.finishContinueBtn) this.el.finishContinueBtn.classList.add('hidden');
+      if (this.el.finishTaAutoWrap) this.el.finishTaAutoWrap.classList.add('hidden');
+
+      if (this.el.finishTitle) {
+        this.el.finishTitle.textContent = `🌐 멀티플레이 레이스 결과 (${report.trackName || ''} · ${report.totalLaps || 3}L)`;
+      }
+      if (this.el.finishReportWrap) {
+        const rowsHtml = (report.rows || [])
+          .map((r) => {
+            const badgeHtml = r.isAi
+              ? ' <span class="mp-badge ai">AI</span>'
+              : r.isHost
+                ? ' <span class="mp-badge host">HOST</span>'
+                : '';
+            const meTag = r.isLocal ? ' (나)' : '';
+            const timeStr = r.finished
+              ? formatTime(r.finishTime)
+              : `주행중 (${r.lapsCompleted || 0}/${report.totalLaps || 3}L)`;
+            const bestStr = r.bestLap ? formatTime(r.bestLap) : '--:--.---';
+            return `
+              <tr class="${r.rank === 1 ? 'winner-row' : ''}">
+                <td><strong>${r.rank}위</strong></td>
+                <td><span class="standing-dot" style="display:inline-block;margin-right:6px;background:${this._escapeHtml(r.color || '#38bdf8')}"></span>${this._escapeHtml(r.name)}${meTag}${badgeHtml}</td>
+                <td>${this._escapeHtml(r.carName || '')}</td>
+                <td><strong>${timeStr}</strong></td>
+                <td>${bestStr}</td>
+              </tr>
+            `;
+          })
+          .join('');
+        this.el.finishReportWrap.innerHTML = `
+          <table class="finish-report-table">
+            <thead>
+              <tr>
+                <th>순위</th>
+                <th>드라이버</th>
+                <th>차량</th>
+                <th>완주 기록</th>
+                <th>베스트 랩</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        `;
+        this.el.finishReportWrap.classList.remove('hidden');
+      }
+
+      if (this.el.finishRetryBtn) {
+        this.el.finishRetryBtn.classList.remove('hidden');
+        this.el.finishRetryBtn.textContent = report.isHost ? '🏠 로비로 돌아가기 (전원)' : '🏠 로비 대기 / 복귀';
+      }
+      if (this.el.finishGarageBtn) {
+        this.el.finishGarageBtn.textContent = '방 나가기';
+      }
+
       this.setScreen('finish');
     }
 
@@ -3530,11 +4247,13 @@
       if (!p) return;
 
       const isBattleMode = state.mode === 'ai_style_battle';
+      const isMultiRace = state.mode === 'multi_race';
+      const isMultiFree = state.mode === 'multi_freeroam';
       const totalLapsSafe = Math.max(1, state.totalLaps || 1);
       const lapCur = Math.min(p.lap || 1, totalLapsSafe);
       const rawLapProg = p.trackInfo && typeof p.trackInfo.s === 'number' ? p.trackInfo.s : 0;
       const raceProgPct =
-        state.mode === 'time_attack'
+        state.mode === 'time_attack' || isMultiFree
           ? Math.max(0, Math.min(100, Math.round(rawLapProg * 100)))
           : Math.max(0, Math.min(100, Math.round((((lapCur - 1) + rawLapProg) / totalLapsSafe) * 100)));
 
@@ -3546,12 +4265,21 @@
             : null;
         if (this.el.hudModePos) this.el.hudModePos.textContent = activeAi ? activeAi.label : '전체 조감';
         if (this.el.hudLap) this.el.hudLap.textContent = `${lapCur}/${totalLapsSafe}`;
-      } else if (state.mode === 'race') {
+      } else if (state.mode === 'race' || isMultiRace) {
         if (this.el.hudModePos) this.el.hudModePos.textContent = `POS ${state.position}/${state.totalCars}`;
         if (this.el.hudLap) this.el.hudLap.textContent = `${lapCur}/${totalLapsSafe}`;
+      } else if (isMultiFree) {
+        if (this.el.hudModePos) this.el.hudModePos.textContent = 'FREE ROAM';
+        if (this.el.hudLap) this.el.hudLap.textContent = `L${p.lap || 1}`;
       } else {
         if (this.el.hudModePos) this.el.hudModePos.textContent = 'TIME ATTACK';
         if (this.el.hudLap) this.el.hudLap.textContent = `L${p.lap || 1}`;
+      }
+      if (this.el.hudEscBtn) {
+        const lbl = this.el.hudEscBtn.querySelector('.rm-rail-lbl');
+        if (lbl) {
+          lbl.textContent = isMultiRace || isMultiFree ? '로비' : '차고';
+        }
       }
       if (this.el.hudTaResultBtn) {
         const showTaBtn = state.mode === 'time_attack' && state.screen === 'racing';
@@ -3647,7 +4375,12 @@
 
       // Unified Bottom-Left Cluster: Rank, Car Name, Progress, Pedals, Rotating Wheel, Speed, RPM, Gear
       if (this.el.uniRank) {
-        this.el.uniRank.textContent = state.mode === 'time_attack' ? 'TA' : String(state.position || 1);
+        this.el.uniRank.textContent =
+          state.mode === 'time_attack'
+            ? 'TA'
+            : state.mode === 'multi_freeroam'
+              ? 'MP'
+              : String(state.position || 1);
       }
       if (this.el.uniCar && p.carDef) {
         const cNm = p.carDef.name || 'APEX';
@@ -4574,6 +5307,20 @@
       ctx.drawImage(this._minimapBgCanvas, 0, 0, w, h);
 
       if (track.isOpenArena) {
+        if (state.remoteVehicles && state.remoteVehicles.length > 0) {
+          for (let i = 0; i < state.remoteVehicles.length; i++) {
+            const rv = state.remoteVehicles[i];
+            if (!rv || !isFinite(rv.x) || !isFinite(rv.z)) continue;
+            const rx = mapX(rv.x), ry = mapY(rv.z);
+            ctx.beginPath();
+            ctx.arc(rx, ry, rv.isAi ? 4.0 : 4.6, 0, Math.PI * 2);
+            ctx.fillStyle = rv.paintHex || (rv.isAi ? '#f59e0b' : '#38bdf8');
+            ctx.fill();
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = rv.isAi ? '#fde68a' : '#ffffff';
+            ctx.stroke();
+          }
+        }
         const p = state.playerPhys;
         if (p && state.mode !== 'ai_style_battle') {
           const px = mapX(p.x), py = mapY(p.z);
@@ -4606,6 +5353,22 @@
           ctx.fill();
           ctx.lineWidth = 1.1;
           ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+          ctx.stroke();
+        }
+      }
+
+      if (state.remoteVehicles && state.remoteVehicles.length > 0) {
+        for (let i = 0; i < state.remoteVehicles.length; i++) {
+          const rv = state.remoteVehicles[i];
+          if (!rv || !isFinite(rv.x) || !isFinite(rv.z)) continue;
+          const rx = mapX(rv.x);
+          const ry = mapY(rv.z);
+          ctx.beginPath();
+          ctx.arc(rx, ry, rv.isAi ? 4.0 : 4.6, 0, Math.PI * 2);
+          ctx.fillStyle = rv.paintHex || (rv.isAi ? '#f59e0b' : '#38bdf8');
+          ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = rv.isAi ? '#fde68a' : '#ffffff';
           ctx.stroke();
         }
       }
@@ -5100,6 +5863,34 @@
           ctx.fill();
           ctx.lineWidth = 1.2;
           ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 7b. Nearby Multiplayer remote vehicles (humans + host-synced AI)
+      if (state.remoteVehicles && state.remoteVehicles.length > 0) {
+        for (let i = 0; i < state.remoteVehicles.length; i++) {
+          const rv = state.remoteVehicles[i];
+          if (!rv || !isFinite(rv.x) || !isFinite(rv.z)) continue;
+          const rp = toNav3D(rv.x, rv.z);
+          if (!rp || rp.x < 4 || rp.x > w - 4 || rp.y < 4 || rp.y > h - 4) continue;
+          const sc = Math.max(0.7, Math.min(1.35, rp.s * 0.68));
+          const relAngle = -((rv.heading || 0) - p.heading);
+          ctx.save();
+          ctx.translate(rp.x, rp.y);
+          ctx.scale(sc, sc * 0.85);
+          ctx.rotate(relAngle);
+          ctx.beginPath();
+          ctx.moveTo(0, -7.2);
+          ctx.lineTo(5.4, 5.2);
+          ctx.lineTo(0, 2.6);
+          ctx.lineTo(-5.4, 5.2);
+          ctx.closePath();
+          ctx.fillStyle = rv.paintHex || (rv.isAi ? '#f59e0b' : '#38bdf8');
+          ctx.fill();
+          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = rv.isAi ? '#fde68a' : '#ffffff';
           ctx.stroke();
           ctx.restore();
         }
