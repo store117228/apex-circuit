@@ -77,6 +77,15 @@
   };
 
   var pressedCodes = Object.create(null);
+  var padEditMode = false;
+  var padEditOpenedAt = 0;
+  var nativePadEditSynced = false;
+
+  function clearFallbackPadEdit() {
+    if (padEditMode && !nativePadEditSynced && (Date.now() - padEditOpenedAt) > 250) {
+      padEditMode = false;
+    }
+  }
 
   function fireKey(type, code) {
     var ev = new KeyboardEvent(type, {
@@ -100,10 +109,19 @@
     return false;
   }
 
+  window.addEventListener(
+    'pointerdown',
+    function () {
+      clearFallbackPadEdit();
+    },
+    true
+  );
+
   window.ApexTouchInput = {
     setKey: function (code, down) {
       if (!code) return;
       if (down) {
+        clearFallbackPadEdit();
         if (pressedCodes[code]) return;
         pressedCodes[code] = true;
         fireKey('keydown', code);
@@ -128,6 +146,17 @@
     },
     isInRaceMenuOpen: function () {
       return isVisible('hud-mobile-menu-backdrop');
+    },
+    isPadEditMode: function () {
+      return !!padEditMode;
+    },
+    setPadEditMode: function (editing) {
+      nativePadEditSynced = true;
+      padEditMode = !!editing;
+      if (padEditMode) {
+        window.ApexTouchInput.releaseAll();
+      }
+      reportStateNow();
     },
     closeInRaceMenu: function () {
       return closeInRaceMenuPopup();
@@ -385,6 +414,8 @@
       function () {
         closeInRaceMenuPopup();
         window.ApexTouchInput.releaseAll();
+        padEditMode = true;
+        padEditOpenedAt = Date.now();
         if (window.ApexAndroidBridge && typeof window.ApexAndroidBridge.openPadEditor === 'function') {
           try {
             window.ApexAndroidBridge.openPadEditor();

@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -214,6 +215,14 @@ private fun ApexCircuitHost(viewModel: GameViewModel) {
     onDispose {
       lifecycleOwner.lifecycle.removeObserver(observer)
     }
+  }
+
+  LaunchedEffect(uiState.isPadEditMode, webViewRef) {
+    val editing = uiState.isPadEditMode
+    webViewRef?.evaluateJavascript(
+      "window.ApexTouchInput && typeof window.ApexTouchInput.setPadEditMode === 'function' && window.ApexTouchInput.setPadEditMode($editing);",
+      null,
+    )
   }
 
   BackHandler(enabled = true) {

@@ -3279,7 +3279,7 @@
       return;
     }
 
-    const recordsModalPaused = !!(hud.isRecordsModalOpen && hud.isRecordsModalOpen());
+    const recordsModalPaused = !!(hud.isRecordsModalOpen && hud.isRecordsModalOpen()) || !!hud.hudEditMode;
     const mpNow = isMultiplayerMode() && !!(ApexGP.Multiplayer && ApexGP.Multiplayer.isInRoom());
 
     if (state.screen === 'countdown' && !recordsModalPaused && !mpNow) {
@@ -3310,6 +3310,9 @@
     const isBattleNow = isSpectatorBattleMode() && state.aiDrivers.length > 0;
     const speedMult =
       state.screen === 'racing' && isBattleNow ? Math.max(1, Math.min(40, state.simSpeed || 1)) : 1;
+    if (recordsModalPaused && !mpNow) {
+      accumulator = 0;
+    }
     if ((state.screen === 'racing' || state.screen === 'countdown') && (!recordsModalPaused || mpNow)) {
       accumulator += frameDt * speedMult;
       const maxAccum = FIXED_DT * speedMult * 4;
