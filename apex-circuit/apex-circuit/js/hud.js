@@ -310,8 +310,11 @@
         muteBtns: document.querySelectorAll('[data-mute-btn]'),
         volWraps: document.querySelectorAll('[data-vol-wrap]'),
         volToggles: document.querySelectorAll('[data-vol-toggle]'),
+        openOptionsBtns: document.querySelectorAll('[data-open-options]'),
         volModal: document.querySelector('[data-vol-modal]'),
         volModalCard: document.querySelector('[data-vol-modal-card]'),
+        optTabBtns: document.querySelectorAll('[data-opt-tab]'),
+        optPanes: document.querySelectorAll('[data-opt-pane]'),
         volCloseBtns: document.querySelectorAll('[data-vol-close]'),
         volIcons: document.querySelectorAll('[data-vol-icon]'),
         volChSliders: document.querySelectorAll('[data-ch-slider]'),
@@ -610,6 +613,7 @@
 
       this.bindStaticEvents();
       this.initHudWidgetLayout();
+      window.ApexHudController = this;
     }
 
     prepareHiDpiCanvas(canvas, ctx, logicalW, logicalH, widgetId) {
@@ -1536,22 +1540,96 @@
         });
       }
 
-      // Centered 3-Channel Volume Mixer Modal open/close
-      this.openVolumeModal = () => {
+      // Centered Tabbed Game Options Modal open/close & tab switching
+      this.activeOptionsTab = 'audio';
+      this.setSettingsTab = (tabName) => {
+        let target = tabName === 'graphics' || tabName === 'data' ? tabName : 'audio';
+        if (target === 'data' && this.el.optTabBtns) {
+          const dataBtn = Array.from(this.el.optTabBtns).find((b) => b.dataset.optTab === 'data');
+          if (dataBtn && window.getComputedStyle && window.getComputedStyle(dataBtn).display === 'none') {
+            target = 'graphics';
+          }
+        }
+        this.activeOptionsTab = target;
+        if (this.el.volModalCard) {
+          this.el.volModalCard.dataset.activeTab = target;
+        }
+        if (this.el.optTabBtns) {
+          this.el.optTabBtns.forEach((b) => {
+            const active = b.dataset.optTab === target;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-selected', active ? 'true' : 'false');
+          });
+        }
+        if (this.el.optPanes) {
+          this.el.optPanes.forEach((p) => {
+            p.classList.toggle('active', p.dataset.optPane === target);
+          });
+        }
+        if (target === 'graphics' && this.cb.onRefreshRenderStats) {
+          this.cb.onRefreshRenderStats();
+        }
+      };
+      this.openSettingsModal = (tabName) => {
+        this.setSettingsTab(tabName || 'audio');
         if (this.el.volModal) this.el.volModal.classList.remove('hidden');
+      };
+      this.openVolumeModal = (tabName) => {
+        this.openSettingsModal(tabName || 'audio');
       };
       this.closeVolumeModal = () => {
         if (this.el.volModal) this.el.volModal.classList.add('hidden');
       };
       this.isVolumeModalOpen = () => !!(this.el.volModal && !this.el.volModal.classList.contains('hidden'));
+      this.setSettingsTab('audio');
+
+      if (this.el.optTabBtns) {
+        this.el.optTabBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            this.setSettingsTab(btn.dataset.optTab || 'audio');
+            btn.blur();
+          });
+        });
+      }
 
       this.el.volToggles.forEach((btn) => {
+        btn._optBound = true;
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
-          if (this.isVolumeModalOpen()) this.closeVolumeModal();
-          else this.openVolumeModal();
+          if (this.isVolumeModalOpen() && this.activeOptionsTab === 'audio') {
+            this.closeVolumeModal();
+          } else {
+            this.openSettingsModal('audio');
+          }
           btn.blur();
         });
+      });
+      if (this.el.openOptionsBtns) {
+        this.el.openOptionsBtns.forEach((btn) => {
+          btn._optBound = true;
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const tab = btn.dataset.openOptions || 'graphics';
+            if (this.isVolumeModalOpen() && this.activeOptionsTab === tab) {
+              this.closeVolumeModal();
+            } else {
+              this.openSettingsModal(tab);
+            }
+            btn.blur();
+          });
+        });
+      }
+      document.addEventListener('click', (e) => {
+        const trigger = e.target && e.target.closest ? e.target.closest('[data-open-options]') : null;
+        if (!trigger || trigger._optBound) return;
+        e.stopPropagation();
+        const tab = trigger.dataset.openOptions || 'graphics';
+        if (this.isVolumeModalOpen() && this.activeOptionsTab === tab) {
+          this.closeVolumeModal();
+        } else {
+          this.openSettingsModal(tab);
+        }
+        if (trigger.blur) trigger.blur();
       });
       if (this.el.volModal) {
         this.el.volModal.addEventListener('click', (e) => {

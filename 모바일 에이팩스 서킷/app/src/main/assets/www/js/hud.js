@@ -24,7 +24,9 @@
     minimap: 0.58,
     lap_banner: 0.68,
     hud_toast: 0.78,
-    drift_gauge: 0.68
+    drift_gauge: 0.68,
+    mobile_cam: 1.0,
+    mobile_reset: 1.0
   };
   const HUD_WIDGET_LABELS = {
     timing: '타이밍 바',
@@ -34,7 +36,9 @@
     minimap: '전체 코스맵',
     lap_banner: '랩 완주 팝업',
     hud_toast: '알림 팝업',
-    drift_gauge: '드리프트 게이지'
+    drift_gauge: '드리프트 게이지',
+    mobile_cam: '시점 변경',
+    mobile_reset: '트랙 복귀'
   };
 
   function buildCarThumbSVG(car, paintHex) {
@@ -342,8 +346,11 @@
         muteBtns: document.querySelectorAll('[data-mute-btn]'),
         volWraps: document.querySelectorAll('[data-vol-wrap]'),
         volToggles: document.querySelectorAll('[data-vol-toggle]'),
+        openOptionsBtns: document.querySelectorAll('[data-open-options]'),
         volModal: document.querySelector('[data-vol-modal]'),
         volModalCard: document.querySelector('[data-vol-modal-card]'),
+        optTabBtns: document.querySelectorAll('[data-opt-tab]'),
+        optPanes: document.querySelectorAll('[data-opt-pane]'),
         volCloseBtns: document.querySelectorAll('[data-vol-close]'),
         volIcons: document.querySelectorAll('[data-vol-icon]'),
         volChSliders: document.querySelectorAll('[data-ch-slider]'),
@@ -642,6 +649,7 @@
 
       this.bindStaticEvents();
       this.initHudWidgetLayout();
+      window.ApexHudController = this;
     }
 
     prepareHiDpiCanvas(canvas, ctx, logicalW, logicalH, widgetId) {
@@ -739,12 +747,18 @@
     }
 
     applyAllHudLayouts() {
-      if (!this.el.hudWidgets || !this.el.raceHud) return;
+      if (!this.el.raceHud) return;
+      if (this._bindSingleHudWidget) {
+        const nodes = document.querySelectorAll('[data-hud-widget], [data-hud-id]');
+        this.el.hudWidgets = nodes;
+        nodes.forEach((el) => this._bindSingleHudWidget(el));
+      }
+      if (!this.el.hudWidgets) return;
       if (this.el.raceHud.classList.contains('hidden')) return;
 
       this.el.hudWidgets.forEach((el) => {
         if (el.offsetWidth === 0 && el.offsetHeight === 0) return;
-        const id = el.dataset.hudWidget;
+        const id = el.dataset.hudWidget || el.dataset.hudId;
         const saved = id ? this.hudLayout[id] : null;
         if (saved && isFinite(saved.left) && isFinite(saved.top)) {
           const clamped = this.clampWidgetRect(el, saved.left, saved.top, saved.scale || 1);
@@ -982,12 +996,14 @@
         if (this._mheSliderEl) this._mheSliderEl.disabled = true;
         return;
       }
-      const id = el.dataset.hudWidget;
+      const id = el.dataset.hudWidget || el.dataset.hudId;
       const scale =
         (id && this.hudLayout[id] && this.hudLayout[id].scale) ||
         this.getDefaultWidgetScale(id);
       const pct = Math.round(scale * 100);
-      if (this._mheNameEl) this._mheNameEl.textContent = HUD_WIDGET_LABELS[id] || id || 'HUD 위젯';
+      if (this._mheNameEl) {
+        this._mheNameEl.textContent = HUD_WIDGET_LABELS[id] || el.dataset.hudLabel || id || 'HUD 위젯';
+      }
       if (this._mheValEl) this._mheValEl.textContent = `${pct}%`;
       if (this._mheSliderEl) {
         this._mheSliderEl.disabled = false;
@@ -1182,8 +1198,25 @@
       window.addEventListener('pointercancel', onPointerEnd);
       window.addEventListener('resize', () => this.applyAllHudLayouts());
 
-      this.el.hudWidgets.forEach((el) => {
-        const id = el.dataset.hudWidget;
+      this._bindSingleHudWidget = (el) => {
+        if (!el || el._hudWidgetBound) return;
+        const id = el.dataset.hudWidget || el.dataset.hudId;
+        if (!id) return;
+        if (!el.dataset.hudWidget) el.dataset.hudWidget = id;
+        el._hudWidgetBound = true;
+
+        // Suppress normal button clicks while dragging/selecting widgets in HUD Edit Mode
+        el.addEventListener(
+          'click',
+          (e) => {
+            if (this.hudEditMode) {
+              e.preventDefault();
+              e.stopImmediatePropagation();
+            }
+          },
+          true
+        );
+
         el.addEventListener('pointerdown', (e) => {
           if (e.button !== 0 && e.pointerType === 'mouse') return;
           if (IS_MOBILE_HUD && !this.hudEditMode) return;
@@ -1278,9 +1311,17 @@
           },
           { passive: false }
         );
-      });
+      };
 
-      this.applyAllHudLayouts();
+      this.refreshHudWidgets = () => {
+        const nodes = document.querySelectorAll('[data-hud-widget], [data-hud-id]');
+        this.el.hudWidgets = nodes;
+        nodes.forEach((el) => this._bindSingleHudWidget(el));
+        this.applyAllHudLayouts();
+      };
+
+      this.refreshHudWidgets();
+      window.addEventListener('DOMContentLoaded', () => this.refreshHudWidgets());
     }
 
     bindStaticEvents() {
@@ -1878,22 +1919,99 @@
         });
       }
 
-      // Centered 3-Channel Volume Mixer Modal open/close
-      this.openVolumeModal = () => {
+      // Centered Tabbed Game Options Modal open/close & tab switching
+      this.activeOptionsTab = 'audio';
+      this.setSettingsTab = (tabName) => {
+        let target = tabName === 'graphics' || tabName === 'data' ? tabName : 'audio';
+        if (target === 'data') {
+          const dataBtn = this.el.optTabBtns
+            ? Array.from(this.el.optTabBtns).find((b) => b.dataset.optTab === 'data')
+            : null;
+          const hiddenOnMobile =
+            IS_MOBILE_HUD ||
+            (dataBtn && window.getComputedStyle && window.getComputedStyle(dataBtn).display === 'none');
+          if (hiddenOnMobile) target = 'graphics';
+        }
+        this.activeOptionsTab = target;
+        if (this.el.volModalCard) {
+          this.el.volModalCard.dataset.activeTab = target;
+        }
+        if (this.el.optTabBtns) {
+          this.el.optTabBtns.forEach((b) => {
+            const active = b.dataset.optTab === target;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-selected', active ? 'true' : 'false');
+          });
+        }
+        if (this.el.optPanes) {
+          this.el.optPanes.forEach((p) => {
+            p.classList.toggle('active', p.dataset.optPane === target);
+          });
+        }
+        if (target === 'graphics' && this.cb.onRefreshRenderStats) {
+          this.cb.onRefreshRenderStats();
+        }
+      };
+      this.openSettingsModal = (tabName) => {
+        this.setSettingsTab(tabName || 'audio');
         if (this.el.volModal) this.el.volModal.classList.remove('hidden');
+      };
+      this.openVolumeModal = (tabName) => {
+        this.openSettingsModal(tabName || 'audio');
       };
       this.closeVolumeModal = () => {
         if (this.el.volModal) this.el.volModal.classList.add('hidden');
       };
       this.isVolumeModalOpen = () => !!(this.el.volModal && !this.el.volModal.classList.contains('hidden'));
+      this.setSettingsTab('audio');
+
+      if (this.el.optTabBtns) {
+        this.el.optTabBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            this.setSettingsTab(btn.dataset.optTab || 'audio');
+            btn.blur();
+          });
+        });
+      }
 
       this.el.volToggles.forEach((btn) => {
+        btn._optBound = true;
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
-          if (this.isVolumeModalOpen()) this.closeVolumeModal();
-          else this.openVolumeModal();
+          if (this.isVolumeModalOpen() && this.activeOptionsTab === 'audio') {
+            this.closeVolumeModal();
+          } else {
+            this.openSettingsModal('audio');
+          }
           btn.blur();
         });
+      });
+      if (this.el.openOptionsBtns) {
+        this.el.openOptionsBtns.forEach((btn) => {
+          btn._optBound = true;
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const tab = btn.dataset.openOptions || 'graphics';
+            if (this.isVolumeModalOpen() && this.activeOptionsTab === tab) {
+              this.closeVolumeModal();
+            } else {
+              this.openSettingsModal(tab);
+            }
+            btn.blur();
+          });
+        });
+      }
+      document.addEventListener('click', (e) => {
+        const trigger = e.target && e.target.closest ? e.target.closest('[data-open-options]') : null;
+        if (!trigger || trigger._optBound) return;
+        e.stopPropagation();
+        const tab = trigger.dataset.openOptions || 'graphics';
+        if (this.isVolumeModalOpen() && this.activeOptionsTab === tab) {
+          this.closeVolumeModal();
+        } else {
+          this.openSettingsModal(tab);
+        }
+        if (trigger.blur) trigger.blur();
       });
       if (this.el.volModal) {
         this.el.volModal.addEventListener('click', (e) => {

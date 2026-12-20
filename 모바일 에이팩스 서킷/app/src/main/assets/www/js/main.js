@@ -17,10 +17,10 @@
   const LOW_SPEC_STORAGE_KEY = 'apex_circuit_low_spec_v1';
   const RES_QUALITY_STORAGE_KEY = 'apex_circuit_res_quality_v1';
   const RES_QUALITY_PRESETS = {
-    native: { scale: 1.0, lowSpec: false, label: '네이티브 100%' },
-    high: { scale: 0.85, lowSpec: false, label: '고화질 85%' },
-    balanced: { scale: 0.70, lowSpec: false, label: '균형 70%' },
-    low: { scale: 1.0, lowSpec: true, label: '저사양' }
+    native: { scale: 1.0, pct: 100, label: '네이티브 100%' },
+    high: { scale: 0.85, pct: 85, label: '고화질 85%' },
+    balanced: { scale: 0.70, pct: 70, label: '균형 70%' },
+    low: { scale: 0.55, pct: 55, label: '55% 저사양' }
   };
   const FACTORY_DRIVE_PREFS = {
     detailWidgetsVisible: false,
@@ -159,11 +159,9 @@
       try {
         const savedQ = localStorage.getItem(RES_QUALITY_STORAGE_KEY);
         if (savedQ && RES_QUALITY_PRESETS[savedQ]) return savedQ;
-        const savedLow = localStorage.getItem(LOW_SPEC_STORAGE_KEY);
-        if (savedLow === '1') return 'low';
-        return initialDrivePrefs.lowSpecMode ? 'low' : 'native';
+        return 'native';
       } catch (e) {
-        return initialDrivePrefs.lowSpecMode ? 'low' : 'native';
+        return 'native';
       }
     })(),
     mode: 'time_attack', // 'time_attack' | 'race' | 'ai_style_battle'
@@ -616,10 +614,13 @@
       }
     },
     onSelectResQuality(preset) {
-      applyGraphicsQuality(preset, false);
+      applyResQuality(preset, false);
     },
     onSelectLowSpec(enabled) {
-      applyGraphicsQuality(enabled ? 'low' : 'native', false);
+      setLowSpecMode(enabled, false);
+    },
+    onRefreshRenderStats() {
+      pushRenderStatsToBridge(typeof fpsLastShown === 'number' && fpsLastShown > 0 ? fpsLastShown : 0);
     },
     onToggleChannelMute(ch) {
       sound.unlock();
@@ -841,7 +842,8 @@
     if (!world || !world.getRenderStats) return '네이티브 100%';
     const st = world.getRenderStats();
     const cfg = RES_QUALITY_PRESETS[state.resQuality] || RES_QUALITY_PRESETS.native;
-    return `${cfg.label} · ${st.width}×${st.height} · DPR ${st.pixelRatio.toFixed(2)} · AF${st.maxAnisotropy}x`;
+    const pct = cfg.pct || Math.round((cfg.scale || 1) * 100);
+    return `${st.width}×${st.height} · ${pct}% · DPR ${st.pixelRatio.toFixed(2)} · AF${st.maxAnisotropy}x`;
   }
 
   function pushRenderStatsToBridge(fpsValue) {
@@ -867,12 +869,25 @@
     }
   }
 
-  function applyGraphicsQuality(preset, silent) {
+  function applyResQuality(preset, silent) {
     const key = RES_QUALITY_PRESETS[preset] ? preset : 'native';
     const cfg = RES_QUALITY_PRESETS[key];
     state.resQuality = key;
-    state.lowSpecMode = !!cfg.lowSpec;
     if (world && world.setResolutionScale) world.setResolutionScale(cfg.scale);
+    try {
+      localStorage.setItem(RES_QUALITY_STORAGE_KEY, key);
+    } catch (e) {}
+    const safeFps = typeof fpsLastShown === 'number' && fpsLastShown > 0 ? fpsLastShown : 0;
+    pushRenderStatsToBridge(safeFps);
+    if (!silent && state.screen !== 'garage' && state.screen !== 'title') {
+      const st = world && world.getRenderStats ? world.getRenderStats() : null;
+      const resTxt = st ? ` (${st.width}×${st.height})` : '';
+      hud.showToast(`렌더 해상도: ${cfg.label}${resTxt}`);
+    }
+  }
+
+  function setLowSpecMode(enabled, silent) {
+    state.lowSpecMode = !!enabled;
     if (world && world.setLowSpecMode) world.setLowSpecMode(state.lowSpecMode);
     if (hud && hud.setLowSpecMode) hud.setLowSpecMode(state.lowSpecMode);
     if (state.playerPhys && world && world.playerCar && world.syncCarMesh) {
@@ -884,21 +899,26 @@
       );
     }
     try {
-      localStorage.setItem(RES_QUALITY_STORAGE_KEY, key);
       localStorage.setItem(LOW_SPEC_STORAGE_KEY, state.lowSpecMode ? '1' : '0');
     } catch (e) {}
     saveActiveDrivePrefs();
-    pushRenderStatsToBridge(fpsLastShown > 0 ? fpsLastShown : 0);
+    const safeFps = typeof fpsLastShown === 'number' && fpsLastShown > 0 ? fpsLastShown : 0;
+    pushRenderStatsToBridge(safeFps);
     if (!silent && state.screen !== 'garage' && state.screen !== 'title') {
-      const st = world && world.getRenderStats ? world.getRenderStats() : null;
-      const resTxt = st ? ` (${st.width}×${st.height})` : '';
-      hud.showToast(`렌더 품질: ${cfg.label}${resTxt}`);
+      hud.showToast(state.lowSpecMode ? '🔋 저사양 모드: 켜짐' : '🔋 저사양 모드: 꺼짐');
     }
+  }
+
+  function applyGraphicsQuality(preset, silent) {
+    applyResQuality(preset, silent);
   }
 
   window.ApexGraphicsControl = {
     setQuality(preset) {
-      applyGraphicsQuality(preset, true);
+      applyResQuality(preset, true);
+    },
+    setLowSpec(enabled) {
+      setLowSpecMode(enabled, true);
     },
     getQuality() {
       return state.resQuality;
@@ -3745,13 +3765,13 @@
     const rawQ = localStorage.getItem(RES_QUALITY_STORAGE_KEY);
     if (rawQ && RES_QUALITY_PRESETS[rawQ]) {
       state.resQuality = rawQ;
-      state.lowSpecMode = !!RES_QUALITY_PRESETS[rawQ].lowSpec;
-    } else if (rawLow === '1' || rawLow === '0') {
+    } else {
+      state.resQuality = _bootResQualityOverride;
+    }
+    if (rawLow === '1' || rawLow === '0') {
       state.lowSpecMode = rawLow === '1';
-      state.resQuality = state.lowSpecMode ? 'low' : 'native';
     } else {
       state.lowSpecMode = _bootLowSpecOverride;
-      state.resQuality = _bootResQualityOverride;
     }
   } catch (e) {
     state.lowSpecMode = _bootLowSpecOverride;
@@ -3763,7 +3783,9 @@
   if (hud.setLowSpecMode) hud.setLowSpecMode(state.lowSpecMode);
   pushRenderStatsToBridge(0);
   window.addEventListener('resize', () => {
-    setTimeout(() => pushRenderStatsToBridge(fpsLastShown > 0 ? fpsLastShown : 0), 80);
+    const safeFps = typeof fpsLastShown === 'number' && fpsLastShown > 0 ? fpsLastShown : 0;
+    pushRenderStatsToBridge(safeFps);
+    setTimeout(() => pushRenderStatsToBridge(typeof fpsLastShown === 'number' && fpsLastShown > 0 ? fpsLastShown : 0), 80);
   });
   world.setSpeedFxLevel(state.speedFxLevel);
   hud.syncSpeedFxButtons(state.speedFxLevel);

@@ -7530,8 +7530,7 @@
       _maxAnisotropy = Math.max(1, Math.min(16, capAniso || 8));
       this.lowSpecMode = false;
       this.resolutionScale = 1.0;
-      this.renderer.setPixelRatio(this.computeEffectivePixelRatio());
-      this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+      this._applyRendererSize(window.innerWidth, window.innerHeight);
       this.renderer.outputEncoding = THREE.sRGBEncoding;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
       this.renderer.toneMappingExposure = 1.06;
@@ -7622,10 +7621,21 @@
     }
 
     computeEffectivePixelRatio() {
-      if (this.lowSpecMode) return 0.95;
-      const rawDpr = Math.min(window.devicePixelRatio || 1, 4.0);
-      const scale = typeof this.resolutionScale === 'number' ? this.resolutionScale : 1.0;
-      return Math.max(1.0, Math.round(rawDpr * scale * 100) / 100);
+      const rawDpr = Math.min(Math.max(Number(window.devicePixelRatio) || 1, 0.5), 4.0);
+      const scale = Math.max(
+        0.5,
+        Math.min(
+          1.0,
+          typeof this.resolutionScale === 'number' && isFinite(this.resolutionScale)
+            ? this.resolutionScale
+            : 1.0
+        )
+      );
+      let effective = Math.round(rawDpr * scale * 100) / 100;
+      if (this.lowSpecMode) {
+        effective = Math.min(0.95, effective);
+      }
+      return Math.max(0.5, effective);
     }
 
     setResolutionScale(scale) {
@@ -7648,13 +7658,23 @@
       };
     }
 
+    _applyRendererSize(cssW, cssH) {
+      const w = Math.max(1, Number(cssW) || 1);
+      const h = Math.max(1, Number(cssH) || 1);
+      const effective = this.computeEffectivePixelRatio();
+      const targetW = Math.max(1, Math.round(w * effective));
+      const targetH = Math.max(1, Math.round(h * effective));
+      this.renderer.setPixelRatio(effective);
+      // Compensate for Three.js setSize/setViewport Math.floor(dim * pixelRatio) IEEE-754 underflow (e.g. 720 * 0.7 = 503.99999999999994 -> 503)
+      this.renderer.setSize((targetW + 1e-4) / effective, (targetH + 1e-4) / effective, false);
+    }
+
     onResize() {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
+      const w = Math.max(1, window.innerWidth || 1);
+      const h = Math.max(1, window.innerHeight || 1);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
-      this.renderer.setPixelRatio(this.computeEffectivePixelRatio());
-      this.renderer.setSize(w, h, false);
+      this._applyRendererSize(w, h);
     }
 
     setLowSpecMode(enabled) {

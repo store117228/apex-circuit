@@ -3041,16 +3041,16 @@ button.assist-lamp.tcs {
 }
 .vol-modal-card {
   width: 100%;
-  max-width: 390px;
+  max-width: 446px;
   background: rgba(12, 17, 29, 0.98);
   border: 1px solid rgba(56, 189, 248, 0.45);
   border-top: 3px solid #38bdf8;
   border-radius: 16px;
-  padding: 18px 20px;
+  padding: 16px 20px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 .vol-modal-head {
   display: flex;
@@ -3069,6 +3069,52 @@ button.assist-lamp.tcs {
   display: flex;
   align-items: center;
   gap: 7px;
+}
+.vol-modal-card:not([data-active-tab="audio"]) .vol-mute-all-btn {
+  display: none;
+}
+.opt-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(7, 11, 20, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.opt-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.opt-tab-btn:hover {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.05);
+}
+.opt-tab-btn.active {
+  background: rgba(14, 165, 233, 0.24);
+  border-color: rgba(56, 189, 248, 0.75);
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.2);
+}
+.opt-pane {
+  display: none;
+  flex-direction: column;
+  gap: 11px;
+}
+.opt-pane.active {
+  display: flex;
 }
 .vol-close-btn {
   background: rgba(255, 255, 255, 0.08);
@@ -4711,6 +4757,14 @@ button.tsc-track:hover {
   display: grid;
   grid-template-columns: 1fr 1.35fr;
   gap: 6px;
+}
+.low-spec-btn-row.res-quality-btn-row {
+  grid-template-columns: 1.24fr 0.72fr 0.72fr 1.1fr;
+}
+#render-res-badge {
+  color: #38bdf8;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 
@@ -6937,6 +6991,32 @@ button.tsc-track:hover {
   border-color: rgba(56, 189, 248, 0.85);
   color: #f0f9ff;
   box-shadow: 0 0 10px rgba(56, 189, 248, 0.28);
+}
+.options-quick-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  background: rgba(14, 165, 233, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  color: #e0f2fe;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s;
+}
+.options-quick-btn:hover {
+  background: rgba(14, 165, 233, 0.28);
+  border-color: #38bdf8;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.24);
+}
+.rm-rail-btn.rm-rail-opt:hover {
+  border-color: rgba(56, 189, 248, 0.72);
+  color: #e0f2fe;
 }
 
 /* ================= MULTIPLAYER UI (P2P · DARK NEON) ================= */

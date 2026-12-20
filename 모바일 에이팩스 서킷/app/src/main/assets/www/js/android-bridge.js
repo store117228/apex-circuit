@@ -268,6 +268,22 @@
     var raceHud = document.getElementById('race-hud');
     if (!raceHud) return;
 
+    // Prevent standalone quick buttons from firing camera/reset clicks while dragging in HUD Edit Mode
+    if (!raceHud._mobileQuickEditGuard) {
+      raceHud._mobileQuickEditGuard = true;
+      raceHud.addEventListener(
+        'click',
+        function (e) {
+          if (!raceHud.classList.contains('hud-edit-mode')) return;
+          if (e.target && e.target.closest && e.target.closest('.mobile-quick-btn')) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+          }
+        },
+        true
+      );
+    }
+
     // Sync live ON/OFF visual state for driving option toggles inside the popup
     function syncMenuOptionStates() {
       var opts = window.ApexMobileOptions || {};
@@ -378,36 +394,27 @@
     );
     padBtn.classList.add('rm-rail-mobile-pad');
 
-    var recoverBtn = createQuickActionBtn(
-      'hud-mobile-recover-btn',
-      '🧭',
-      '복귀',
-      '트랙 중앙 복귀',
-      function () {
-        closeInRaceMenuPopup();
-        window.ApexTouchInput.pressOnce('KeyR');
+    // Minimalist top-right Gear icon button to open the centered in-race menu popup
+    var moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.id = 'hud-mobile-more-btn';
+    moreBtn.className = 'rm-rail-btn rm-rail-mobile-gear';
+    moreBtn.title = '주행 메뉴 열기';
+    moreBtn.setAttribute('aria-label', '주행 메뉴 열기');
+    moreBtn.innerHTML = '<span class="rm-gear-ico" aria-hidden="true">⚙️</span>';
+    moreBtn.addEventListener('click', function () {
+      var bd = document.getElementById('hud-mobile-menu-backdrop');
+      if (!bd) return;
+      var nextOpen = bd.classList.contains('hidden');
+      bd.classList.toggle('hidden', !nextOpen);
+      moreBtn.classList.toggle('active', nextOpen);
+      if (nextOpen) {
+        window.ApexTouchInput.releaseAll();
+        syncMenuOptionStates();
       }
-    );
-
-    var moreBtn = createQuickActionBtn(
-      'hud-mobile-more-btn',
-      '☰',
-      '메뉴',
-      '주행 메뉴 팝업 열기',
-      function () {
-        var bd = document.getElementById('hud-mobile-menu-backdrop');
-        if (!bd) return;
-        var nextOpen = bd.classList.contains('hidden');
-        bd.classList.toggle('hidden', !nextOpen);
-        moreBtn.classList.toggle('active', nextOpen);
-        if (nextOpen) {
-          window.ApexTouchInput.releaseAll();
-          syncMenuOptionStates();
-        }
-        reportStateNow();
-      }
-    );
-    moreBtn.classList.add('rm-rail-mobile-more');
+      reportStateNow();
+      moreBtn.blur();
+    });
 
     var escBtn = document.getElementById('hud-esc-btn');
     var camBtn = document.getElementById('hud-btn-cam');
@@ -446,6 +453,19 @@
       ['#hud-edit-btn', '.rm-rail-vol', '#hud-ta-result-btn'].forEach(function (sel) {
         var el = rail.querySelector(sel);
         if (el) {
+          if (el.classList.contains('rm-rail-vol')) {
+            el.title = '게임 설정 (사운드 · 그래픽)';
+            var volIco = el.querySelector('.rm-rail-ico');
+            var volLbl = el.querySelector('.rm-rail-lbl');
+            if (volIco) {
+              volIco.removeAttribute('data-vol-icon');
+              volIco.textContent = '⚙️';
+            }
+            if (volLbl) {
+              volLbl.removeAttribute('data-volume-pct');
+              volLbl.textContent = '게임 설정';
+            }
+          }
           el.addEventListener('click', function () {
             closeInRaceMenuPopup();
           });
@@ -480,7 +500,7 @@
       optionsGrid.appendChild(
         createQuickActionBtn(
           'hud-mobile-tcs-btn',
-          '⚙️',
+          '🛡️',
           'TCS ON',
           'TCS 차체 자세제어 토글',
           function () {
@@ -507,14 +527,54 @@
       }
     }
 
-    // Keep ONLY 3 compact floating buttons in top-right rail: 시점, 복귀, 메뉴
+    // Standalone Floating HUD Widget 1: Camera View (#hud-btn-cam) — draggable & resizable in HUD Edit Mode
     if (camBtn) {
-      var camLbl = camBtn.querySelector('.rm-rail-lbl');
-      if (camLbl) camLbl.textContent = '시점';
-      rail.appendChild(camBtn);
+      camBtn.className = 'hud-widget mobile-quick-btn mobile-cam-btn';
+      camBtn.setAttribute('data-hud-widget', 'mobile_cam');
+      camBtn.setAttribute('data-hud-id', 'mobile_cam');
+      camBtn.setAttribute('data-hud-label', '시점 변경');
+      camBtn.title = '카메라 시점 변경';
+      camBtn.setAttribute('aria-label', '시점 변경');
+      camBtn.innerHTML =
+        '<span class="mqb-ico" aria-hidden="true">📷</span><span class="mqb-lbl">시점</span>';
+      raceHud.appendChild(camBtn);
     }
-    rail.appendChild(recoverBtn);
+
+    // Standalone Floating HUD Widget 2: Track Reset (#hud-mobile-reset-btn) — draggable & resizable in HUD Edit Mode
+    var resetBtn = document.getElementById('hud-mobile-reset-btn');
+    if (!resetBtn) {
+      resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.id = 'hud-mobile-reset-btn';
+      resetBtn.className = 'hud-widget mobile-quick-btn mobile-reset-btn';
+      resetBtn.setAttribute('data-hud-widget', 'mobile_reset');
+      resetBtn.setAttribute('data-hud-id', 'mobile_reset');
+      resetBtn.setAttribute('data-hud-label', '트랙 복귀');
+      resetBtn.title = '트랙 중앙 복귀';
+      resetBtn.setAttribute('aria-label', '트랙 복귀');
+      resetBtn.innerHTML =
+        '<span class="mqb-ico" aria-hidden="true">↺</span><span class="mqb-lbl">복귀</span>';
+      resetBtn.addEventListener('click', function (e) {
+        if (raceHud.classList.contains('hud-edit-mode')) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          return;
+        }
+        closeInRaceMenuPopup();
+        window.ApexTouchInput.pressOnce('KeyR');
+        resetBtn.blur();
+      });
+      raceHud.appendChild(resetBtn);
+    }
+
+    // Keep ONLY the tiny top-right Gear icon button inside #hud-quick-rail
     rail.appendChild(moreBtn);
+
+    if (window.ApexHudController && typeof window.ApexHudController.refreshHudWidgets === 'function') {
+      try {
+        window.ApexHudController.refreshHudWidgets();
+      } catch (e) {}
+    }
   }
 
   function injectMobileGarageTabs() {
@@ -628,12 +688,26 @@
     });
   }
 
+  // Inject standalone mobile HUD widgets synchronously before hud.js / main.js boot
+  // so HUDController discovers [data-hud-widget] on #hud-btn-cam & #hud-mobile-reset-btn immediately.
+  if (document.body) {
+    document.body.classList.add('apex-mobile');
+  }
+  if (document.getElementById('hud-quick-rail') && document.getElementById('race-hud')) {
+    injectMobileQuickRailButtons();
+  }
+
   window.addEventListener('DOMContentLoaded', function () {
     if (document.body) {
       document.body.classList.add('apex-mobile');
     }
 
     injectMobileQuickRailButtons();
+    if (window.ApexHudController && typeof window.ApexHudController.refreshHudWidgets === 'function') {
+      try {
+        window.ApexHudController.refreshHudWidgets();
+      } catch (e) {}
+    }
     injectMobileGarageTabs();
     applyMobileCopyCleanup();
 

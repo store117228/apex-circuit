@@ -31,11 +31,12 @@
           <a href="engine-studio.html" target="_blank" class="studio-link-btn" title="사운드 · 드리프트 · 차량 제원 통합 스튜디오">🛠️ 엔진 스튜디오</a>
           <button type="button" id="title-lowspec-btn" class="lowspec-quick-btn" data-low-spec-toggle title="저사양 모드 켜기/끄기 (노트북 최적화)">🔋 저사양 OFF</button>
           <div class="volume-control" data-vol-wrap>
-            <button type="button" class="vol-trigger-btn" data-vol-toggle title="볼륨 설정 열기 (마스터 / 배기 / 충돌·효과음 · M 음소거)">
+            <button type="button" class="vol-trigger-btn" data-vol-toggle title="사운드 볼륨 설정 열기 (마스터 / 배기 / 충돌·효과음 · M 음소거)">
               <span data-vol-icon>🔊</span>
               <span class="volume-pct" data-volume-pct>72%</span>
             </button>
           </div>
+          <button type="button" id="title-options-btn" class="options-quick-btn" data-open-options="graphics" title="게임 설정 열기 (그래픽 해상도 · 사운드)">⚙️ 설정</button>
         </div>
       </header>
 
@@ -189,11 +190,12 @@
         <a href="engine-studio.html" target="_blank" class="studio-link-btn" title="사운드 · 드리프트 · 물리 엔진 통합 튜닝 스튜디오 열기">🛠️ 엔진 스튜디오</a>
         <button type="button" id="garage-lowspec-btn" class="lowspec-quick-btn" data-low-spec-toggle title="저사양 모드 켜기/끄기 (노트북 최적화)">🔋 저사양 OFF</button>
         <div class="volume-control" data-vol-wrap>
-          <button type="button" class="vol-trigger-btn" data-vol-toggle title="볼륨 설정 열기 (마스터 / 배기 / 충돌·효과음 · M 음소거)">
+          <button type="button" class="vol-trigger-btn" data-vol-toggle title="사운드 볼륨 설정 열기 (마스터 / 배기 / 충돌·효과음 · M 음소거)">
             <span data-vol-icon>🔊</span>
             <span class="volume-pct" data-volume-pct>72%</span>
           </button>
         </div>
+        <button type="button" id="garage-options-btn" class="options-quick-btn" data-open-options="graphics" title="게임 설정 열기 (그래픽 해상도 · 사운드)">⚙️ 설정</button>
         <button id="start-race-btn" type="button" class="primary-btn topbar-start-btn">
           ▶ 주행 시작
         </button>
@@ -1068,93 +1070,109 @@
     </div>
   </div>
 
-  <!-- ================= CENTERED 3-CHANNEL VOLUME MIXER MODAL ================= -->
+  <!-- ================= CENTERED TABBED GAME OPTIONS MODAL ================= -->
   <div id="volume-mixer-modal" class="vol-modal-backdrop hidden" data-vol-modal>
-    <div class="vol-modal-card" data-vol-modal-card>
+    <div class="vol-modal-card" data-vol-modal-card data-active-tab="audio">
       <div class="vol-modal-head">
-        <div class="vol-modal-title">🎚️ 사운드 · 고속 연출 설정</div>
+        <div class="vol-modal-title">⚙️ 게임 설정</div>
         <div class="vol-modal-head-actions">
           <button type="button" class="vol-mute-all-btn" data-mute-btn title="전체 음소거 (M)">전체 음소거</button>
           <button type="button" class="vol-close-btn" data-vol-close title="닫기 (Esc)">✕</button>
         </div>
       </div>
+      <div class="opt-tabs" role="tablist" aria-label="게임 설정 탭">
+        <button type="button" class="opt-tab-btn active" data-opt-tab="audio" role="tab" aria-selected="true">🔊 사운드</button>
+        <button type="button" class="opt-tab-btn" data-opt-tab="graphics" role="tab" aria-selected="false">🖥️ 그래픽</button>
+        <button type="button" class="opt-tab-btn" data-opt-tab="data" role="tab" aria-selected="false">💾 데이터</button>
+      </div>
       <div class="vol-modal-body">
-        <div class="vol-ch-item">
-          <div class="vol-ch-top">
-            <button type="button" class="vol-ch-mute" data-ch-mute="master" title="마스터 음소거">🔊</button>
-            <div class="vol-ch-meta">
-              <span class="vol-ch-lbl">마스터 볼륨</span>
-              <span class="vol-ch-sub">게임 내 모든 사운드 전체 출력</span>
+        <!-- TAB 1: AUDIO -->
+        <div class="opt-pane active" data-opt-pane="audio" role="tabpanel">
+          <div class="vol-ch-item">
+            <div class="vol-ch-top">
+              <button type="button" class="vol-ch-mute" data-ch-mute="master" title="마스터 음소거">🔊</button>
+              <div class="vol-ch-meta">
+                <span class="vol-ch-lbl">마스터 볼륨</span>
+                <span class="vol-ch-sub">게임 내 모든 사운드 전체 출력</span>
+              </div>
+              <span class="vol-ch-val" data-ch-val="master">72%</span>
             </div>
-            <span class="vol-ch-val" data-ch-val="master">72%</span>
+            <input type="range" min="0" max="100" value="72" class="vol-ch-slider" data-ch-slider="master" aria-label="마스터 볼륨" />
           </div>
-          <input type="range" min="0" max="100" value="72" class="vol-ch-slider" data-ch-slider="master" aria-label="마스터 볼륨" />
-        </div>
-        <div class="vol-ch-item">
-          <div class="vol-ch-top">
-            <button type="button" class="vol-ch-mute" data-ch-mute="exhaust" title="배기 사운드 음소거">🔥</button>
-            <div class="vol-ch-meta">
-              <span class="vol-ch-lbl">배기 사운드</span>
-              <span class="vol-ch-sub">아이들링 · 레빙 · 흡기/과급 · 팝콘 배기음</span>
+          <div class="vol-ch-item">
+            <div class="vol-ch-top">
+              <button type="button" class="vol-ch-mute" data-ch-mute="exhaust" title="배기 사운드 음소거">🔥</button>
+              <div class="vol-ch-meta">
+                <span class="vol-ch-lbl">배기 사운드</span>
+                <span class="vol-ch-sub">아이들링 · 레빙 · 흡기/과급 · 팝콘 배기음</span>
+              </div>
+              <span class="vol-ch-val" data-ch-val="exhaust">88%</span>
             </div>
-            <span class="vol-ch-val" data-ch-val="exhaust">88%</span>
+            <input type="range" min="0" max="100" value="88" class="vol-ch-slider" data-ch-slider="exhaust" aria-label="배기 사운드 볼륨" />
           </div>
-          <input type="range" min="0" max="100" value="88" class="vol-ch-slider" data-ch-slider="exhaust" aria-label="배기 사운드 볼륨" />
-        </div>
-        <div class="vol-ch-item">
-          <div class="vol-ch-top">
-            <button type="button" class="vol-ch-mute" data-ch-mute="sfx" title="충돌 및 효과음 음소거">💥</button>
-            <div class="vol-ch-meta">
-              <span class="vol-ch-lbl">충돌 및 효과음</span>
-              <span class="vol-ch-sub">벽/차량/착지 충격 · 타이어 스키드 · 노면 · 풍절음</span>
+          <div class="vol-ch-item">
+            <div class="vol-ch-top">
+              <button type="button" class="vol-ch-mute" data-ch-mute="sfx" title="충돌 및 효과음 음소거">💥</button>
+              <div class="vol-ch-meta">
+                <span class="vol-ch-lbl">충돌 및 효과음</span>
+                <span class="vol-ch-sub">벽/차량/착지 충격 · 타이어 스키드 · 노면 · 풍절음</span>
+              </div>
+              <span class="vol-ch-val" data-ch-val="sfx">78%</span>
             </div>
-            <span class="vol-ch-val" data-ch-val="sfx">78%</span>
-          </div>
-          <input type="range" min="0" max="100" value="78" class="vol-ch-slider" data-ch-slider="sfx" aria-label="충돌 및 효과음 볼륨" />
-        </div>
-        <div class="vol-ch-item speed-fx-setting">
-          <div class="speed-fx-head">
-            <span class="vol-ch-lbl">💨 고속 바람 · 카메라 연출</span>
-            <span class="vol-ch-sub">130km/h+ 3D 바람결 · 외곽 속도선 · 미세 진동 · 패스바이 바람소리</span>
-          </div>
-          <div class="speed-fx-btn-row" id="speed-fx-btns">
-            <button type="button" class="speed-fx-opt-btn" data-speed-fx="off">끄기</button>
-            <button type="button" class="speed-fx-opt-btn active" data-speed-fx="subtle">은은하게 (권장)</button>
-            <button type="button" class="speed-fx-opt-btn" data-speed-fx="strong">강하게</button>
+            <input type="range" min="0" max="100" value="78" class="vol-ch-slider" data-ch-slider="sfx" aria-label="충돌 및 효과음 볼륨" />
           </div>
         </div>
-        <div class="vol-ch-item speed-fx-setting">
-          <div class="speed-fx-head">
-            <span class="vol-ch-lbl">🖥️ 렌더 해상도 품질</span>
-            <span class="vol-ch-sub" id="render-res-badge">네이티브 100% · 자동 감지</span>
+
+        <!-- TAB 2: GRAPHICS -->
+        <div class="opt-pane" data-opt-pane="graphics" role="tabpanel">
+          <div class="vol-ch-item speed-fx-setting">
+            <div class="speed-fx-head">
+              <span class="vol-ch-lbl">🖥️ 렌더 해상도 품질</span>
+              <span class="vol-ch-sub" id="render-res-badge">네이티브 100% · 자동 감지</span>
+            </div>
+            <div class="low-spec-btn-row res-quality-btn-row" id="res-quality-btns">
+              <button type="button" class="speed-fx-opt-btn active" data-res-quality="native">네이티브 100%</button>
+              <button type="button" class="speed-fx-opt-btn" data-res-quality="high">85%</button>
+              <button type="button" class="speed-fx-opt-btn" data-res-quality="balanced">70%</button>
+              <button type="button" class="speed-fx-opt-btn" data-res-quality="low">55% 저사양</button>
+            </div>
           </div>
-          <div class="low-spec-btn-row" id="res-quality-btns">
-            <button type="button" class="speed-fx-opt-btn active" data-res-quality="native">네이티브 100%</button>
-            <button type="button" class="speed-fx-opt-btn" data-res-quality="high">85%</button>
-            <button type="button" class="speed-fx-opt-btn" data-res-quality="balanced">70%</button>
-            <button type="button" class="speed-fx-opt-btn" data-res-quality="low">저사양</button>
+          <div class="vol-ch-item speed-fx-setting">
+            <div class="speed-fx-head">
+              <span class="vol-ch-lbl">🔋 저사양 모드 (노트북 최적화)</span>
+              <span class="vol-ch-sub">외곽 바람 이펙트 제거 · HUD 25fps · 차량 내부/유리/파티클 경량화</span>
+            </div>
+            <div class="low-spec-btn-row" id="low-spec-btns">
+              <button type="button" class="speed-fx-opt-btn active" data-low-spec="off">끄기</button>
+              <button type="button" class="speed-fx-opt-btn" data-low-spec="on">켜기 (권장·내장GPU)</button>
+            </div>
+          </div>
+          <div class="vol-ch-item speed-fx-setting">
+            <div class="speed-fx-head">
+              <span class="vol-ch-lbl">💨 고속 바람 · 카메라 연출</span>
+              <span class="vol-ch-sub">130km/h+ 3D 바람결 · 외곽 속도선 · 미세 진동 · 패스바이 바람소리</span>
+            </div>
+            <div class="speed-fx-btn-row" id="speed-fx-btns">
+              <button type="button" class="speed-fx-opt-btn" data-speed-fx="off">끄기</button>
+              <button type="button" class="speed-fx-opt-btn active" data-speed-fx="subtle">은은하게 (권장)</button>
+              <button type="button" class="speed-fx-opt-btn" data-speed-fx="strong">강하게</button>
+            </div>
           </div>
         </div>
-        <div class="vol-ch-item speed-fx-setting">
-          <div class="speed-fx-head">
-            <span class="vol-ch-lbl">🔋 저사양 모드 (노트북 최적화)</span>
-            <span class="vol-ch-sub">렌더 해상도 0.95× · 외곽 바람 이펙트 제거 · HUD 25fps · 차량 내부/유리/파티클 경량화</span>
-          </div>
-          <div class="low-spec-btn-row" id="low-spec-btns">
-            <button type="button" class="speed-fx-opt-btn active" data-low-spec="off">끄기</button>
-            <button type="button" class="speed-fx-opt-btn" data-low-spec="on">켜기 (권장·내장GPU)</button>
-          </div>
-        </div>
-        <div class="vol-ch-item speed-fx-setting">
-          <div class="speed-fx-head">
-            <span class="vol-ch-lbl">💾 기록 · 세팅 파일 동기화</span>
-            <span class="vol-ch-sub" id="save-sync-status">저장 상태 확인 중...</span>
-          </div>
-          <div class="speed-fx-btn-row" id="save-sync-btns">
-            <button type="button" class="speed-fx-opt-btn" id="save-export-btn">내보내기 (.json)</button>
-            <button type="button" class="speed-fx-opt-btn" id="save-import-btn">불러오기 (.json)</button>
-            <button type="button" class="speed-fx-opt-btn" id="save-link-file-btn" hidden>로컬 파일 연결</button>
-            <input type="file" id="save-import-input" accept=".json" hidden />
+
+        <!-- TAB 3: DATA -->
+        <div class="opt-pane" data-opt-pane="data" role="tabpanel">
+          <div class="vol-ch-item speed-fx-setting">
+            <div class="speed-fx-head">
+              <span class="vol-ch-lbl">💾 기록 · 세팅 파일 동기화</span>
+              <span class="vol-ch-sub" id="save-sync-status">저장 상태 확인 중...</span>
+            </div>
+            <div class="speed-fx-btn-row" id="save-sync-btns">
+              <button type="button" class="speed-fx-opt-btn" id="save-export-btn">내보내기 (.json)</button>
+              <button type="button" class="speed-fx-opt-btn" id="save-import-btn">불러오기 (.json)</button>
+              <button type="button" class="speed-fx-opt-btn" id="save-link-file-btn" hidden>로컬 파일 연결</button>
+              <input type="file" id="save-import-input" accept=".json" hidden />
+            </div>
           </div>
         </div>
       </div>
