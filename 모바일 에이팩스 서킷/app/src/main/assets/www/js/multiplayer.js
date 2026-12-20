@@ -308,6 +308,7 @@
     'raceFinish',
     'backToLobby',
     'chatOrToast',
+    'collision',
     'error',
     'disconnect'
   ];
@@ -1257,6 +1258,13 @@
         break;
       }
 
+      case 'collision_event': {
+        if (msg.payload) {
+          emit('collision', msg.payload);
+        }
+        break;
+      }
+
       case 'host_bye': {
         handleClientHostLost('host_left', '호스트가 방을 종료했습니다.');
         break;
@@ -1705,6 +1713,13 @@
     return false;
   }
 
+  function sendHostCollisionEvent(targetId, payload) {
+    if (role !== 'host' || !targetId || !payload) return false;
+    const entry = hostClients.get(String(targetId));
+    if (!entry || !entry.conn || !entry.conn.open) return false;
+    return safeSend(entry.conn, { type: 'collision_event', payload: payload });
+  }
+
   function sendHostAiStates(aiStates) {
     if (role !== 'host' || !lobbyState) return false;
     const now = nowMono();
@@ -1816,6 +1831,7 @@
       ['onRaceFinish', 'raceFinish'],
       ['onBackToLobby', 'backToLobby'],
       ['onChatOrToast', 'chatOrToast'],
+      ['onCollision', 'collision'],
       ['onError', 'error'],
       ['onDisconnect', 'disconnect']
     ];
@@ -1859,6 +1875,7 @@
     updateLocalPlayer: updateLocalPlayer,
     sendLocalTelemetry: sendLocalTelemetry,
     sendHostAiStates: sendHostAiStates,
+    sendHostCollisionEvent: sendHostCollisionEvent,
     reportRaceFinish: reportRaceFinish,
     sendChat: sendChat,
     getRemoteVehicles: getRemoteVehicles,
@@ -1882,6 +1899,7 @@
     onRaceFinish: (fn) => on('raceFinish', fn),
     onBackToLobby: (fn) => on('backToLobby', fn),
     onChatOrToast: (fn) => on('chatOrToast', fn),
+    onCollision: (fn) => on('collision', fn),
     onError: (fn) => on('error', fn),
     onDisconnect: (fn) => on('disconnect', fn)
   };

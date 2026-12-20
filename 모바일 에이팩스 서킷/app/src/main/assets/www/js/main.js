@@ -205,7 +205,9 @@
     mpFinishReported: false,
     mpSessionPrepared: false,
     mpRemoteColCooldowns: Object.create(null),
-    mpRemoteGhostTimers: Object.create(null)
+    mpRemoteGhostTimers: Object.create(null),
+    mpCollisionSeq: 0,
+    mpSeenCollisionIds: new Set()
   };
 
   // Input state
@@ -1169,6 +1171,8 @@
     state.mpRemoteVehicles = [];
     state.mpRemoteColCooldowns = Object.create(null);
     state.mpRemoteGhostTimers = Object.create(null);
+    state.mpCollisionSeq = 0;
+    if (state.mpSeenCollisionIds) state.mpSeenCollisionIds.clear();
     if (world.clearRemoteCars) world.clearRemoteCars();
     if (sound.clearRemoteVehicles) sound.clearRemoteVehicles();
     if (hud.updateMultiplayerHudBadge) hud.updateMultiplayerHudBadge(null);
@@ -1188,23 +1192,93 @@
     returnToTitle();
   }
 
-  function resolvePlayerVsRemoteCollisions(playerPhys, remotes, dt) {
-    if (!playerPhys || !remotes || remotes.length === 0) return;
+  function applyCollisionImpulseToPhys(phys, ev) {
+    if (!phys || !ev) return;
+    const clampVal = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+    const sepX = isFinite(ev.sepX) ? ev.sepX : 0;
+    const sepZ = isFinite(ev.sepZ) ? ev.sepZ : 0;
+    const dvX = isFinite(ev.dvX) ? ev.dvX : 0;
+    const dvZ = isFinite(ev.dvZ) ? ev.dvZ : 0;
+    const retain = isFinite(ev.retain) ? clampVal(ev.retain, 0.5, 1.0) : 1.0;
+    const dYaw = isFinite(ev.dYaw) ? ev.dYaw : 0;
+    const ghostDur = isFinite(ev.ghostDur) ? clampVal(ev.ghostDur, 0, 5.5) : 0;
+    const impactMag = isFinite(ev.impactMag) ? ev.impactMag : 0;
+    const closing = isFinite(ev.closing) ? ev.closing : 0;
+    const dv = isFinite(ev.dv) ? ev.dv : 0;
 
-    // Tick per-remote impact sound cooldowns & post-collision ghost timers
-    const cds = state.mpRemoteColCooldowns;
-    for (const k in cds) {
-      if (cds[k] > 0) cds[k] = Math.max(0, cds[k] - dt);
+    phys.x += sepX;
+    phys.z += sepZ;
+
+    const sinH = Math.sin(phys.heading);
+    const cosH = Math.cos(phys.heading);
+    const fx = sinH;
+    const fz = cosH;
+    const rx = -cosH;
+    const rz = sinH;
+
+    let vx = (phys.vLong || 0) * fx + (phys.vLat || 0) * rx;
+    let vz = (phys.vLong || 0) * fz + (phys.vLat || 0) * rz;
+
+    vx = (vx + dvX) * retain;
+    vz = (vz + dvZ) * retain;
+
+    // Optional minimum outward repel nudge already included in dvX/dvZ from host
+    phys.vLong = vx * fx + vz * fz;
+    phys.vLat = vx * rx + vz * rz;
+    phys.yawRate = clampVal((phys.yawRate || 0) + dYaw, -4.4, 4.4);
+
+    if (ghostDur > 0) {
+      phys.collisionGhostTimer = Math.max(phys.collisionGhostTimer || 0, ghostDur);
     }
+
+    if (closing > 0.5 && typeof phys.resetDriftLatchesOnImpact === 'function') {
+      phys.resetDriftLatchesOnImpact();
+    }
+
+    if (closing > 0.5 || dv > 0.8) {
+      const mag = clampVal(impactMag || ((closing / 12.0) * 1.15 + (dv / 14.0) * 0.55), 0.28, 1.50);
+      phys.carHitCount = (phys.carHitCount || 0) + 1;
+      phys.lastImpactMag = mag;
+      if ((phys.impactSoundCooldown || 0) <= 0) {
+        if (phys.pendingImpacts && phys.pendingImpacts.length < 3) {
+          phys.pendingImpacts.push({ intensity: mag, type: 'car', closing, dv });
+        }
+        phys.impactSoundCooldown = 0.14;
+        phys.impactShake = Math.max(phys.impactShake || 0, clampVal(mag, 0.25, 1.45));
+      }
+    }
+
+    if (typeof phys.resolveWallCollision === 'function') {
+      phys.resolveWallCollision(0.008, true);
+    }
+  }
+
+  function applyRemoteCollisionEvent(ev) {
+    if (!ev || !isMultiplayerMode() || state.screen !== 'racing' || !state.playerPhys) return;
+    if (ApexGP.Multiplayer && ApexGP.Multiplayer.isHost()) return; // Host applies directly
+    const evId = ev.eventId;
+    if (evId != null) {
+      if (state.mpSeenCollisionIds.has(evId)) return;
+      state.mpSeenCollisionIds.add(evId);
+      if (state.mpSeenCollisionIds.size > 128) {
+        const first = state.mpSeenCollisionIds.values().next().value;
+        state.mpSeenCollisionIds.delete(first);
+      }
+    }
+    applyCollisionImpulseToPhys(state.playerPhys, ev);
+  }
+
+  function resolveHostMultiplayerCollisions(dt) {
+    if (!ApexGP.Multiplayer || !ApexGP.Multiplayer.isHost()) return;
+    if (state.ghostTimer > 0) return;
+    if (!state.playerPhys) return;
+
+    const clampVal = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
     const gTimers = state.mpRemoteGhostTimers;
     for (const k in gTimers) {
       if (gTimers[k] > 0) gTimers[k] = Math.max(0, gTimers[k] - dt);
     }
 
-    // If local player is currently ghosted after an impact, pass through cleanly
-    if ((playerPhys.collisionGhostTimer || 0) > 0) return;
-
-    const clampVal = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
     const getDeepestContact = (cx, cz, fx, fz, rx, rz, hl, hw, dirX, dirZ) => {
       let maxProj = -Infinity;
       const pts = [];
@@ -1230,198 +1304,264 @@
       return cnt > 0 ? { x: sumX / cnt, z: sumZ / cnt } : { x: cx, z: cz };
     };
 
-    const sinA = Math.sin(playerPhys.heading);
-    const cosA = Math.cos(playerPhys.heading);
-    const fxA = sinA;
-    const fzA = cosA;
-    const rxA = -cosA;
-    const rzA = sinA;
-    const hlA = playerPhys.halfLen || 2.2;
-    const hwA = playerPhys.halfWid || 0.95;
-    const massA = Math.max((playerPhys.carDef && playerPhys.carDef.mass) || 1400, 100);
-    const invMA = 1 / massA;
-    const invIA = 1 / Math.max(massA * 1.55, 100);
+    const makePhysEntity = (kind, id, phys) => {
+      const sinH = Math.sin(phys.heading || 0);
+      const cosH = Math.cos(phys.heading || 0);
+      const fx = sinH;
+      const fz = cosH;
+      const rx = -cosH;
+      const rz = sinH;
+      return {
+        kind,
+        id,
+        phys,
+        x: phys.x,
+        y: phys.y || 0,
+        z: phys.z,
+        heading: phys.heading || 0,
+        fx, fz, rx, rz,
+        hl: phys.halfLen || 2.2,
+        hw: phys.halfWid || 0.95,
+        vx: (phys.vLong || 0) * fx + (phys.vLat || 0) * rx,
+        vz: (phys.vLong || 0) * fz + (phys.vLat || 0) * rz,
+        yawRate: phys.yawRate || 0,
+        mass: Math.max((phys.carDef && phys.carDef.mass) || 1400, 100),
+        ghost: phys.collisionGhostTimer || 0
+      };
+    };
 
-    // Strong network car-to-car collision tuning (compensates for remote car not being pushed locally,
-    // matching ApexGP.Physics.resolveCarCollisions perceived impact + immediate 2.0s~5.0s ghosting)
-    const CAR_IMPULSE_MULT = 2.0;
-    const RESTITUTION = 0.62;
-    const MU_CAR = 0.20;
-    let touched = false;
+    const entities = [];
+    const localId = ApexGP.Multiplayer.getLocalPlayerId() || 'host';
+    entities.push(makePhysEntity('local', localId, state.playerPhys));
 
+    for (let i = 0; i < state.aiDrivers.length; i++) {
+      const ai = state.aiDrivers[i];
+      if (!ai || !ai.phys) continue;
+      entities.push(makePhysEntity('ai', ai.mpId || `host_ai_${i}`, ai.phys));
+    }
+
+    const remotes = state.mpRemoteVehicles || [];
     for (let i = 0; i < remotes.length; i++) {
       const r = remotes[i];
-      if (!r || !isFinite(r.x) || !isFinite(r.z)) continue;
+      if (!r || r.isAi || !isFinite(r.x) || !isFinite(r.z)) continue;
       if ((r.staleMs || 0) > 650) continue;
-      if ((gTimers[r.id] || 0) > 0 || (r.collisionGhostTimer || 0) > 0 || (r.ghostTimer || 0) > 0) continue;
-
       const rCar = ApexGP.Cars && r.carId ? ApexGP.Cars.get(r.carId) : null;
       const rStyle = (rCar && rCar.style) || {};
-      const hlB = (rStyle.bodyLen || 4.4) * 0.5;
-      const hwB = (rStyle.bodyWidth || 1.9) * 0.5;
-      const dx = r.x - playerPhys.x;
-      const dz = r.z - playerPhys.z;
-      const maxBound = hlA + hlB + hwA + hwB;
-      if (dx * dx + dz * dz > maxBound * maxBound) continue;
-
       const rHead = isFinite(r.heading) ? r.heading : 0;
       const sinB = Math.sin(rHead);
       const cosB = Math.cos(rHead);
-      const fxB = sinB;
-      const fzB = cosB;
-      const rxB = -cosB;
-      const rzB = sinB;
-
-      const axes = [
-        { x: fxA, z: fzA, fromA: true },
-        { x: rxA, z: rzA, fromA: true },
-        { x: fxB, z: fzB, fromA: false },
-        { x: rxB, z: rzB, fromA: false }
-      ];
-
-      let minOverlap = Infinity;
-      let bestAxis = null;
-      let separated = false;
-      for (let k = 0; k < 4; k++) {
-        const ax = axes[k];
-        const rA = hlA * Math.abs(fxA * ax.x + fzA * ax.z) + hwA * Math.abs(rxA * ax.x + rzA * ax.z);
-        const rB = hlB * Math.abs(fxB * ax.x + fzB * ax.z) + hwB * Math.abs(rxB * ax.x + rzB * ax.z);
-        const dist = Math.abs(dx * ax.x + dz * ax.z);
-        const overlap = rA + rB - dist;
-        if (overlap <= 0) {
-          separated = true;
-          break;
-        }
-        if (overlap < minOverlap) {
-          minOverlap = overlap;
-          bestAxis = ax;
-        }
-      }
-      if (separated || !bestAxis) continue;
-
-      // Normal pointing from player (A) toward remote (B)
-      let nx = bestAxis.x;
-      let nz = bestAxis.z;
-      if (dx * nx + dz * nz < 0) {
-        nx = -nx;
-        nz = -nz;
-      }
-
-      const contactPt = bestAxis.fromA
-        ? getDeepestContact(r.x, r.z, fxB, fzB, rxB, rzB, hlB, hwB, -nx, -nz)
-        : getDeepestContact(playerPhys.x, playerPhys.z, fxA, fzA, rxA, rzA, hlA, hwA, nx, nz);
-
-      const rAx = contactPt.x - playerPhys.x;
-      const rAz = contactPt.z - playerPhys.z;
-      const rBx = contactPt.x - r.x;
-      const rBz = contactPt.z - r.z;
-
-      const massB = Math.max((rCar && rCar.mass) || 1450, 100);
-      const invMB = 1 / massB;
-      const invIB = 1 / Math.max(massB * 1.55, 100);
-      const invMSum = invMA + invMB;
-      const massRatioA = clampVal((invMA / invMSum) * 1.75, 0.72, 1.0);
-
-      // Full separation on local car (remote keeps interpolating until its own client resolves)
-      const sep = clampVal(minOverlap * 1.25 + 0.10, 0.10, 2.8) * massRatioA;
-      playerPhys.x -= nx * sep;
-      playerPhys.z -= nz * sep;
-
-      const vxA = playerPhys.vLong * fxA + playerPhys.vLat * rxA;
-      const vzA = playerPhys.vLong * fzA + playerPhys.vLat * rzA;
       const rSpd = isFinite(r.speed) ? r.speed : 0;
-      const vxB = isFinite(r.vx) ? r.vx : sinB * rSpd;
-      const vzB = isFinite(r.vz) ? r.vz : cosB * rSpd;
-      const yawA = isFinite(playerPhys.yawRate) ? playerPhys.yawRate : 0;
-      const yawB = isFinite(r.yawRate) ? r.yawRate : 0;
-
-      const vCAx = vxA + yawA * rAz;
-      const vCAz = vzA - yawA * rAx;
-      const vCBx = vxB + yawB * rBz;
-      const vCBz = vzB - yawB * rBx;
-
-      const rvX = vCBx - vCAx;
-      const rvZ = vCBz - vCAz;
-      const velAlongN = rvX * nx + rvZ * nz;
-      const closing = Math.max(0, -velAlongN);
-
-      let newVxA = vxA;
-      let newVzA = vzA;
-      let dvA = 0;
-
-      if (velAlongN < 0) {
-        const rACrossN = rAz * nx - rAx * nz;
-        const rBCrossN = rBz * nx - rBx * nz;
-        const denomN = invMSum + rACrossN * rACrossN * invIA + rBCrossN * rBCrossN * invIB;
-        const jN = (-(1 + RESTITUTION) * velAlongN / Math.max(denomN, 1e-6)) * CAR_IMPULSE_MULT;
-
-        const tx = -nz;
-        const tz = nx;
-        const rvT = rvX * tx + rvZ * tz;
-        const rACrossT = rAz * tx - rAx * tz;
-        const rBCrossT = rBz * tx - rBx * tz;
-        const denomT = invMSum + rACrossT * rACrossT * invIA + rBCrossT * rBCrossT * invIB;
-        const jT = clampVal(-rvT / Math.max(denomT, 1e-6), -MU_CAR * jN, MU_CAR * jN) * 1.3;
-
-        const jx = jN * nx + jT * tx;
-        const jz = jN * nz + jT * tz;
-        const jMag = Math.hypot(jx, jz);
-        dvA = Math.min(32, jMag * invMA);
-        const scaleA = jMag * invMA > 1e-5 ? dvA / (jMag * invMA) : 1;
-
-        newVxA -= jx * invMA * scaleA;
-        newVzA -= jz * invMA * scaleA;
-
-        if (closing > 1.2) {
-          const retainA = 1 - clampVal(dvA * 0.019 + closing * 0.011, 0, 0.30);
-          newVxA *= retainA;
-          newVzA *= retainA;
-        }
-
-        const dYawA = clampVal(-((rAz * jx - rAx * jz) * invIA) * 0.72, -3.8, 3.8);
-        playerPhys.yawRate = clampVal(yawA + dYawA, -4.8, 4.8);
-      }
-
-      // Strong outward separation velocity so single-sided network contact knocks player crisply clear
-      const postVelN = (vxB - newVxA) * nx + (vzB - newVzA) * nz;
-      const minRepel = Math.max(7.2, closing * 1.15);
-      if (postVelN < minRepel) {
-        const boost = Math.min(28, (minRepel - postVelN) * massRatioA);
-        newVxA -= nx * boost;
-        newVzA -= nz * boost;
-        dvA = Math.max(dvA, boost);
-      }
-
-      playerPhys.vLong = newVxA * fxA + newVzA * fzA;
-      playerPhys.vLat = newVxA * rxA + newVzA * rzA;
-      touched = true;
-
-      // Immediate impulse-scaled post-collision ghosting (EXACT base-game formula: 2.0s light ~ 5.0s heavy!)
-      const ghostSeverity = clampVal(((dvA - 1.5) / 14.5) * 0.70 + ((closing - 1.0) / 13.0) * 0.30, 0, 1);
-      const ghostDur = 2.0 + ghostSeverity * 3.0;
-      playerPhys.collisionGhostTimer = Math.max(playerPhys.collisionGhostTimer || 0, ghostDur);
-      gTimers[r.id] = ghostDur;
-
-      if (velAlongN < 0 && closing > 0.5 && typeof playerPhys.resetDriftLatchesOnImpact === 'function') {
-        playerPhys.resetDriftLatchesOnImpact();
-      }
-
-      if ((closing > 0.4 || dvA > 0.7) && (cds[r.id] || 0) <= 0) {
-        const mag = clampVal((closing / 10.0) * 1.2 + (dvA / 12.0) * 0.65, 0.35, 1.65);
-        cds[r.id] = 0.14;
-        playerPhys.carHitCount = (playerPhys.carHitCount || 0) + 1;
-        playerPhys.lastImpactMag = mag;
-        if (playerPhys.pendingImpacts && playerPhys.pendingImpacts.length < 3) {
-          playerPhys.pendingImpacts.push({ intensity: mag, type: 'car', closing, dv: dvA });
-        }
-        playerPhys.impactShake = Math.max(playerPhys.impactShake || 0, clampVal(mag, 0.35, 1.6));
-      }
-      // Once ghosted on impact, stop checking additional remote overlaps on this exact tick
-      break;
+      const rGhost = Math.max(gTimers[r.id] || 0, r.collisionGhostTimer || 0, r.ghostTimer || 0);
+      entities.push({
+        kind: 'remote',
+        id: r.id,
+        phys: null,
+        x: r.x,
+        y: isFinite(r.y) ? r.y : 0,
+        z: r.z,
+        heading: rHead,
+        fx: sinB, fz: cosB, rx: -cosB, rz: sinB,
+        hl: (rStyle.bodyLen || 4.4) * 0.5,
+        hw: (rStyle.bodyWidth || 1.9) * 0.5,
+        vx: isFinite(r.vx) ? r.vx : sinB * rSpd,
+        vz: isFinite(r.vz) ? r.vz : cosB * rSpd,
+        yawRate: isFinite(r.yawRate) ? r.yawRate : 0,
+        mass: Math.max((rCar && rCar.mass) || 1400, 100),
+        ghost: rGhost
+      });
     }
 
-    if (touched && typeof playerPhys.resolveWallCollision === 'function') {
-      playerPhys.resolveWallCollision(0.008, true);
+    if (entities.length < 2) return;
+
+    // Exact solo ApexGP.Physics.resolveCarCollisions parameters (symmetric 2-car impulse + 2.0~5.0s car-wide ghosting)
+    const CAR_IMPULSE_MULT = 1.5;
+    const RESTITUTION = 0.54;
+    const MU_CAR = 0.17;
+
+    for (let i = 0; i < entities.length; i++) {
+      for (let j = i + 1; j < entities.length; j++) {
+        const a = entities[i];
+        const b = entities[j];
+        if (a.ghost > 0 || b.ghost > 0) continue;
+        if (Math.abs(a.y - b.y) > 2.2) continue;
+
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const maxBound = a.hl + b.hl + a.hw + b.hw;
+        if (dx * dx + dz * dz > maxBound * maxBound) continue;
+
+        const axes = [
+          { x: a.fx, z: a.fz, fromA: true },
+          { x: a.rx, z: a.rz, fromA: true },
+          { x: b.fx, z: b.fz, fromA: false },
+          { x: b.rx, z: b.rz, fromA: false }
+        ];
+
+        let minOverlap = Infinity;
+        let bestAxis = null;
+        let separated = false;
+        for (let k = 0; k < 4; k++) {
+          const ax = axes[k];
+          const rA = a.hl * Math.abs(a.fx * ax.x + a.fz * ax.z) + a.hw * Math.abs(a.rx * ax.x + a.rz * ax.z);
+          const rB = b.hl * Math.abs(b.fx * ax.x + b.fz * ax.z) + b.hw * Math.abs(b.rx * ax.x + b.rz * ax.z);
+          const dist = Math.abs(dx * ax.x + dz * ax.z);
+          const overlap = rA + rB - dist;
+          if (overlap <= 0) {
+            separated = true;
+            break;
+          }
+          if (overlap < minOverlap) {
+            minOverlap = overlap;
+            bestAxis = ax;
+          }
+        }
+        if (separated || !bestAxis) continue;
+
+        let nx = bestAxis.x;
+        let nz = bestAxis.z;
+        if (dx * nx + dz * nz < 0) {
+          nx = -nx;
+          nz = -nz;
+        }
+
+        const contactPt = bestAxis.fromA
+          ? getDeepestContact(b.x, b.z, b.fx, b.fz, b.rx, b.rz, b.hl, b.hw, -nx, -nz)
+          : getDeepestContact(a.x, a.z, a.fx, a.fz, a.rx, a.rz, a.hl, a.hw, nx, nz);
+
+        const rAx = contactPt.x - a.x;
+        const rAz = contactPt.z - a.z;
+        const rBx = contactPt.x - b.x;
+        const rBz = contactPt.z - b.z;
+
+        const invMA = 1 / a.mass;
+        const invMB = 1 / b.mass;
+        const invIA = 1 / Math.max(a.mass * 1.55, 100);
+        const invIB = 1 / Math.max(b.mass * 1.55, 100);
+        const invMSum = invMA + invMB;
+
+        const sep = minOverlap * 1.12 + 0.06;
+        const sepShareA = invMA / invMSum;
+        const sepShareB = invMB / invMSum;
+        const sepAX = -nx * sep * sepShareA;
+        const sepAZ = -nz * sep * sepShareA;
+        const sepBX = nx * sep * sepShareB;
+        const sepBZ = nz * sep * sepShareB;
+
+        const vCAx = a.vx + a.yawRate * rAz;
+        const vCAz = a.vz - a.yawRate * rAx;
+        const vCBx = b.vx + b.yawRate * rBz;
+        const vCBz = b.vz - b.yawRate * rBx;
+
+        const rvX = vCBx - vCAx;
+        const rvZ = vCBz - vCAz;
+        const velAlongN = rvX * nx + rvZ * nz;
+        const closing = Math.max(0, -velAlongN);
+
+        let dvAX = 0, dvAZ = 0, dvBX = 0, dvBZ = 0;
+        let retainA = 1.0, retainB = 1.0;
+        let dYawA = 0, dYawB = 0;
+        let maxDv = 0;
+
+        if (velAlongN < 0) {
+          const rACrossN = rAz * nx - rAx * nz;
+          const rBCrossN = rBz * nx - rBx * nz;
+          const denomN = invMSum + rACrossN * rACrossN * invIA + rBCrossN * rBCrossN * invIB;
+          const jN = (-(1 + RESTITUTION) * velAlongN / Math.max(denomN, 1e-6)) * CAR_IMPULSE_MULT;
+
+          const tx = -nz;
+          const tz = nx;
+          const rvT = rvX * tx + rvZ * tz;
+          const rACrossT = rAz * tx - rAx * tz;
+          const rBCrossT = rBz * tx - rBx * tz;
+          const denomT = invMSum + rACrossT * rACrossT * invIA + rBCrossT * rBCrossT * invIB;
+          const jT = clampVal(-rvT / Math.max(denomT, 1e-6), -MU_CAR * jN, MU_CAR * jN) * 1.25;
+
+          const jx = jN * nx + jT * tx;
+          const jz = jN * nz + jT * tz;
+          const jMag = Math.hypot(jx, jz);
+          const dvA = Math.min(26, jMag * invMA);
+          const dvB = Math.min(26, jMag * invMB);
+          maxDv = Math.max(dvA, dvB);
+          const scaleA = jMag * invMA > 1e-5 ? dvA / (jMag * invMA) : 1;
+          const scaleB = jMag * invMB > 1e-5 ? dvB / (jMag * invMB) : 1;
+
+          dvAX = -jx * invMA * scaleA;
+          dvAZ = -jz * invMA * scaleA;
+          dvBX = jx * invMB * scaleB;
+          dvBZ = jz * invMB * scaleB;
+
+          if (closing > 1.5) {
+            retainA = 1 - clampVal(dvA * 0.018 + closing * 0.010, 0, 0.26);
+            retainB = 1 - clampVal(dvB * 0.018 + closing * 0.010, 0, 0.26);
+          }
+
+          dYawA = clampVal(-((rAz * jx - rAx * jz) * invIA) * 0.56, -3.2, 3.2);
+          dYawB = clampVal(((rBz * jx - rBx * jz) * invIB) * 0.56, -3.2, 3.2);
+        }
+
+        const postVxA = (a.vx + dvAX) * retainA;
+        const postVzA = (a.vz + dvAZ) * retainA;
+        const postVxB = (b.vx + dvBX) * retainB;
+        const postVzB = (b.vz + dvBZ) * retainB;
+        const postVelN = (postVxB - postVxA) * nx + (postVzB - postVzA) * nz;
+        const minRepel = Math.max(4.8, closing * 0.825);
+        if (postVelN < minRepel) {
+          const boost = minRepel - postVelN;
+          const bA = boost * sepShareA;
+          const bB = boost * sepShareB;
+          dvAX -= nx * bA / Math.max(retainA, 0.5);
+          dvAZ -= nz * bA / Math.max(retainA, 0.5);
+          dvBX += nx * bB / Math.max(retainB, 0.5);
+          dvBZ += nz * bB / Math.max(retainB, 0.5);
+        }
+
+        // Exact solo impulse-scaled post-collision ghosting (2.0s light ~ 5.0s heavy)
+        const ghostSeverity = clampVal(((maxDv - 1.5) / 14.5) * 0.70 + ((closing - 1.0) / 13.0) * 0.30, 0, 1);
+        const ghostDur = 2.0 + ghostSeverity * 3.0;
+        const impactMag = clampVal((closing / 12.0) * 1.15 + (maxDv / 14.0) * 0.55, 0.28, 1.50);
+
+        const evIdA = ++state.mpCollisionSeq;
+        const evA = {
+          eventId: evIdA,
+          sepX: sepAX, sepZ: sepAZ,
+          dvX: dvAX, dvZ: dvAZ,
+          retain: retainA,
+          dYaw: dYawA,
+          ghostDur,
+          impactMag,
+          closing,
+          dv: maxDv
+        };
+        const evIdB = ++state.mpCollisionSeq;
+        const evB = {
+          eventId: evIdB,
+          sepX: sepBX, sepZ: sepBZ,
+          dvX: dvBX, dvZ: dvBZ,
+          retain: retainB,
+          dYaw: dYawB,
+          ghostDur,
+          impactMag,
+          closing,
+          dv: maxDv
+        };
+
+        a.ghost = ghostDur;
+        b.ghost = ghostDur;
+
+        if (a.phys) {
+          applyCollisionImpulseToPhys(a.phys, evA);
+        } else {
+          gTimers[a.id] = Math.max(gTimers[a.id] || 0, ghostDur);
+          ApexGP.Multiplayer.sendHostCollisionEvent(a.id, evA);
+        }
+
+        if (b.phys) {
+          applyCollisionImpulseToPhys(b.phys, evB);
+        } else {
+          gTimers[b.id] = Math.max(gTimers[b.id] || 0, ghostDur);
+          ApexGP.Multiplayer.sendHostCollisionEvent(b.id, evB);
+        }
+      }
     }
   }
 
@@ -1547,9 +1687,14 @@
       state.screen = 'racing';
       state.resumeCountdown = false;
       state.goBannerTimer = 0.75;
-      state.ghostTimer = 0; // Car-to-car physical collision ALWAYS ON in multiplayer
+      // Match solo race: 5.0s start ghosting in multi_race to prevent Turn-1 lag pileups; freeroam starts live
+      state.ghostTimer = state.mode === 'multi_race' ? 5.0 : 0;
       hud.showCountdown('GO!');
     });
+
+    if (typeof ApexGP.Multiplayer.onCollision === 'function') {
+      ApexGP.Multiplayer.onCollision(applyRemoteCollisionEvent);
+    }
 
     ApexGP.Multiplayer.onRaceFinish((ev) => {
       if (ev && ev.state) state.mpRoomState = ev.state;
@@ -2786,16 +2931,15 @@
         }
       }
       if (isMpHostAi) {
-        // Multiplayer car-to-car physical collision ON with impulse-scaled post-collision ghosting
-        ApexGP.Physics.resolveCarCollisions(allCars);
+        // Handled cleanly in unified resolveHostMultiplayerCollisions() below
       } else if (state.ghostTimer <= 0) {
         ApexGP.Physics.resolveCarCollisions(allCars);
       }
     }
 
-    // Multiplayer Car-to-Car Physical Collision (ALWAYS ON against remote players & synced AI; respects post-collision ghosting)
-    if (isMultiplayerMode() && state.screen === 'racing' && state.mpRemoteVehicles.length > 0) {
-      resolvePlayerVsRemoteCollisions(state.playerPhys, state.mpRemoteVehicles, dt);
+    // Multiplayer Car-to-Car Collision: Host-Authoritative ONLY (symmetric solo math + 2.0~5.0s ghosting)
+    if (isMultiplayerMode() && state.screen === 'racing' && ApexGP.Multiplayer && ApexGP.Multiplayer.isHost()) {
+      resolveHostMultiplayerCollisions(dt);
     }
   }
 
