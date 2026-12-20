@@ -65,87 +65,188 @@ html.apex-mobile #fps-monitor {
 /* ================= TITLE SCREEN MOBILE OPTIMIZATION ================= */
 html.apex-mobile .title-screen {
   overflow-y: auto !important;
-  align-items: flex-start !important;
+  align-items: center !important;
   justify-content: flex-start !important;
-  padding: 6px clamp(12px, env(safe-area-inset-right), 28px) 6px clamp(12px, env(safe-area-inset-left), 28px) !important;
+  padding: 5px 10px 4px !important;
   -webkit-overflow-scrolling: touch;
 }
 html.apex-mobile .title-shell {
-  gap: 6px !important;
+  gap: 5px !important;
   min-height: 0 !important;
   height: auto !important;
   width: 100% !important;
 }
 html.apex-mobile .title-topbar {
-  padding: 4px 10px !important;
-  margin-right: 62px !important; /* clean dedicated top-right slot for 60 FPS */
-  width: calc(100% - 62px) !important;
+  padding: 4px 8px !important;
+  margin-right: 112px !important; /* clean dedicated top-right slot for 60 FPS · 2316×1080 */
+  width: calc(100% - 112px) !important;
   flex-wrap: nowrap !important;
   gap: 6px !important;
 }
 html.apex-mobile .title-main,
 html.apex-mobile .title-main.map-open {
-  grid-template-columns: 1.12fr 0.88fr !important;
-  gap: 10px !important;
+  grid-template-columns: 1.02fr 0.98fr !important;
+  gap: 8px !important;
   align-items: stretch !important;
 }
 html.apex-mobile .title-hero {
-  gap: 5px !important;
+  gap: 4px !important;
   align-items: flex-start !important;
   text-align: left !important;
+  min-width: 0 !important;
+}
+html.apex-mobile .title-eyebrow {
+  padding: 2px 8px !important;
+  font-size: 9px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  max-width: 100% !important;
 }
 html.apex-mobile .title-badge {
-  padding: 3px 9px !important;
-  font-size: 10px !important;
+  padding: 2px 8px !important;
+  font-size: 9.5px !important;
 }
 html.apex-mobile .title-logo {
-  font-size: 28px !important;
+  font-size: 25px !important;
   line-height: 1.02 !important;
-}
-html.apex-mobile .title-sub {
-  font-size: 10.5px !important;
   margin: 0 !important;
 }
+html.apex-mobile .title-logo-bar {
+  height: 2px !important;
+  margin: 1px 0 !important;
+}
+html.apex-mobile .title-sub {
+  font-size: 10px !important;
+  margin: 0 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  max-width: 100% !important;
+}
 html.apex-mobile .title-showcase-card {
-  padding: 8px 10px !important;
+  padding: 7px 9px !important;
+  gap: 4px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+html.apex-mobile .title-showcase-body {
   gap: 6px !important;
 }
 html.apex-mobile .title-car-svg svg {
-  max-height: 50px !important;
+  max-height: 44px !important;
+}
+html.apex-mobile .tsc-car-name {
+  font-size: 15px !important;
+}
+html.apex-mobile .tsc-car-spec {
+  font-size: 9.5px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+html.apex-mobile .car-rec-strip {
+  padding: 4px 6px !important;
+  font-size: 10px !important;
 }
 html.apex-mobile .title-feature-pills {
   display: none !important;
 }
 html.apex-mobile .title-launcher {
-  padding: 7px 10px !important;
-  gap: 5px !important;
+  padding: 7px 8px !important;
+  gap: 6px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  min-width: 0 !important;
+}
+html.apex-mobile .launcher-label {
+  font-size: 10px !important;
+  letter-spacing: 0.08em !important;
 }
 html.apex-mobile .title-mode-grid {
-  gap: 4px !important;
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 5px !important;
 }
 html.apex-mobile .title-mode-card {
-  padding: 4px 8px !important;
+  padding: 6px 7px !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+  align-items: center !important;
 }
-html.apex-mobile .title-start-btn {
-  padding: 6px 12px !important;
+html.apex-mobile .title-mode-card .tmc-ico {
+  font-size: 18px !important;
+  width: 24px !important;
+  height: 24px !important;
+  flex-shrink: 0 !important;
 }
-html.apex-mobile .title-quick-btn {
-  padding: 5px 12px !important;
+html.apex-mobile .title-mode-card .tmc-text {
+  min-width: 0 !important;
+}
+html.apex-mobile .title-mode-card .tmc-text strong {
   font-size: 11.5px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+}
+html.apex-mobile .title-mode-card .tmc-text span {
+  font-size: 9px !important;
+  line-height: 1.15 !important;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 1 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
+}
+html.apex-mobile .mp-new-pill {
+  margin-left: 2px !important;
+  padding: 0 4px !important;
+  font-size: 8px !important;
+}
+html.apex-mobile .title-cta-stack {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 6px !important;
+  margin-top: 2px !important;
+}
+html.apex-mobile .title-start-btn,
+html.apex-mobile .title-quick-btn {
+  padding: 8px 6px !important;
+  min-height: 44px !important;
+  gap: 1px !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+}
+html.apex-mobile .title-start-btn .cta-main,
+html.apex-mobile .title-quick-btn .cta-main {
+  font-size: 12px !important;
+  white-space: nowrap !important;
+}
+html.apex-mobile .title-start-btn .cta-sub,
+html.apex-mobile .title-quick-btn .cta-sub {
+  font-size: 8.5px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  max-width: 100% !important;
 }
 html.apex-mobile .title-footer {
-  padding: 2px 6px !important;
-  font-size: 9.5px !important;
+  padding: 1px 4px !important;
+  font-size: 9px !important;
 }
 
-/* Title Map Panel — fixed top/bottom with NO env(safe-area-inset-top/bottom) */
+/* Title Map Panel — fixed top/bottom with NO env(safe-area-inset-top/bottom) and clear of FPS badge */
 html.apex-mobile .title-map-panel {
   position: fixed !important;
-  top: 8px !important;
-  right: 12px !important;
+  top: 26px !important;
+  right: 10px !important;
   bottom: 8px !important;
   left: auto !important;
-  width: min(460px, 92%) !important;
+  width: min(460px, 94%) !important;
   height: auto !important;
   max-height: none !important;
   z-index: 165 !important;
@@ -195,10 +296,34 @@ html.apex-mobile #garage-overlay {
 }
 html.apex-mobile .garage-topbar {
   padding: 4px 8px !important;
-  margin-right: 62px !important; /* clean dedicated top-right slot for 60 FPS */
-  width: calc(100% - 62px) !important;
+  margin-right: 112px !important; /* clean dedicated top-right slot for 60 FPS · 2316×1080 */
+  width: calc(100% - 112px) !important;
   flex-wrap: nowrap !important;
-  gap: 6px !important;
+  gap: 5px !important;
+  overflow-x: auto !important;
+}
+html.apex-mobile .garage-topbar .title-top-name {
+  font-size: 13px !important;
+  white-space: nowrap !important;
+}
+html.apex-mobile .garage-topbar .version-pill,
+html.apex-mobile .garage-topbar .brand-badge {
+  display: none !important;
+}
+html.apex-mobile .garage-topbar .records-link-btn,
+html.apex-mobile .garage-topbar .lowspec-quick-btn,
+html.apex-mobile .garage-topbar .vol-trigger-btn {
+  padding: 4px 8px !important;
+  font-size: 10.5px !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+html.apex-mobile .garage-topbar #garage-start-btn,
+html.apex-mobile .garage-topbar .start-race-btn {
+  padding: 5px 11px !important;
+  font-size: 11.5px !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
 }
 html.apex-mobile #return-title-btn {
   white-space: nowrap !important;
@@ -663,38 +788,46 @@ html.apex-mobile #countdown-banner {
   z-index: 55 !important;
 }
 
-/* ================= MODAL LAYOUT FIXES (CAR SELECT, RECORDS, VOLUME, FINISH) ================= */
+/* ================= MODAL LAYOUT FIXES (CAR SELECT, RECORDS, VOLUME, FINISH, MP) ================= */
 
-/* 1. Title Car Selection Modal: prevent cards from collapsing vertically */
+/* 1. All Modal Backdrops: fixed 100% with NO env(safe-area-inset-top/bottom) */
 html.apex-mobile .title-car-modal-backdrop,
 html.apex-mobile .records-modal-backdrop,
 html.apex-mobile .vol-modal-backdrop,
-html.apex-mobile .modal-backdrop {
+html.apex-mobile .modal-backdrop,
+html.apex-mobile .mp-modal-backdrop {
   position: fixed !important;
   inset: 0 !important;
   width: 100% !important;
   height: 100% !important;
+  padding: 8px 12px !important;
+  box-sizing: border-box !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+html.apex-mobile .mp-modal-backdrop.hidden {
+  display: none !important;
 }
 html.apex-mobile .speed-fx-canvas {
   width: 100% !important;
   height: 100% !important;
 }
 html.apex-mobile .title-car-modal-card {
-  width: min(920px, 95%) !important;
+  width: min(920px, 96%) !important;
   height: 92% !important;
   max-height: 92% !important;
-  padding: 12px 14px !important;
-  gap: 8px !important;
+  padding: 10px 12px !important;
+  gap: 6px !important;
   overflow: hidden !important;
   display: flex !important;
   flex-direction: column !important;
 }
 html.apex-mobile .title-car-modal-card .tcm-header {
-  flex-shrink: 0 !important;
-  padding-bottom: 6px !important;
+  flex: 0 0 auto !important;
+  padding-bottom: 5px !important;
 }
 html.apex-mobile .title-car-modal-card .tcm-filter-bar {
-  flex-shrink: 0 !important;
+  flex: 0 0 auto !important;
 }
 html.apex-mobile .title-car-modal-card .tcm-grid {
   flex: 1 1 0% !important;
@@ -705,69 +838,271 @@ html.apex-mobile .title-car-modal-card .tcm-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   grid-auto-rows: max-content !important;
   align-content: start !important;
-  gap: 8px !important;
-  padding-bottom: 6px !important;
+  gap: 7px !important;
+  padding-bottom: 4px !important;
 }
 html.apex-mobile .title-car-modal-card .tcm-grid > * {
-  min-height: 112px !important;
+  min-height: 104px !important;
   height: auto !important;
   overflow: visible !important;
 }
 
-/* 2. Records & Pit Tuning Modal: prevent leaderboard rows from collapsing to 2px */
+/* 2. Records & Pit Tuning Modal: compact header/footer + non-wrapping car strip + scrollable panes */
 html.apex-mobile .records-modal-card {
   width: min(1020px, 96%) !important;
-  height: 92% !important;
-  max-height: 92% !important;
+  height: 94% !important;
+  max-height: 94% !important;
   overflow: hidden !important;
   display: flex !important;
   flex-direction: column !important;
 }
-html.apex-mobile .records-modal-card .rec-header,
-html.apex-mobile .records-modal-card .rec-footer {
-  flex-shrink: 0 !important;
+html.apex-mobile .records-modal-card .rec-top-banner,
+html.apex-mobile .records-modal-card .rec-header {
+  flex: 0 0 auto !important;
+  padding: 6px 10px !important;
+  min-height: 40px !important;
+  gap: 6px !important;
+}
+html.apex-mobile .records-modal-card .rec-banner-title {
+  font-size: 14px !important;
+  white-space: nowrap !important;
+}
+html.apex-mobile .records-modal-card .rec-main-tabs {
+  gap: 3px !important;
+  padding: 2px !important;
+  overflow-x: auto !important;
+  flex-wrap: nowrap !important;
+}
+html.apex-mobile .records-modal-card .rec-mtab {
+  padding: 5px 9px !important;
+  font-size: 11px !important;
+  white-space: nowrap !important;
+}
+html.apex-mobile .records-modal-card .rec-pane.active {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
 }
 html.apex-mobile .records-modal-card .rec-lb-toolbar {
-  padding: 8px 12px 6px !important;
-  gap: 6px !important;
+  flex: 0 0 auto !important;
+  padding: 6px 10px 4px !important;
+  gap: 5px !important;
+}
+html.apex-mobile .records-modal-card .rec-track-picker .rec-select {
+  padding: 5px 8px !important;
+  font-size: 12px !important;
+}
+html.apex-mobile .records-modal-card .rec-gtab {
+  padding: 5px 8px !important;
+  font-size: 11px !important;
 }
 html.apex-mobile .records-modal-card .rec-lb-list {
   flex: 1 1 0% !important;
   min-height: 0 !important;
   overflow-y: auto !important;
   -webkit-overflow-scrolling: touch;
-  padding: 4px 12px 10px !important;
+  padding: 4px 10px 8px !important;
 }
 html.apex-mobile .records-modal-card .rec-lb-item {
   flex-shrink: 0 !important;
   overflow: visible !important;
 }
 html.apex-mobile .records-modal-card .rec-lb-row {
-  min-height: 50px !important;
+  min-height: 46px !important;
+  padding: 5px 8px !important;
 }
-html.apex-mobile .records-modal-card .rec-pane-tuning,
-html.apex-mobile .records-modal-card .rec-pane-profile,
-html.apex-mobile .records-modal-card .rec-pane-compare {
+/* Profile tab: horizontal scrollable pill strip so car names NEVER wrap/clip */
+html.apex-mobile .records-modal-card .rec-prof-layout {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+html.apex-mobile .records-modal-card .rec-prof-sidebar {
+  flex: 0 0 auto !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  -webkit-overflow-scrolling: touch;
+  max-height: 44px !important;
+  padding: 5px 8px !important;
+  gap: 5px !important;
+  border-right: none !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09) !important;
+}
+html.apex-mobile .records-modal-card .rec-pcar-btn {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 72px !important;
+  padding: 5px 10px 5px 12px !important;
+  white-space: nowrap !important;
+  font-size: 11px !important;
+  overflow: visible !important;
+}
+html.apex-mobile .records-modal-card .rec-prof-main {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
   overflow-y: auto !important;
   -webkit-overflow-scrolling: touch;
+  padding: 8px 10px !important;
+}
+html.apex-mobile .records-modal-card .rec-prof-hero {
+  padding: 8px 10px !important;
+  gap: 8px !important;
+  grid-template-columns: 110px minmax(0, 1fr) !important;
+  text-align: left !important;
+  justify-items: start !important;
+}
+/* Compare tab */
+html.apex-mobile .records-modal-card .rec-vs-controls {
+  flex: 0 0 auto !important;
+  padding: 6px 10px !important;
+  gap: 6px !important;
+}
+html.apex-mobile .records-modal-card .rec-vs-controls .rec-select {
+  padding: 5px 8px !important;
+  font-size: 11.5px !important;
+}
+html.apex-mobile .records-modal-card .rec-vs-board {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 10px !important;
+}
+/* Tuning tab */
+html.apex-mobile .records-modal-card .rec-pane-tuning {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 10px !important;
+}
+/* Compact single-row footer */
+html.apex-mobile .records-modal-card .rec-modal-foot,
+html.apex-mobile .records-modal-card .rec-footer {
+  flex: 0 0 auto !important;
+  padding: 6px 10px !important;
+  gap: 5px !important;
+}
+html.apex-mobile .records-modal-card .rec-modal-foot .rec-foot-hint {
+  display: none !important;
+}
+html.apex-mobile .records-modal-card .rec-modal-foot .rec-data-tools {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  gap: 6px !important;
+  width: auto !important;
+}
+html.apex-mobile .records-modal-card .rec-modal-foot .rec-foot-btn,
+html.apex-mobile .records-modal-card .rec-modal-foot .rec-data-tools .rec-foot-btn {
+  min-height: 30px !important;
+  padding: 4px 10px !important;
+  font-size: 11px !important;
+  white-space: nowrap !important;
+}
+html.apex-mobile .records-modal-card .rec-foot-secondary-row {
+  display: flex !important;
+  justify-content: flex-end !important;
 }
 
-/* 3. Volume & Finish Modals */
+/* 3. Volume & Finish Modals: pinned header/footer + scrollable body */
+html.apex-mobile .vol-modal-card {
+  width: min(680px, 95%) !important;
+  max-width: 95% !important;
+  height: 92% !important;
+  max-height: 92% !important;
+  padding: 10px 12px !important;
+  gap: 6px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+html.apex-mobile .vol-modal-head {
+  flex: 0 0 auto !important;
+  padding-bottom: 6px !important;
+}
+html.apex-mobile .vol-modal-body {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  gap: 8px !important;
+  padding: 2px 2px !important;
+}
+html.apex-mobile .vol-ch-item {
+  padding: 8px 10px !important;
+}
+html.apex-mobile .vol-modal-foot {
+  flex: 0 0 auto !important;
+  padding-top: 6px !important;
+  justify-content: flex-end !important;
+}
+html.apex-mobile .vol-modal-foot > span {
+  display: none !important;
+}
+
 html.apex-mobile .modal-card,
 html.apex-mobile .modal-card.pit-wide,
 html.apex-mobile .modal-card.finish-wide,
-html.apex-mobile .vol-modal-card {
+html.apex-mobile #finish-modal .modal-card {
+  width: min(620px, 94%) !important;
   max-width: 95% !important;
-  max-height: 92% !important;
+  max-height: 94% !important;
+  padding: 10px 14px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+html.apex-mobile #finish-modal .fin-bc-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  padding-right: 8px !important;
+  -webkit-overflow-scrolling: touch;
+  gap: 6px !important;
+}
+html.apex-mobile #finish-modal .fin-rank-meta {
+  padding-right: 4px !important;
+}
+html.apex-mobile #finish-modal .fin-rank-big {
+  font-size: 44px !important;
+  line-height: 0.95 !important;
+}
+html.apex-mobile #finish-modal .fin-main-time {
+  font-size: 32px !important;
+  line-height: 1.05 !important;
+}
+html.apex-mobile #finish-modal .fin-ribbon {
+  padding: 6px 10px !important;
+}
+html.apex-mobile #finish-modal .fin-sub-stats {
+  font-size: 11px !important;
+  gap: 8px !important;
+}
+html.apex-mobile #finish-modal .fin-actions {
+  flex: 0 0 auto !important;
+  margin-top: 8px !important;
+  gap: 8px !important;
+}
+html.apex-mobile #finish-modal .fin-actions button {
+  padding: 9px 12px !important;
+  font-size: 13px !important;
+  min-height: 36px !important;
 }
 html.apex-mobile .finish-report-wrap {
-  max-height: 180px !important;
-}
-html.apex-mobile .modal-card,
-html.apex-mobile .vol-modal-card {
-  max-height: 92% !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
   overflow-y: auto !important;
-  -webkit-overflow-scrolling: touch;
 }
 
 /* Hide non-functional desktop file import/export controls inside Android WebView */
@@ -925,39 +1260,203 @@ html.apex-mobile #race-hud.hud-edit-mode .hud-widget::after {
   font-weight: 900;
 }
 
-/* ================= MOBILE MULTIPLAYER MODAL & HUD BADGE ================= */
-.mp-modal-backdrop {
-  padding: 10px env(safe-area-inset-right, 10px) 10px env(safe-area-inset-left, 10px);
-  box-sizing: border-box;
-  align-items: center;
-  justify-content: center;
+/* ================= MOBILE MULTIPLAYER MODAL & HUD BADGE (v1.3 — NO vh/env!) ================= */
+html.apex-mobile .mp-modal-card {
+  width: min(740px, 96%) !important;
+  height: 92% !important;
+  max-height: 92% !important;
+  min-height: 240px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
 }
-.mp-modal-card {
-  width: min(760px, 96vw) !important;
-  max-height: 92vh !important;
+html.apex-mobile .mp-modal-head {
+  flex: 0 0 auto !important;
+  flex-shrink: 0 !important;
+  min-height: 38px !important;
+  padding: 7px 12px !important;
+  gap: 8px !important;
+}
+html.apex-mobile .mp-head-title {
+  font-size: 13.5px !important;
+  white-space: nowrap !important;
+}
+html.apex-mobile .mp-modal-head .vol-close-btn {
+  width: 30px !important;
+  height: 30px !important;
+  flex-shrink: 0 !important;
+}
+html.apex-mobile .mp-entry-view {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
   overflow-y: auto !important;
+  overflow-x: hidden !important;
   -webkit-overflow-scrolling: touch;
-  padding: 12px 14px !important;
+  padding: 8px 12px 10px !important;
+  gap: 8px !important;
 }
-.mp-lobby-foot-actions button,
-.mp-tab-btn,
-.mp-action-btn,
-.mp-copy-btn {
-  min-height: 36px;
+html.apex-mobile .mp-lobby-view {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  padding: 8px 12px 8px !important;
+  gap: 6px !important;
+}
+html.apex-mobile .mp-entry-view.hidden,
+html.apex-mobile .mp-lobby-view.hidden {
+  display: none !important;
+}
+html.apex-mobile .mp-entry-nick-row {
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-shrink: 0 !important;
+}
+html.apex-mobile .mp-entry-nick-row .mp-field-label {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+html.apex-mobile .mp-input,
+html.apex-mobile .mp-select {
+  padding: 6px 10px !important;
+  font-size: 12.5px !important;
+  min-height: 32px !important;
+  box-sizing: border-box !important;
+}
+html.apex-mobile .mp-tabs {
+  flex-shrink: 0 !important;
+  gap: 6px !important;
+}
+html.apex-mobile .mp-tab-btn {
+  padding: 7px 10px !important;
+  font-size: 12px !important;
+  min-height: 34px !important;
   touch-action: manipulation;
 }
-#hud-mp-badge {
-  top: max(8px, env(safe-area-inset-top, 8px)) !important;
-  font-size: 11px !important;
-  padding: 4px 9px !important;
+html.apex-mobile .mp-pane {
+  gap: 8px !important;
+  flex-shrink: 0 !important;
 }
-@media (max-height: 500px) {
-  .mp-modal-card {
-    max-height: 94vh !important;
-    padding: 8px 12px !important;
-  }
-  .mp-lobby-grid {
-    grid-template-columns: 1fr 1fr !important;
-    gap: 8px !important;
-  }
+html.apex-mobile .mp-form-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 7px 10px !important;
+  align-items: end !important;
+}
+html.apex-mobile .mp-mode-toggle-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 5px !important;
+}
+html.apex-mobile .mp-laps-row {
+  gap: 5px !important;
+}
+html.apex-mobile .mp-pill-btn {
+  padding: 6px 6px !important;
+  font-size: 10.5px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+html.apex-mobile .mp-toggle-label {
+  padding: 6px 9px !important;
+  font-size: 10.5px !important;
+  gap: 6px !important;
+  min-height: 32px !important;
+}
+html.apex-mobile .mp-action-btn {
+  padding: 9px 14px !important;
+  font-size: 13px !important;
+  min-height: 38px !important;
+  touch-action: manipulation;
+}
+html.apex-mobile .mp-code-input {
+  font-size: 20px !important;
+  padding: 8px 12px !important;
+  letter-spacing: 0.24em !important;
+}
+html.apex-mobile .mp-field-hint {
+  font-size: 10.5px !important;
+}
+/* Active Room Lobby */
+html.apex-mobile .mp-lobby-topbar {
+  flex-shrink: 0 !important;
+  padding: 6px 10px !important;
+  gap: 6px !important;
+  flex-wrap: nowrap !important;
+}
+html.apex-mobile .mp-room-code-val {
+  font-size: 16px !important;
+  letter-spacing: 0.14em !important;
+}
+html.apex-mobile .mp-sm-btn {
+  padding: 5px 9px !important;
+  font-size: 11px !important;
+  white-space: nowrap !important;
+  min-height: 30px !important;
+  touch-action: manipulation;
+}
+html.apex-mobile .mp-lobby-grid {
+  display: grid !important;
+  grid-template-columns: 1.05fr 0.95fr !important;
+  gap: 8px !important;
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  align-content: start !important;
+}
+html.apex-mobile .mp-lobby-section {
+  padding: 8px 10px !important;
+  gap: 6px !important;
+}
+html.apex-mobile .mp-player-list {
+  gap: 5px !important;
+}
+html.apex-mobile .mp-slot-card {
+  padding: 6px 8px !important;
+  gap: 6px !important;
+}
+html.apex-mobile .mp-slot-name {
+  font-size: 11.5px !important;
+}
+html.apex-mobile .mp-slot-car {
+  font-size: 10px !important;
+}
+html.apex-mobile .mp-badge {
+  padding: 1px 5px !important;
+  font-size: 9px !important;
+}
+html.apex-mobile .mp-paint-btn {
+  width: 22px !important;
+  height: 22px !important;
+}
+html.apex-mobile .mp-lobby-foot {
+  flex-shrink: 0 !important;
+  padding-top: 6px !important;
+  gap: 6px !important;
+  flex-wrap: nowrap !important;
+}
+html.apex-mobile .mp-lobby-hint {
+  font-size: 10px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+html.apex-mobile .mp-ready-btn,
+html.apex-mobile .mp-start-btn {
+  padding: 7px 14px !important;
+  font-size: 12px !important;
+  min-height: 34px !important;
+  white-space: nowrap !important;
+  touch-action: manipulation;
+}
+html.apex-mobile #hud-mp-badge {
+  top: 6px !important;
+  font-size: 10.5px !important;
+  padding: 3px 9px !important;
 }
