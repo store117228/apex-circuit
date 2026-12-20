@@ -7297,6 +7297,224 @@
     }
   }
 
+  function drawRoundedRectPath(ctx, x, y, w, h, r) {
+    const rad = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
+  }
+
+  function createNameTagSprite(nameTag, opts) {
+    const raw = String(nameTag === undefined || nameTag === null ? '' : nameTag).trim();
+    if (!raw) return null;
+    const o = opts || {};
+    const displayText = raw.length > 16 ? raw.slice(0, 15) + '…' : raw;
+    const badgeText = o.badge
+      ? String(o.badge).trim().toUpperCase().slice(0, 6)
+      : (o.isHost ? 'HOST' : (o.isAi ? 'AI' : ''));
+    const accentHex =
+      o.tagColor ||
+      o.color ||
+      (o.isHost ? '#f59e0b' : (o.isAi ? '#94a3b8' : '#38bdf8'));
+
+    const cw = 512;
+    const ch = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, cw, ch);
+
+    const fontMain = '700 36px "Inter", "Pretendard", "Segoe UI", system-ui, -apple-system, sans-serif';
+    const fontBadge = '800 22px "Inter", "Pretendard", "Segoe UI", system-ui, -apple-system, sans-serif';
+
+    ctx.font = fontMain;
+    const textW = Math.min(340, ctx.measureText(displayText).width);
+
+    let badgeW = 0;
+    const badgeGap = badgeText ? 14 : 0;
+    if (badgeText) {
+      ctx.font = fontBadge;
+      badgeW = Math.max(46, Math.min(96, ctx.measureText(badgeText).width + 20));
+    }
+
+    const dotArea = badgeText ? 0 : 22;
+    const padX = 28;
+    const pillW = Math.max(190, Math.min(484, Math.ceil(padX * 2 + dotArea + badgeW + badgeGap + textW)));
+    const pillH = 74;
+    const pillX = Math.round((cw - pillW) * 0.5);
+    const pillY = 16;
+    const pillR = 37;
+
+    // Soft neon outer glow + dark translucent pill body
+    ctx.save();
+    ctx.shadowColor = accentHex;
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+    drawRoundedRectPath(ctx, pillX, pillY, pillW, pillH, pillR);
+    const bgGrad = ctx.createLinearGradient(0, pillY, 0, pillY + pillH);
+    bgGrad.addColorStop(0.0, 'rgba(11, 18, 34, 0.88)');
+    bgGrad.addColorStop(1.0, 'rgba(15, 23, 42, 0.82)');
+    ctx.fillStyle = bgGrad;
+    ctx.fill();
+    ctx.restore();
+
+    // Subtle top sheen inside pill
+    ctx.save();
+    drawRoundedRectPath(ctx, pillX + 2, pillY + 2, pillW - 4, pillH * 0.48, pillR - 2);
+    const sheen = ctx.createLinearGradient(0, pillY, 0, pillY + pillH * 0.5);
+    sheen.addColorStop(0.0, 'rgba(255, 255, 255, 0.14)');
+    sheen.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = sheen;
+    ctx.fill();
+    ctx.restore();
+
+    // Crisp neon pill outline
+    ctx.save();
+    drawRoundedRectPath(ctx, pillX + 1.5, pillY + 1.5, pillW - 3, pillH - 3, pillR - 1.5);
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+    ctx.restore();
+
+    // Downward pointer chevron centered beneath pill
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cw * 0.5 - 11, pillY + pillH + 2);
+    ctx.lineTo(cw * 0.5 + 11, pillY + pillH + 2);
+    ctx.lineTo(cw * 0.5, pillY + pillH + 16);
+    ctx.closePath();
+    ctx.fillStyle = accentHex;
+    ctx.fill();
+    ctx.restore();
+
+    // Content layout (badge or status dot + nickname text)
+    const contentW = dotArea + badgeW + badgeGap + textW;
+    let curX = Math.round((cw - contentW) * 0.5);
+    const midY = pillY + pillH * 0.5;
+
+    if (badgeText) {
+      const bH = 34;
+      const bY = Math.round(midY - bH * 0.5);
+      ctx.save();
+      drawRoundedRectPath(ctx, curX, bY, badgeW, bH, 10);
+      ctx.fillStyle = accentHex;
+      ctx.globalAlpha = 0.24;
+      ctx.fill();
+      ctx.globalAlpha = 1.0;
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.font = fontBadge;
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badgeText, curX + badgeW * 0.5, midY + 1, badgeW - 8);
+      ctx.restore();
+      curX += badgeW + badgeGap;
+    } else {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(curX + 6, midY, 6.5, 0, Math.PI * 2);
+      ctx.fillStyle = accentHex;
+      ctx.shadowColor = accentHex;
+      ctx.shadowBlur = 8;
+      ctx.fill();
+      ctx.restore();
+      curX += dotArea;
+    }
+
+    // Crisp white nickname text with subtle drop shadow
+    ctx.save();
+    ctx.font = fontMain;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 2;
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(displayText, curX, midY + 1, 340);
+    ctx.restore();
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    tex.needsUpdate = true;
+
+    const mat = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      fog: false
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.renderOrder = 25;
+    sprite.userData._isNameTag = true;
+    return {
+      sprite,
+      baseW: 2.65,
+      baseH: 2.65 * (ch / cw)
+    };
+  }
+
+  function attachNameTag(meshObj, nameTag, opts) {
+    if (!meshObj || !meshObj.root) return null;
+    if (meshObj.nameTagSprite) {
+      meshObj.root.remove(meshObj.nameTagSprite);
+      disposeObject3D(meshObj.nameTagSprite);
+      meshObj.nameTagSprite = null;
+      meshObj._nameTagMeta = null;
+    }
+    const raw = String(nameTag === undefined || nameTag === null ? '' : nameTag).trim();
+    if (!raw) return null;
+    const built = createNameTagSprite(raw, opts);
+    if (!built) return null;
+    const roofY = meshObj.aeroAnchors && isFinite(meshObj.aeroAnchors.roofY)
+      ? meshObj.aeroAnchors.roofY
+      : 1.38;
+    const baseY = roofY + 0.92;
+    built.sprite.position.set(0, baseY, 0);
+    built.sprite.scale.set(built.baseW, built.baseH, 1);
+    meshObj.root.add(built.sprite);
+    meshObj.nameTagSprite = built.sprite;
+    const o = opts || {};
+    meshObj._nameTagMeta = {
+      baseW: built.baseW,
+      baseH: built.baseH,
+      baseY,
+      text: raw,
+      tagColor: o.tagColor || o.color || '',
+      badge: o.badge || '',
+      isHost: !!o.isHost,
+      isAi: !!o.isAi
+    };
+    return built.sprite;
+  }
+
+  function resolveRemoteCarDef(entry) {
+    if (entry && entry.carDef && typeof entry.carDef === 'object') return entry.carDef;
+    if (entry && entry.carId && ApexGP.Cars && typeof ApexGP.Cars.get === 'function') {
+      const found = ApexGP.Cars.get(entry.carId);
+      if (found) return found;
+    }
+    if (ApexGP.Cars && Array.isArray(ApexGP.Cars.list) && ApexGP.Cars.list.length > 0) {
+      return ApexGP.Cars.list[0];
+    }
+    return null;
+  }
+
   class WorldRenderer {
     constructor(canvas) {
       this.canvas = canvas;
@@ -7393,6 +7611,11 @@
       this.playerCar = null;
       this.ghostCar = null;
       this.aiCars = [];
+      this.remoteCars = new Map();
+      this._lastRemoteEntries = [];
+      this.currentTrack = null;
+      this._tmpTagWorldPos = new THREE.Vector3();
+      this._tmpRemoteQueryOut = null;
       this.treeInstMeshes = [];
 
       window.addEventListener('resize', () => this.onResize());
@@ -7464,6 +7687,9 @@
         }
         if (this._lastAiEntries && this._lastAiEntries.length > 0) {
           this.setAICars(this._lastAiEntries);
+        }
+        if (this.remoteCars && this.remoteCars.size > 0) {
+          this._rebuildRemoteCarMeshes();
         }
       }
     }
@@ -8045,6 +8271,12 @@
     }
 
     loadTrack(track) {
+      this.currentTrack = track || null;
+      if (this.remoteCars && this.remoteCars.size > 0) {
+        this.remoteCars.forEach((rec) => {
+          rec.hintIndex = undefined;
+        });
+      }
       this.camInit = false;
       this.camFocusOffset.set(0, 0, 0);
       this.prevFollowPhys = null;
@@ -9529,11 +9761,451 @@
         disposeObject3D(c.root);
       });
       this.aiCars = this._lastAiEntries.map((entry, idx) => {
-        const mesh = createCarMesh(entry.carDef, entry.color, false, true, this.lowSpecMode);
+        const carDef = resolveRemoteCarDef(entry);
+        const paint = entry.color || entry.paintHex;
+        const mesh = createCarMesh(carDef, paint, false, true, this.lowSpecMode);
         mesh.root.userData.carIndex = idx;
+        const tagText = entry.nameTag !== undefined ? entry.nameTag : entry.label;
+        if (tagText) {
+          attachNameTag(mesh, tagText, {
+            tagColor: entry.tagColor || paint || '#38bdf8',
+            badge: entry.badge,
+            isHost: !!entry.isHost,
+            isAi: entry.isAi !== undefined ? !!entry.isAi : true
+          });
+        }
         this.scene.add(mesh.root);
         return mesh;
       });
+    }
+
+    _cleanupRemoteFxKeys(id) {
+      const fxId = 'remote_' + id;
+      if (this.skidmarks && this.skidmarks.lastPoints) {
+        this.skidmarks.lastPoints.delete(fxId + '_L');
+        this.skidmarks.lastPoints.delete(fxId + '_R');
+        this.skidmarks.lastPoints.delete(fxId + '_L_R');
+        this.skidmarks.lastPoints.delete(fxId + '_R_R');
+        this.skidmarks.lastPoints.delete(fxId + '_L_F');
+        this.skidmarks.lastPoints.delete(fxId + '_R_F');
+      }
+      if (this.smoke && this.smoke.spawnAccumMap) {
+        this.smoke.spawnAccumMap.delete(fxId);
+      }
+    }
+
+    _createRemotePhysProxy(carDef) {
+      return {
+        carDef: carDef || null,
+        x: 0,
+        y: 0,
+        z: 0,
+        heading: 0,
+        pitch: 0,
+        roll: 0,
+        slopePitch: 0,
+        slopeRoll: 0,
+        steerAngle: 0,
+        wheelSpin: 0,
+        rearWheelSpin: 0,
+        brake: 0,
+        handbrake: 0,
+        handbrakeBlend: 0,
+        isDrifting: false,
+        rearSlip: 0,
+        longWheelspin: 0,
+        flameTimer: 0,
+        collisionGhostTimer: 0,
+        surface: 'asphalt',
+        airborne: false,
+        normalLoad: 1.0,
+        _speedKmh: 0,
+        getSpeedKmh() {
+          return this._speedKmh || 0;
+        }
+      };
+    }
+
+    _extractRemoteMeta(entry, fallbackRec) {
+      const carDef = resolveRemoteCarDef(entry) || (fallbackRec ? fallbackRec.carDef : null);
+      const carId = (carDef && carDef.id) || (entry && entry.carId) || (fallbackRec ? fallbackRec.carId : '');
+      const paintHex =
+        (entry && (entry.paintHex || entry.color)) ||
+        (fallbackRec && fallbackRec.paintHex) ||
+        (carDef && carDef.defaultColor) ||
+        '#38bdf8';
+      const hasNameProp = entry && (entry.nameTag !== undefined || entry.label !== undefined || entry.name !== undefined);
+      const nameTag = hasNameProp
+        ? String(
+            entry.nameTag !== undefined
+              ? entry.nameTag
+              : (entry.label !== undefined ? entry.label : entry.name)
+          ).trim()
+        : (fallbackRec ? fallbackRec.nameTag : '');
+      const isHost = entry && entry.isHost !== undefined ? !!entry.isHost : (fallbackRec ? fallbackRec.isHost : false);
+      const isAi = entry && entry.isAi !== undefined ? !!entry.isAi : (fallbackRec ? fallbackRec.isAi : false);
+      const badge = entry && entry.badge !== undefined
+        ? String(entry.badge || '').trim()
+        : (fallbackRec ? fallbackRec.badge : '');
+      const tagColor =
+        (entry && entry.tagColor) ||
+        (fallbackRec && fallbackRec.tagColor && !(entry && (entry.paintHex || entry.color))) ||
+        (isHost ? '#f59e0b' : (isAi ? '#94a3b8' : paintHex));
+      return { carDef, carId, paintHex, nameTag, tagColor, badge, isHost, isAi };
+    }
+
+    _ensureRemoteCar(id, entry) {
+      const key = String(id);
+      const existing = this.remoteCars.get(key);
+      const meta = this._extractRemoteMeta(entry, existing);
+      if (!meta.carDef) return null;
+
+      if (!existing) {
+        const mesh = createCarMesh(meta.carDef, meta.paintHex, false, true, this.lowSpecMode);
+        mesh.root.userData.remoteId = key;
+        if (meta.nameTag) {
+          attachNameTag(mesh, meta.nameTag, {
+            tagColor: meta.tagColor,
+            badge: meta.badge,
+            isHost: meta.isHost,
+            isAi: meta.isAi
+          });
+        }
+        this.scene.add(mesh.root);
+        const rec = {
+          id: key,
+          carDef: meta.carDef,
+          carId: meta.carId,
+          paintHex: meta.paintHex,
+          nameTag: meta.nameTag,
+          tagColor: meta.tagColor,
+          badge: meta.badge,
+          isHost: meta.isHost,
+          isAi: meta.isAi,
+          mesh,
+          physProxy: this._createRemotePhysProxy(meta.carDef),
+          flameTimer: 0,
+          hintIndex: undefined,
+          hasPrev: false,
+          prevX: 0,
+          prevZ: 0,
+          wheelSpinAccum: 0
+        };
+        this.remoteCars.set(key, rec);
+        return rec;
+      }
+
+      const meshChanged = existing.carId !== meta.carId || existing.paintHex !== meta.paintHex;
+      const tagChanged =
+        existing.nameTag !== meta.nameTag ||
+        existing.tagColor !== meta.tagColor ||
+        existing.badge !== meta.badge ||
+        existing.isHost !== meta.isHost ||
+        existing.isAi !== meta.isAi;
+
+      if (meshChanged) {
+        const prevPos = existing.mesh.root.position.clone();
+        const prevRotY = existing.mesh.root.rotation.y;
+        const prevVis = existing.mesh.root.visible;
+        this.scene.remove(existing.mesh.root);
+        disposeObject3D(existing.mesh.root);
+
+        const nextMesh = createCarMesh(meta.carDef, meta.paintHex, false, true, this.lowSpecMode);
+        nextMesh.root.userData.remoteId = key;
+        nextMesh.root.position.copy(prevPos);
+        nextMesh.root.rotation.y = prevRotY;
+        nextMesh.root.visible = prevVis;
+        if (meta.nameTag) {
+          attachNameTag(nextMesh, meta.nameTag, {
+            tagColor: meta.tagColor,
+            badge: meta.badge,
+            isHost: meta.isHost,
+            isAi: meta.isAi
+          });
+        }
+        this.scene.add(nextMesh.root);
+        existing.mesh = nextMesh;
+        existing.carDef = meta.carDef;
+        existing.carId = meta.carId;
+        existing.paintHex = meta.paintHex;
+        existing.physProxy.carDef = meta.carDef;
+      } else if (tagChanged) {
+        attachNameTag(existing.mesh, meta.nameTag, {
+          tagColor: meta.tagColor,
+          badge: meta.badge,
+          isHost: meta.isHost,
+          isAi: meta.isAi
+        });
+      }
+
+      existing.nameTag = meta.nameTag;
+      existing.tagColor = meta.tagColor;
+      existing.badge = meta.badge;
+      existing.isHost = meta.isHost;
+      existing.isAi = meta.isAi;
+      return existing;
+    }
+
+    _rebuildRemoteCarMeshes() {
+      if (!this.remoteCars || this.remoteCars.size === 0) return;
+      this.remoteCars.forEach((rec, key) => {
+        if (!rec || !rec.carDef || !rec.mesh) return;
+        const prevPos = rec.mesh.root.position.clone();
+        const prevRotY = rec.mesh.root.rotation.y;
+        const prevVis = rec.mesh.root.visible;
+        this.scene.remove(rec.mesh.root);
+        disposeObject3D(rec.mesh.root);
+
+        const nextMesh = createCarMesh(rec.carDef, rec.paintHex, false, true, this.lowSpecMode);
+        nextMesh.root.userData.remoteId = key;
+        nextMesh.root.position.copy(prevPos);
+        nextMesh.root.rotation.y = prevRotY;
+        nextMesh.root.visible = prevVis;
+        if (rec.nameTag) {
+          attachNameTag(nextMesh, rec.nameTag, {
+            tagColor: rec.tagColor,
+            badge: rec.badge,
+            isHost: rec.isHost,
+            isAi: rec.isAi
+          });
+        }
+        this.scene.add(nextMesh.root);
+        rec.mesh = nextMesh;
+      });
+    }
+
+    setRemoteCars(entries) {
+      const list = Array.isArray(entries) ? entries : [];
+      this._lastRemoteEntries = list.slice();
+      const keepIds = new Set();
+      for (let i = 0; i < list.length; i++) {
+        const entry = list[i];
+        if (!entry || entry.id === undefined || entry.id === null) continue;
+        const key = String(entry.id);
+        keepIds.add(key);
+        this._ensureRemoteCar(key, entry);
+      }
+      Array.from(this.remoteCars.keys()).forEach((key) => {
+        if (!keepIds.has(key)) {
+          const rec = this.remoteCars.get(key);
+          if (rec && rec.mesh && rec.mesh.root) {
+            this.scene.remove(rec.mesh.root);
+            disposeObject3D(rec.mesh.root);
+          }
+          this.remoteCars.delete(key);
+          this._cleanupRemoteFxKeys(key);
+        }
+      });
+    }
+
+    clearRemoteCars() {
+      if (this.remoteCars && this.remoteCars.size > 0) {
+        this.remoteCars.forEach((rec, key) => {
+          if (rec && rec.mesh && rec.mesh.root) {
+            this.scene.remove(rec.mesh.root);
+            disposeObject3D(rec.mesh.root);
+          }
+          this._cleanupRemoteFxKeys(key);
+        });
+        this.remoteCars.clear();
+      }
+      this._lastRemoteEntries = [];
+    }
+
+    updateRemoteCars(states, dt, opts) {
+      const safeDt = Math.max(0.001, Math.min(0.1, Number(dt) || 0.016));
+      const o = opts || {};
+      const emitFx = o.emitFx !== undefined ? !!o.emitFx : !this.garageMode;
+      const list = Array.isArray(states) ? states : [];
+      const seenIds = o.pruneMissing ? new Set() : null;
+
+      for (let i = 0; i < list.length; i++) {
+        const st = list[i];
+        if (!st || st.id === undefined || st.id === null) continue;
+        const key = String(st.id);
+        if (seenIds) seenIds.add(key);
+
+        const rec = this._ensureRemoteCar(key, st);
+        if (!rec || !rec.mesh) continue;
+
+        const isVisible = st.visible !== false;
+        rec.mesh.root.visible = isVisible;
+
+        const x = Number(st.x) || 0;
+        const z = Number(st.z) || 0;
+        const heading = Number(st.heading) || 0;
+
+        let y = 0;
+        let surface = st.surface || 'asphalt';
+        let slopePitch = 0;
+        if (typeof st.y === 'number' && isFinite(st.y)) {
+          y = st.y;
+        } else if (this.currentTrack && typeof this.currentTrack.query === 'function') {
+          const q = this._tmpRemoteQueryOut
+            ? this.currentTrack.query(x, z, rec.hintIndex, this._tmpRemoteQueryOut)
+            : this.currentTrack.query(x, z, rec.hintIndex);
+          if (q) {
+            if (!this._tmpRemoteQueryOut && q.centerPoint && q.tangent && q.right) {
+              this._tmpRemoteQueryOut = {
+                index: q.index,
+                s: q.s,
+                centerPoint: { x: q.centerPoint.x, y: q.centerPoint.y, z: q.centerPoint.z },
+                tangent: { x: q.tangent.x, y: q.tangent.y, z: q.tangent.z },
+                right: { x: q.right.x, y: q.right.y || 0, z: q.right.z }
+              };
+            }
+            rec.hintIndex = q.index;
+            if (q.centerPoint && isFinite(q.centerPoint.y)) y = q.centerPoint.y;
+            if (!st.surface && q.surface) surface = q.surface;
+            if (q.tangent && isFinite(q.tangent.y)) {
+              const fwdDot = Math.sin(heading) * (q.tangent.x || 0) + Math.cos(heading) * (q.tangent.z || 0);
+              const ty = Math.max(-0.35, Math.min(0.35, q.tangent.y * fwdDot));
+              slopePitch = -Math.asin(ty);
+            }
+          }
+        }
+
+        const dispMps = rec.hasPrev ? Math.hypot(x - rec.prevX, z - rec.prevZ) / safeDt : 0;
+        const hasVel = typeof st.vx === 'number' && isFinite(st.vx) && typeof st.vz === 'number' && isFinite(st.vz);
+        const velMps = hasVel ? Math.hypot(st.vx, st.vz) : dispMps;
+        let speedKmh;
+        if (typeof st.speedKmh === 'number' && isFinite(st.speedKmh)) {
+          speedKmh = Math.abs(st.speedKmh);
+        } else if (velMps > 0.15) {
+          speedKmh = velMps * 3.6;
+        } else if (typeof st.speed === 'number' && isFinite(st.speed)) {
+          speedKmh = Math.abs(st.speed);
+        } else {
+          speedKmh = 0;
+        }
+
+        rec.prevX = x;
+        rec.prevZ = z;
+        rec.hasPrev = true;
+
+        const steerAngle =
+          typeof st.steerAngle === 'number' && isFinite(st.steerAngle)
+            ? st.steerAngle
+            : (typeof st.steer === 'number' && isFinite(st.steer) ? st.steer : 0);
+
+        let wheelSpin;
+        if (typeof st.wheelSpin === 'number' && isFinite(st.wheelSpin)) {
+          wheelSpin = st.wheelSpin;
+          rec.wheelSpinAccum = wheelSpin;
+        } else {
+          rec.wheelSpinAccum += ((speedKmh / 3.6) / 0.34) * safeDt;
+          wheelSpin = rec.wheelSpinAccum;
+        }
+        const rearWheelSpin =
+          typeof st.rearWheelSpin === 'number' && isFinite(st.rearWheelSpin)
+            ? st.rearWheelSpin
+            : wheelSpin;
+
+        const brake = typeof st.brake === 'boolean' ? (st.brake ? 1 : 0) : (Number(st.brake) || 0);
+        const handbrake = typeof st.handbrake === 'boolean' ? (st.handbrake ? 1 : 0) : (Number(st.handbrake) || 0);
+        const driftNum = typeof st.drift === 'boolean' ? (st.drift ? 1 : 0) : (Number(st.drift) || 0);
+        const isDrifting = !!(st.isDrifting || driftNum > 0.25);
+
+        rec.flameTimer = Math.max(0, rec.flameTimer - safeDt);
+        if (st.exhaustPop || st.popTriggered) {
+          rec.flameTimer = Math.max(rec.flameTimer, 0.14);
+        }
+        if (typeof st.flameTimer === 'number' && isFinite(st.flameTimer) && st.flameTimer > rec.flameTimer) {
+          rec.flameTimer = st.flameTimer;
+        }
+
+        const p = rec.physProxy;
+        p.x = x;
+        p.y = y;
+        p.z = z;
+        p.heading = heading;
+        p.pitch = typeof st.pitch === 'number' && isFinite(st.pitch) ? st.pitch : (brake > 0.15 && speedKmh > 15 ? 0.024 * Math.min(1, brake) : 0);
+        p.roll = typeof st.roll === 'number' && isFinite(st.roll) ? st.roll : Math.max(-0.045, Math.min(0.045, steerAngle * Math.min(1, speedKmh / 110) * 0.11));
+        p.slopePitch = slopePitch;
+        p.slopeRoll = 0;
+        p.steerAngle = steerAngle;
+        p.wheelSpin = wheelSpin;
+        p.rearWheelSpin = rearWheelSpin;
+        p.brake = brake;
+        p.handbrake = handbrake;
+        p.handbrakeBlend = typeof st.handbrakeBlend === 'number' ? st.handbrakeBlend : handbrake;
+        p.isDrifting = isDrifting;
+        p.rearSlip = isDrifting ? Math.max(1.0, driftNum * 1.4) : 0;
+        p.longWheelspin = Number(st.longWheelspin) || 0;
+        p.flameTimer = rec.flameTimer;
+        p.collisionGhostTimer = Number(st.collisionGhostTimer) || 0;
+        p.surface = surface;
+        p._speedKmh = speedKmh;
+
+        this.syncCarMesh(
+          rec.mesh,
+          p,
+          safeDt,
+          emitFx && isVisible ? { id: 'remote_' + key } : null
+        );
+      }
+
+      if (seenIds) {
+        Array.from(this.remoteCars.keys()).forEach((key) => {
+          if (!seenIds.has(key)) {
+            const rec = this.remoteCars.get(key);
+            if (rec && rec.mesh && rec.mesh.root) {
+              this.scene.remove(rec.mesh.root);
+              disposeObject3D(rec.mesh.root);
+            }
+            this.remoteCars.delete(key);
+            this._cleanupRemoteFxKeys(key);
+          }
+        });
+      }
+    }
+
+    _updateOneNameTag(meshObj) {
+      if (!meshObj || !meshObj.nameTagSprite || !meshObj._nameTagMeta) return;
+      const sprite = meshObj.nameTagSprite;
+      if (this.garageMode || !meshObj.root || !meshObj.root.visible) {
+        sprite.visible = false;
+        return;
+      }
+      const meta = meshObj._nameTagMeta;
+      this._tmpTagWorldPos.set(
+        meshObj.root.position.x,
+        meshObj.root.position.y + meta.baseY,
+        meshObj.root.position.z
+      );
+      const dist = this.camera.position.distanceTo(this._tmpTagWorldPos);
+      if (dist > 310 || dist < 1.2) {
+        sprite.visible = false;
+        return;
+      }
+      sprite.visible = true;
+      const distScale = Math.max(0.85, Math.min(2.8, 0.68 + dist * 0.016));
+      sprite.scale.set(meta.baseW * distScale, meta.baseH * distScale, 1);
+      sprite.position.y = meta.baseY + Math.min(2.6, Math.max(0, (dist - 16) * 0.014));
+      if (sprite.material) {
+        let opacity = 1.0;
+        if (dist > 220) {
+          opacity = Math.max(0, 1 - (dist - 220) / 90);
+        } else if (dist < 3.5) {
+          opacity = Math.max(0.25, (dist - 1.2) / 2.3);
+        }
+        sprite.material.opacity = opacity;
+      }
+    }
+
+    _updateNameTagSprites() {
+      if (this.remoteCars && this.remoteCars.size > 0) {
+        this.remoteCars.forEach((rec) => {
+          if (rec && rec.mesh) this._updateOneNameTag(rec.mesh);
+        });
+      }
+      if (this.aiCars && this.aiCars.length > 0) {
+        for (let i = 0; i < this.aiCars.length; i++) {
+          if (this.aiCars[i] && this.aiCars[i].nameTagSprite) {
+            this._updateOneNameTag(this.aiCars[i]);
+          }
+        }
+      }
     }
 
     pickCarAtScreenPoint(clientX, clientY) {
@@ -10196,6 +10868,7 @@
     render(dt) {
       if (this.skidmarks) this.skidmarks.flush();
       this.smoke.update(dt);
+      this._updateNameTagSprites();
       this.renderer.render(this.scene, this.camera);
     }
   }
@@ -10204,6 +10877,8 @@
     WorldRenderer,
     CAMERA_MODES,
     createCarMesh,
+    createNameTagSprite,
+    attachNameTag,
     createStudioEnvMap,
     getMaxAnisotropy: () => _maxAnisotropy
   };

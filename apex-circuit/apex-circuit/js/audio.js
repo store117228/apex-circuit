@@ -556,6 +556,13 @@
         weightNorm: 0.5,
         compound: 1
       };
+      // Remote multiplayer vehicle spatial audio state (up to 3 simultaneous opponents)
+      this.remoteBus = null;
+      this.remoteComp = null;
+      this.remoteVoices = new Map();
+      this._remotePopCooldowns = new Map();
+      this._remoteCurveCache = new Map();
+
       if (ApexGP.Audio) {
         ApexGP.Audio._lastInstance = this;
       }
@@ -605,6 +612,19 @@
         this.engineBus = ctx.createGain();
         this.engineBus.gain.value = 1.0;
         this.engineBus.connect(this.engineComp);
+
+        // Isolated Remote Multiplayer Vehicle Sub-bus (routed to exhaustGain so master & exhaust mixer controls apply without affecting local engineComp)
+        this.remoteComp = ctx.createDynamicsCompressor();
+        this.remoteComp.threshold.value = -10;
+        this.remoteComp.knee.value = 12;
+        this.remoteComp.ratio.value = 3.5;
+        this.remoteComp.attack.value = 0.006;
+        this.remoteComp.release.value = 0.14;
+        this.remoteComp.connect(this.exhaustGain);
+
+        this.remoteBus = ctx.createGain();
+        this.remoteBus.gain.value = 0.82;
+        this.remoteBus.connect(this.remoteComp);
 
         // Sub-bus 2: Collisions, Landing, Tire Skid, Surface & Wind SFX
         this.sfxGain = ctx.createGain();
@@ -1803,6 +1823,7 @@
       if (this.kerbGain) this.kerbGain.gain.setTargetAtTime(0.0, now, 0.05);
       if (this.windLowGain) this.windLowGain.gain.setTargetAtTime(0.0, now, 0.05);
       if (this.windGain) this.windGain.gain.setTargetAtTime(0.0, now, 0.05);
+      this._silenceRemoteVoices(now);
       this.prevSlideAmt = 0;
       this.skidBiteEnv = 0;
       this.engineTelemetry.realVol = 0;
@@ -2503,6 +2524,397 @@
         osc.start(startT);
         osc.stop(startT + dur + 0.02);
       });
+    }
+
+    // ==================== REMOTE MULTIPLAYER SPATIAL AUDIO ====================
+
+    _getRemoteCarDef(carId) {
+      if (carId && ApexGP.Cars && typeof ApexGP.Cars.get === 'function') {
+        const found = ApexGP.Cars.get(carId);
+        if (found) return found;
+      }
+      return {
+        id: carId || 'mx5',
+        soundType: 'i4_na',
+        induction: 'na',
+        idleRpm: 800,
+        redline: 7800,
+        popcornStyle: 'turbo_crackle'
+      };
+    }
+
+    _getRemoteDistortionCurve(driveAmt) {
+      const key = Math.round(Math.max(6, Math.min(80, driveAmt || 24)));
+      let curve = this._remoteCurveCache.get(key);
+      if (!curve) {
+        curve = makeDualTanhCurve(key);
+        this._remoteCurveCache.set(key, curve);
+      }
+      return curve;
+    }
+
+    _computeRemoteSpatial(listener, rx, rz) {
+      const lx = Number(listener && listener.x) || 0;
+      const lz = Number(listener && listener.z) || 0;
+      const heading = Number(listener && listener.heading) || 0;
+      const dx = (Number(rx) || 0) - lx;
+      const dz = (Number(rz) || 0) - lz;
+      const dist = Math.hypot(dx, dz);
+      const maxDist = 125;
+      const refDist = 9;
+
+      if (!isFinite(dist) || dist >= maxDist) {
+        return { dist: maxDist, distGain: 0, pan: 0, airFactor: 0.42, inRange: false };
+      }
+
+      // Smooth inverse + quadratic rolloff reaching exact 0 at maxDist (125m)
+      const inv = refDist / (refDist + dist * 0.95 + dist * dist * 0.012);
+      const edgeFade = Math.max(0, 1 - dist / maxDist);
+      const distGain = Math.min(1.0, inv * Math.pow(edgeFade, 0.75));
+
+      // Three.js right-handed heading convention (forward = (sinH, cosH), right = (-cosH, sinH))
+      const rightX = -Math.cos(heading);
+      const rightZ = Math.sin(heading);
+      const rightDot = dx * rightX + dz * rightZ;
+      const pan = Math.max(-0.92, Math.min(0.92, rightDot / Math.max(4.5, dist)));
+
+      // Distance air-absorption lowpass factor (1.0 close -> 0.42 at max range)
+      const airFactor = 1.0 - 0.58 * Math.min(1, dist / maxDist);
+
+      return { dist, distGain, pan, airFactor, inRange: true };
+    }
+
+    _createRemoteVoice(id, carId) {
+      const ctx = this.ctx;
+      const carDef = this._getRemoteCarDef(carId);
+      const prof = resolveDualProfile(carDef);
+      const soundType = carDef.soundType || prof.soundType || 'i4_na';
+      const tpl = SOUND_TEMPLATES[soundType] || SOUND_TEMPLATES.i4_na;
+
+      // Pick 2 representative harmonics from the car's template for lightweight per-car character
+      const oscA = ctx.createOscillator();
+      const oscB = ctx.createOscillator();
+      const gainA = ctx.createGain();
+      const gainB = ctx.createGain();
+
+      const primaryHarm = 1.0;
+      let secondaryHarm = 0.5;
+      let secondaryType = 'triangle';
+      if (soundType === 'boxer4_na' || soundType === 'boxer4_t') {
+        secondaryHarm = 1.5;
+        secondaryType = 'sawtooth';
+      } else if (soundType === 'rotary_t' || soundType === 'v10_na' || soundType === 'i4_vtec') {
+        secondaryHarm = 2.0;
+        secondaryType = 'sawtooth';
+      } else if (soundType === 'v8_na' || soundType === 'v8_sc') {
+        secondaryHarm = 0.5;
+        secondaryType = 'sawtooth';
+      }
+
+      oscA.type = 'sawtooth';
+      oscB.type = secondaryType;
+      oscA.detune.value = -3;
+      oscB.detune.value = 4;
+      oscA.frequency.value = 80;
+      oscB.frequency.value = 80 * secondaryHarm;
+
+      gainA.gain.value = 0.52;
+      gainB.gain.value = soundType === 'v8_na' || soundType === 'v8_sc' ? 0.56 : 0.34;
+
+      const shaper = ctx.createWaveShaper();
+      const driveAmt = (tpl.distortion || 28) * ((prof.rev && prof.rev.drive) || 1.0) * 0.72;
+      shaper.curve = this._getRemoteDistortionCurve(driveAmt);
+
+      const lowpass = ctx.createBiquadFilter();
+      lowpass.type = 'lowpass';
+      lowpass.frequency.value = 600;
+      lowpass.Q.value = 1.15;
+
+      const voiceGain = ctx.createGain();
+      voiceGain.gain.value = 0.0;
+
+      const panner = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : ctx.createGain();
+      if (panner.pan) panner.pan.value = 0;
+
+      oscA.connect(gainA);
+      oscB.connect(gainB);
+      gainA.connect(shaper);
+      gainB.connect(shaper);
+      shaper.connect(lowpass);
+      lowpass.connect(voiceGain);
+      voiceGain.connect(panner);
+      panner.connect(this.remoteBus || this.exhaustGain);
+
+      oscA.start();
+      oscB.start();
+
+      return {
+        id,
+        carId: carDef.id || carId || 'mx5',
+        carDef,
+        prof,
+        tpl,
+        primaryHarm,
+        secondaryHarm,
+        oscA,
+        oscB,
+        gainA,
+        gainB,
+        shaper,
+        lowpass,
+        voiceGain,
+        panner,
+        prevDist: null,
+        prevPopTriggered: false
+      };
+    }
+
+    _destroyRemoteVoice(voice) {
+      if (!voice) return;
+      const stoppables = [voice.oscA, voice.oscB];
+      for (let i = 0; i < stoppables.length; i++) {
+        try { if (stoppables[i]) stoppables[i].stop(); } catch (e) {}
+      }
+      const nodes = [
+        voice.oscA,
+        voice.oscB,
+        voice.gainA,
+        voice.gainB,
+        voice.shaper,
+        voice.lowpass,
+        voice.voiceGain,
+        voice.panner
+      ];
+      for (let i = 0; i < nodes.length; i++) {
+        try { if (nodes[i]) nodes[i].disconnect(); } catch (e) {}
+      }
+    }
+
+    _silenceRemoteVoices(now) {
+      if (!this.remoteVoices || this.remoteVoices.size === 0) return;
+      const t = typeof now === 'number' ? now : (this.ctx ? this.ctx.currentTime : 0);
+      this.remoteVoices.forEach((voice) => {
+        if (voice && voice.voiceGain) {
+          voice.voiceGain.gain.setTargetAtTime(0.0, t, 0.035);
+        }
+        voice.prevDist = null;
+      });
+    }
+
+    _triggerRemotePopBurst(carDef, prof, distGain, pan, timeOffset, intensity) {
+      if (!this.initialized || !this.ctx || !this.whiteNoiseBuf || !this.remoteBus) return;
+      if (distGain <= 0.012) return;
+
+      const ctx = this.ctx;
+      const t = ctx.currentTime + (timeOffset || 0);
+      const styleName = (prof && prof.rev && prof.rev.popcornStyle) || (carDef && carDef.popcornStyle) || 'turbo_crackle';
+      const style = POPCORN_SPECS[styleName] || POPCORN_SPECS.turbo_crackle;
+      const revPitchSemis = (prof && prof.rev && prof.rev.pitchSemis) || 0;
+      const pScale = Math.pow(Math.pow(2, revPitchSemis / 12), 0.32);
+      const amp = Math.max(0.25, Math.min(1.25, intensity || 0.9)) * style.gain * distGain * 0.72;
+
+      const panner = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : ctx.createGain();
+      if (panner.pan) panner.pan.setValueAtTime(pan, t);
+      panner.connect(this.remoteBus);
+
+      // 1. Mid exhaust crackle burst (reuses shared this.whiteNoiseBuf)
+      const src = ctx.createBufferSource();
+      src.buffer = this.whiteNoiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime((style.midHz + Math.random() * style.midSpan) * pScale, t);
+      bp.Q.value = 1.85;
+      const g1 = ctx.createGain();
+      g1.gain.setValueAtTime(Math.max(0.001, 0.62 * amp), t);
+      g1.gain.exponentialRampToValueAtTime(0.001, t + style.dur);
+      src.connect(bp);
+      bp.connect(g1);
+      g1.connect(panner);
+      autoDisconnect(src, [bp, g1]);
+      src.start(t, Math.random() * 1.5, style.dur + 0.02);
+
+      // 2. Low exhaust pipe thump (disconnects shared panner when finished)
+      const th = ctx.createOscillator();
+      const tg = ctx.createGain();
+      th.type = 'triangle';
+      th.frequency.setValueAtTime(style.thumpHz * pScale, t);
+      th.frequency.exponentialRampToValueAtTime(Math.max(24, 34 * pScale), t + 0.08);
+      tg.gain.setValueAtTime(Math.max(0.001, 0.54 * amp), t);
+      tg.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      th.connect(tg);
+      tg.connect(panner);
+      autoDisconnect(th, [tg, panner]);
+      th.start(t);
+      th.stop(t + Math.max(0.105, style.dur + 0.03));
+    }
+
+    triggerRemotePop(listener, remote, intensity) {
+      if (!this.initialized || !this.ctx || this.ctx.state !== 'running') return;
+      if (!listener || !listener.active || !remote || this.muted || this.exhaustMuted) return;
+
+      const now = this.ctx.currentTime;
+      const key = String(remote.id != null ? remote.id : 'remote');
+      const nextAllowed = this._remotePopCooldowns.get(key) || 0;
+      if (now < nextAllowed) return;
+
+      const sp = this._computeRemoteSpatial(listener, remote.x, remote.z);
+      if (!sp.inRange || sp.distGain <= 0.015) return;
+
+      const carDef = this._getRemoteCarDef(remote.carId);
+      const prof = resolveDualProfile(carDef);
+      const popVol = (prof && prof.rev && typeof prof.rev.crackleVolume === 'number') ? prof.rev.crackleVolume : 1.0;
+      if (popVol <= 0.001) return;
+
+      const styleName = (prof && prof.rev && prof.rev.popcornStyle) || carDef.popcornStyle || 'turbo_crackle';
+      const style = POPCORN_SPECS[styleName] || POPCORN_SPECS.turbo_crackle;
+      const baseInt = Math.max(0.3, Math.min(1.25, (intensity || remote.popIntensity || 0.9) * Math.min(1.25, popVol)));
+
+      this._remotePopCooldowns.set(key, now + 0.12);
+      this._triggerRemotePopBurst(carDef, prof, sp.distGain, sp.pan, 0, baseInt);
+
+      // Subtle double-pop echo when the opponent is relatively close
+      if (sp.dist < 65 && Math.random() < style.doubleP * 0.75) {
+        const gapSec = (style.gapMs[0] + Math.random() * (style.gapMs[1] - style.gapMs[0])) / 1000;
+        this._triggerRemotePopBurst(carDef, prof, sp.distGain, sp.pan, gapSec, baseInt * 0.76);
+      }
+    }
+
+    updateRemoteVehicles(listener, remotes, dt) {
+      if (!this.initialized || !this.ctx || this.ctx.state !== 'running') return;
+
+      const now = this.ctx.currentTime;
+      const safeDt = typeof dt === 'number' && isFinite(dt) && dt > 0.001 ? Math.min(0.1, dt) : 1 / 60;
+
+      if (!listener || !listener.active || this.muted || this.exhaustMuted) {
+        this._silenceRemoteVoices(now);
+        return;
+      }
+
+      if (!Array.isArray(remotes) || remotes.length === 0) {
+        if (this.remoteVoices.size > 0) {
+          this.clearRemoteVehicles();
+        }
+        return;
+      }
+
+      // Select up to 3 closest valid remote vehicles (4-player max room)
+      const lx = Number(listener.x) || 0;
+      const lz = Number(listener.z) || 0;
+      const candidates = [];
+      for (let i = 0; i < remotes.length; i++) {
+        const r = remotes[i];
+        if (!r || r.id == null) continue;
+        const rx = Number(r.x);
+        const rz = Number(r.z);
+        if (!isFinite(rx) || !isFinite(rz)) continue;
+        const dx = rx - lx;
+        const dz = rz - lz;
+        candidates.push({ remote: r, distSq: dx * dx + dz * dz });
+      }
+      if (candidates.length > 3) {
+        candidates.sort((a, b) => a.distSq - b.distSq);
+        candidates.length = 3;
+      }
+
+      const activeIds = new Set();
+      for (let i = 0; i < candidates.length; i++) {
+        activeIds.add(String(candidates[i].remote.id));
+      }
+
+      // Tear down voices for remote cars that left the room or fell out of top-3
+      this.remoteVoices.forEach((voice, id) => {
+        if (!activeIds.has(id)) {
+          this._destroyRemoteVoice(voice);
+          this.remoteVoices.delete(id);
+          this._remotePopCooldowns.delete(id);
+        }
+      });
+
+      for (let i = 0; i < candidates.length; i++) {
+        const r = candidates[i].remote;
+        const id = String(r.id);
+        const targetCarId = r.carId || 'mx5';
+
+        let voice = this.remoteVoices.get(id);
+        if (!voice) {
+          voice = this._createRemoteVoice(id, targetCarId);
+          this.remoteVoices.set(id, voice);
+        } else if (voice.carId !== targetCarId) {
+          this._destroyRemoteVoice(voice);
+          voice = this._createRemoteVoice(id, targetCarId);
+          this.remoteVoices.set(id, voice);
+        }
+
+        const sp = this._computeRemoteSpatial(listener, r.x, r.z);
+
+        // Update stereo panner
+        if (voice.panner && voice.panner.pan) {
+          voice.panner.pan.setTargetAtTime(sp.pan, now, 0.03);
+        }
+
+        if (!sp.inRange || sp.distGain <= 0.001) {
+          voice.voiceGain.gain.setTargetAtTime(0.0, now, 0.04);
+          voice.prevDist = sp.dist;
+          voice.prevPopTriggered = !!r.popTriggered;
+          continue;
+        }
+
+        const carDef = voice.carDef;
+        const prof = voice.prof;
+        const tpl = voice.tpl;
+
+        const idleRpm = carDef.idleRpm || 800;
+        const redline = carDef.redline || 7800;
+        const rpm = Math.max(idleRpm * 0.85, Math.min(redline * 1.08, Number(r.rpm) || idleRpm));
+        const rpmRatio = Math.max(0, Math.min(1, (rpm - idleRpm) / Math.max(500, redline - idleRpm)));
+        const throttle = Math.max(0, Math.min(1, Number(r.throttle) || 0));
+
+        // Subtle bounded Doppler shift from radial approach/recede speed (clamped to +/-6%)
+        let doppler = 1.0;
+        if (voice.prevDist !== null) {
+          const approachSpeed = (voice.prevDist - sp.dist) / safeDt; // m/s (+ approaching, - receding)
+          const clampedApproach = Math.max(-55, Math.min(55, approachSpeed));
+          doppler = Math.max(0.94, Math.min(1.06, 1.0 + clampedApproach / 343));
+        }
+        voice.prevDist = sp.dist;
+
+        const revPitchMult = Math.pow(2, ((prof.rev && prof.rev.pitchSemis) || 0) / 12);
+        const fireHz = Math.max(20, ((rpm / 60) * (tpl.fireOrder || 2.0)) * revPitchMult * doppler);
+
+        voice.oscA.frequency.setTargetAtTime(Math.max(20, fireHz * voice.primaryHarm), now, 0.025);
+        voice.oscB.frequency.setTargetAtTime(Math.max(18, fireHz * voice.secondaryHarm), now, 0.025);
+
+        // Lowpass opens with RPM & throttle and rolls off with distance (air absorption)
+        const toneOpen = (prof.rev && prof.rev.toneOpen) || 1.0;
+        const baseCutoff = (340 + rpmRatio * 2150 + throttle * 1350) * toneOpen * Math.pow(revPitchMult, 0.45);
+        const cutoffHz = Math.max(180, Math.min(5200, baseCutoff * sp.airFactor));
+        voice.lowpass.frequency.setTargetAtTime(cutoffHz, now, 0.035);
+
+        // Gain scales with throttle, RPM energy, car rev volume, and smooth distance rolloff
+        const revVolScale = Math.min(1.25, (prof.rev && prof.rev.volume) || 1.0);
+        const energy = 0.28 + throttle * 0.42 + rpmRatio * 0.30;
+        const targetGain = Math.min(0.46, energy * revVolScale * sp.distGain * 0.44);
+        voice.voiceGain.gain.setTargetAtTime(targetGain, now, 0.035);
+
+        // Remote popcorn / backfire pop trigger (cooldown-throttled per remote car)
+        const popNow = !!r.popTriggered;
+        if (popNow && !voice.prevPopTriggered) {
+          this.triggerRemotePop(listener, r, r.popIntensity || (0.78 + rpmRatio * 0.32));
+        }
+        voice.prevPopTriggered = popNow;
+      }
+    }
+
+    clearRemoteVehicles() {
+      if (this.remoteVoices) {
+        this.remoteVoices.forEach((voice) => {
+          this._destroyRemoteVoice(voice);
+        });
+        this.remoteVoices.clear();
+      }
+      if (this._remotePopCooldowns) {
+        this._remotePopCooldowns.clear();
+      }
     }
   }
 

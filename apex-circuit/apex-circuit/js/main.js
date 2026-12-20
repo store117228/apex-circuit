@@ -194,7 +194,16 @@
     ghostTimer: 0,
     position: 1,
     totalCars: 1,
-    totalLaps: TOTAL_RACE_LAPS
+    totalLaps: TOTAL_RACE_LAPS,
+    mpActive: false,
+    mpRoomState: null,
+    mpRemoteVehicles: [],
+    mpLocalPopSeq: 0,
+    mpLastAudioPopCount: 0,
+    mpLastFlameTimer: 0,
+    mpFinishReported: false,
+    mpSessionPrepared: false,
+    mpRemoteColCooldowns: Object.create(null)
   };
 
   // Input state
@@ -479,12 +488,32 @@
     },
     onRetryRace() {
       sound.unlock();
+      if (isMultiplayerMode()) {
+        if (ApexGP.Multiplayer && ApexGP.Multiplayer.isHost()) {
+          ApexGP.Multiplayer.returnToLobby();
+        } else {
+          hud.showToast('호스트가 로비로 복귀할 때까지 기다리거나 [방 나가기]를 눌러주세요.', 2.6);
+        }
+        return;
+      }
       startSession();
     },
     onReturnGarage() {
+      if (isMultiplayerMode()) {
+        leaveMultiplayerAndReturnTitle();
+        return;
+      }
       returnToGarage();
     },
     onHudExit() {
+      if (isMultiplayerMode()) {
+        if (ApexGP.Multiplayer && ApexGP.Multiplayer.isHost()) {
+          ApexGP.Multiplayer.returnToLobby();
+        } else {
+          leaveMultiplayerAndReturnTitle();
+        }
+        return;
+      }
       // Mouse click on HUD "차고" button -> direct exit to garage
       returnToGarage();
     },
@@ -502,6 +531,9 @@
       }
     },
     onCloseRecordsModal() {
+      if (isMultiplayerMode()) {
+        return;
+      }
       if (state.screen === 'racing' || state.screen === 'countdown') {
         startResumeCountdown();
       }
@@ -652,6 +684,97 @@
       state.screen = 'finish';
       sound.silence();
       hud.showSimReport(buildSimReport());
+    },
+    onMpCreateRoom(opts) {
+      sound.unlock();
+      if (!ApexGP.Multiplayer) {
+        hud.setMultiplayerError('멀티플레이 모듈을 불러오지 못했습니다.');
+        return;
+      }
+      hud.setMultiplayerError('');
+      hud.setMultiplayerBusy(true, 'P2P 방을 생성하는 중...');
+      ApexGP.Multiplayer.createRoom({
+        name: opts.name,
+        carId: state.carId,
+        paintHex: state.paintHex,
+        trackId: opts.trackId || state.trackId,
+        totalLaps: opts.totalLaps || 3,
+        mode: opts.mode || 'multi_race',
+        fillAi: !!opts.fillAi
+      })
+        .then((res) => {
+          hud.setMultiplayerBusy(false, '');
+          state.mpRoomState = res.state;
+          hud.renderMultiplayerLobby(res.state, state);
+          hud.showToast(`🌐 방 생성 완료! 코드: ${res.roomCode}`, 2.6);
+        })
+        .catch((err) => {
+          hud.setMultiplayerBusy(false, '');
+          hud.setMultiplayerError((err && err.message) || '방 생성에 실패했습니다.');
+        });
+    },
+    onMpJoinRoom(code, opts) {
+      sound.unlock();
+      if (!ApexGP.Multiplayer) {
+        hud.setMultiplayerError('멀티플레이 모듈을 불러오지 못했습니다.');
+        return;
+      }
+      hud.setMultiplayerError('');
+      hud.setMultiplayerBusy(true, `방 ${code}에 연결하는 중...`);
+      ApexGP.Multiplayer.joinRoom(code, {
+        name: opts.name,
+        carId: state.carId,
+        paintHex: state.paintHex
+      })
+        .then((res) => {
+          hud.setMultiplayerBusy(false, '');
+          state.mpRoomState = res.state;
+          hud.renderMultiplayerLobby(res.state, state);
+          hud.showToast(`⚡ 방 ${res.roomCode}에 참가했습니다!`, 2.4);
+        })
+        .catch((err) => {
+          hud.setMultiplayerBusy(false, '');
+          hud.setMultiplayerError((err && err.message) || '방 참가에 실패했습니다.');
+        });
+    },
+    onMpLeaveRoom() {
+      leaveMultiplayerAndReturnTitle();
+    },
+    onMpUpdateSettings(patch) {
+      if (!ApexGP.Multiplayer || !ApexGP.Multiplayer.isHost()) return;
+      ApexGP.Multiplayer.updateSettings(patch);
+    },
+    onMpUpdateLocalVehicle({ carId, paintHex }) {
+      if (carId) {
+        const carDef = ApexGP.Cars.get(carId);
+        if (carDef) {
+          state.carId = carDef.id;
+          state.tuning = ApexGP.Cars.getTuning(carDef.id);
+          sound.setCarProfile(carDef);
+          if (!paintHex) state.paintHex = carDef.defaultColor;
+        }
+      }
+      if (paintHex) {
+        state.paintHex = paintHex;
+      }
+      if (ApexGP.Multiplayer && ApexGP.Multiplayer.isInRoom()) {
+        ApexGP.Multiplayer.updateLocalPlayer({
+          carId: state.carId,
+          paintHex: state.paintHex
+        });
+      }
+      hud.renderTitleLobby(state);
+    },
+    onMpToggleReady() {
+      if (!ApexGP.Multiplayer || !ApexGP.Multiplayer.isInRoom()) return;
+      const me = ApexGP.Multiplayer.getLocalPlayer();
+      if (!me) return;
+      ApexGP.Multiplayer.updateLocalPlayer({ ready: !me.ready });
+    },
+    onMpStartSession() {
+      sound.unlock();
+      if (!ApexGP.Multiplayer || !ApexGP.Multiplayer.isHost()) return;
+      ApexGP.Multiplayer.startSession();
     }
   });
 
@@ -784,6 +907,10 @@
     return state.mode === 'ai_style_battle';
   }
 
+  function isMultiplayerMode() {
+    return state.mode === 'multi_race' || state.mode === 'multi_freeroam';
+  }
+
   function enterGarage() {
     sound.unlock();
     if (!state.garageLoaded) {
@@ -800,6 +927,9 @@
   function returnToTitle() {
     if (ApexGP.Records) ApexGP.Records.flushTelemetry();
     sound.silence();
+    if (sound.clearRemoteVehicles) sound.clearRemoteVehicles();
+    if (world.clearRemoteCars) world.clearRemoteCars();
+    if (hud.updateMultiplayerHudBadge) hud.updateMultiplayerHudBadge(null);
     state.garageRevHold = false;
     state.garageAudioTimer = 0;
     state.goBannerTimer = 0;
@@ -843,6 +973,556 @@
     state.styleOptimizer = null;
     state.simSpeed = 1;
     world.setAICars([]);
+  }
+
+  // ================= MULTIPLAYER ORCHESTRATION =================
+  function computeMultiplayerGridSlot(slotIndex) {
+    const idx = Math.max(0, Math.min(7, Number(slotIndex) || 0));
+    const trackLen = Math.max((state.track && state.track.totalLength) || 1000, 100);
+    const m = 1 / trackLen;
+    const halfW = (state.track && state.track.halfWidth) || 7.5;
+    const laneX = Math.min(2.6, Math.max(1.85, halfW - 2.6));
+    const lane = idx % 2 === 0 ? -laneX : laneX;
+    const slotSpacing = 7.5;
+    const isOpen = !!(state.track && state.track.isPointToPoint);
+    const sOff = isOpen
+      ? Math.min(0.08, (6 + (3 - idx) * slotSpacing) * m)
+      : (((14 - idx * slotSpacing) * m) % 1 + 1) % 1;
+    return { sOff, lane };
+  }
+
+  function spawnMultiplayerHostAi(mpState) {
+    clearAI();
+    if (!mpState || !mpState.fillAi) return;
+    if (!ApexGP.Multiplayer || !ApexGP.Multiplayer.isHost()) return;
+
+    const maxSlots = mpState.maxPlayers || 4;
+    const players = Array.isArray(mpState.players) ? mpState.players : [];
+    const occupied = new Set(players.map((p, i) => (typeof p.slotIndex === 'number' ? p.slotIndex : i)));
+    const emptySlots = [];
+    for (let s = 0; s < maxSlots; s++) {
+      if (!occupied.has(s)) emptySlots.push(s);
+    }
+    if (emptySlots.length === 0) return;
+
+    const playerDef = ApexGP.Cars.get(state.carId);
+    const sameGroup = ApexGP.Cars.list.filter((c) => c.group === playerDef.group && c.id !== state.carId);
+    const pool = sameGroup.length > 0 ? sameGroup : ApexGP.Cars.list;
+    const aiColors = ['#f59e0b', '#10b981', '#e11d48', '#a855f7'];
+
+    const aiRenderEntries = [];
+    for (let i = 0; i < emptySlots.length; i++) {
+      const slotIdx = emptySlots[i];
+      const def = pool[i % pool.length];
+      const color = aiColors[slotIdx % aiColors.length];
+      const grid = computeMultiplayerGridSlot(slotIdx);
+      const optStyle = ApexGP.AI.resolveOptimalStyle ? ApexGP.AI.resolveOptimalStyle(def, state.track) : 'grip';
+      const profile = ApexGP.AI.buildRaceProfile('intermediate', i, emptySlots.length, optStyle);
+      const phys = new ApexGP.Physics.CarPhysics(state.track, def, def.defaultTuning);
+      phys.tcsEnabled = optStyle !== 'drift';
+      phys.resetToGrid(grid.sOff, grid.lane);
+
+      const aiName = `AI ${def.name}`;
+      aiRenderEntries.push({
+        carDef: def,
+        color,
+        paintHex: color,
+        nameTag: aiName,
+        badge: 'AI',
+        isAi: true
+      });
+      const drv = new ApexGP.AI.AIDriver(aiName, phys, profile.paceFactor, grid.lane, {
+        profile,
+        color,
+        styleMode: optStyle,
+        requestedStyle: 'optimal',
+        difficultyId: 'intermediate'
+      });
+      drv.mpId = `ai_slot_${slotIdx}`;
+      drv.slotIndex = slotIdx;
+      drv.carId = def.id;
+      drv.paintHex = color;
+      drv.isAi = true;
+      state.aiDrivers.push(drv);
+    }
+    world.setAICars(aiRenderEntries);
+  }
+
+  function prepareMultiplayerSession(mpState) {
+    if (!mpState) return;
+    if (document.activeElement && document.activeElement.blur) {
+      document.activeElement.blur();
+    }
+    sound.unlock();
+
+    state.mpActive = true;
+    state.mpRoomState = mpState;
+    state.mpSessionPrepared = true;
+    state.mpFinishReported = false;
+    state.mpRemoteVehicles = [];
+    state.mpRemoteColCooldowns = Object.create(null);
+    state.mpLocalPopSeq = 0;
+    state.mpLastAudioPopCount = (sound.engineTelemetry && sound.engineTelemetry.popCount) || 0;
+    state.mpLastFlameTimer = 0;
+
+    state.mode = mpState.mode === 'multi_freeroam' ? 'multi_freeroam' : 'multi_race';
+    state.trackId = mpState.trackId || 'apex_gp';
+    state.totalLaps = Math.max(1, Number(mpState.totalLaps) || 3);
+    state.selectedLaps = state.totalLaps;
+
+    const localPlayer = ApexGP.Multiplayer ? ApexGP.Multiplayer.getLocalPlayer() : null;
+    if (localPlayer && localPlayer.carId) {
+      const c = ApexGP.Cars.get(localPlayer.carId);
+      if (c) {
+        state.carId = c.id;
+        state.tuning = ApexGP.Cars.getTuning(c.id);
+      }
+    }
+    if (localPlayer && localPlayer.paintHex) {
+      state.paintHex = localPlayer.paintHex;
+    }
+
+    state.track = ApexGP.Tracks.get(state.trackId);
+    world.loadTrack(state.track);
+    state.garageLoaded = true;
+    world.setGarageMode(false);
+    world.skidmarks.clear();
+    world.smoke.clear();
+    ghost.clearAll();
+    if (world.clearRemoteCars) world.clearRemoteCars();
+    if (sound.clearRemoteVehicles) sound.clearRemoteVehicles();
+
+    const carDef = ApexGP.Cars.get(state.carId);
+    sound.setCarProfile(carDef);
+    state.playerPhys = new ApexGP.Physics.CarPhysics(state.track, carDef, state.tuning);
+    state.playerPhys.tcsEnabled = state.tcsEnabled;
+    state.playerPhys.manualGear = state.manualGear;
+    world.setPlayerCar(carDef, state.paintHex);
+    if (world.playerCar && world.playerCar.root) {
+      world.playerCar.root.visible = true;
+    }
+
+    const mySlot = localPlayer && typeof localPlayer.slotIndex === 'number' ? localPlayer.slotIndex : 0;
+    const myGrid = computeMultiplayerGridSlot(mySlot);
+    state.playerPhys.resetToGrid(myGrid.sOff, myGrid.lane);
+    world.syncCarMesh(world.playerCar, state.playerPhys, 0.016, null);
+
+    // Host spawns AI for empty slots if fillAi is enabled; clients only render host-synced AI
+    if (mpState.fillAi && ApexGP.Multiplayer && ApexGP.Multiplayer.isHost()) {
+      spawnMultiplayerHostAi(mpState);
+    } else {
+      clearAI();
+    }
+
+    // Pre-register remote human cars so meshes/nameplates are ready during countdown
+    const localId = ApexGP.Multiplayer ? ApexGP.Multiplayer.getLocalPlayerId() : null;
+    const remoteEntries = (mpState.players || [])
+      .filter((p) => p && p.id !== localId)
+      .map((p) => ({
+        id: p.id,
+        carId: p.carId || 'gtr',
+        paintHex: p.paintHex || '#38bdf8',
+        nameTag: p.name || 'RACER',
+        badge: p.isHost ? 'HOST' : '',
+        isHost: !!p.isHost,
+        isAi: false
+      }));
+    if (world.setRemoteCars) world.setRemoteCars(remoteEntries);
+
+    const humanCount = (mpState.players || []).length;
+    const aiCount = mpState.fillAi ? Math.max(0, (mpState.maxPlayers || 4) - humanCount) : 0;
+    state.totalCars = Math.max(1, humanCount + aiCount);
+    state.position = mySlot + 1;
+    state.goBannerTimer = 0;
+    state.ghostTimer = 0;
+    state.resumeCountdown = false;
+    cachedStandings = null;
+    cachedStandingsStamp = -1;
+
+    // Snap chase camera behind local car
+    const sinH = Math.sin(state.playerPhys.heading);
+    const cosH = Math.cos(state.playerPhys.heading);
+    world.camPos.set(
+      state.playerPhys.x - sinH * 10,
+      state.playerPhys.y + 4.5,
+      state.playerPhys.z - cosH * 10
+    );
+    world.camLook.set(
+      state.playerPhys.x + sinH * 6.5,
+      state.playerPhys.y + 1.05,
+      state.playerPhys.z + cosH * 6.5
+    );
+
+    if (hud.closeMultiplayerModal) hud.closeMultiplayerModal();
+    state.screen = 'countdown';
+    hud.hideLapBanner();
+    hud.setScreen('racing');
+    hud.showCountdown('3');
+  }
+
+  function cleanupMultiplayerSession(clearMode) {
+    state.mpActive = false;
+    state.mpSessionPrepared = false;
+    state.mpFinishReported = false;
+    state.mpRemoteVehicles = [];
+    state.mpRemoteColCooldowns = Object.create(null);
+    if (world.clearRemoteCars) world.clearRemoteCars();
+    if (sound.clearRemoteVehicles) sound.clearRemoteVehicles();
+    if (hud.updateMultiplayerHudBadge) hud.updateMultiplayerHudBadge(null);
+    if (clearMode && isMultiplayerMode()) {
+      state.mode = 'race';
+    }
+  }
+
+  function leaveMultiplayerAndReturnTitle() {
+    if (ApexGP.Multiplayer && ApexGP.Multiplayer.isInRoom()) {
+      ApexGP.Multiplayer.leaveRoom();
+    }
+    state.mpRoomState = null;
+    cleanupMultiplayerSession(true);
+    if (hud.renderMultiplayerLobby) hud.renderMultiplayerLobby(null, state);
+    if (hud.closeMultiplayerModal) hud.closeMultiplayerModal();
+    returnToTitle();
+  }
+
+  function resolvePlayerVsRemoteCollisions(playerPhys, remotes, dt) {
+    if (!playerPhys || !remotes || remotes.length === 0) return;
+
+    // Tick per-remote impact sound cooldowns
+    const cds = state.mpRemoteColCooldowns;
+    for (const k in cds) {
+      if (cds[k] > 0) cds[k] = Math.max(0, cds[k] - dt);
+    }
+
+    const clampVal = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+    const sinA = Math.sin(playerPhys.heading);
+    const cosA = Math.cos(playerPhys.heading);
+    const fxA = sinA;
+    const fzA = cosA;
+    const rxA = -cosA;
+    const rzA = sinA;
+    const hlA = playerPhys.halfLen || 2.2;
+    const hwA = playerPhys.halfWid || 0.95;
+    const massA = Math.max((playerPhys.carDef && playerPhys.carDef.mass) || 1400, 100);
+    const invMA = 1 / massA;
+    const invIA = 1 / Math.max(massA * 1.55, 100);
+
+    for (let i = 0; i < remotes.length; i++) {
+      const r = remotes[i];
+      if (!r || !isFinite(r.x) || !isFinite(r.z)) continue;
+      if ((r.staleMs || 0) > 650) continue;
+
+      const rCar = ApexGP.Cars && r.carId ? ApexGP.Cars.get(r.carId) : null;
+      const hlB = 2.2;
+      const hwB = 0.95;
+      const dx = r.x - playerPhys.x;
+      const dz = r.z - playerPhys.z;
+      const maxBound = hlA + hlB + hwA + hwB;
+      if (dx * dx + dz * dz > maxBound * maxBound) continue;
+
+      const rHead = isFinite(r.heading) ? r.heading : 0;
+      const sinB = Math.sin(rHead);
+      const cosB = Math.cos(rHead);
+      const fxB = sinB;
+      const fzB = cosB;
+      const rxB = -cosB;
+      const rzB = sinB;
+
+      const axes = [
+        { x: fxA, z: fzA },
+        { x: rxA, z: rzA },
+        { x: fxB, z: fzB },
+        { x: rxB, z: rzB }
+      ];
+
+      let minOverlap = Infinity;
+      let bestAxis = null;
+      let separated = false;
+      for (let k = 0; k < 4; k++) {
+        const ax = axes[k];
+        const rA = hlA * Math.abs(fxA * ax.x + fzA * ax.z) + hwA * Math.abs(rxA * ax.x + rzA * ax.z);
+        const rB = hlB * Math.abs(fxB * ax.x + fzB * ax.z) + hwB * Math.abs(rxB * ax.x + rzB * ax.z);
+        const dist = Math.abs(dx * ax.x + dz * ax.z);
+        const overlap = rA + rB - dist;
+        if (overlap <= 0) {
+          separated = true;
+          break;
+        }
+        if (overlap < minOverlap) {
+          minOverlap = overlap;
+          bestAxis = ax;
+        }
+      }
+      if (separated || !bestAxis) continue;
+
+      // Normal pointing from player (A) toward remote (B)
+      let nx = bestAxis.x;
+      let nz = bestAxis.z;
+      if (dx * nx + dz * nz < 0) {
+        nx = -nx;
+        nz = -nz;
+      }
+
+      // Clamped penetration separation so network latency never launches cars off-track
+      const sep = clampVal(minOverlap * 0.72 + 0.04, 0.02, 1.35);
+      playerPhys.x -= nx * sep;
+      playerPhys.z -= nz * sep;
+
+      const vxA = playerPhys.vLong * fxA + playerPhys.vLat * rxA;
+      const vzA = playerPhys.vLong * fzA + playerPhys.vLat * rzA;
+      const rSpd = isFinite(r.speed) ? r.speed : 0;
+      const vxB = isFinite(r.vx) ? r.vx : sinB * rSpd;
+      const vzB = isFinite(r.vz) ? r.vz : cosB * rSpd;
+
+      const rvX = vxB - vxA;
+      const rvZ = vzB - vzA;
+      const velAlongN = rvX * nx + rvZ * nz;
+      const closing = Math.max(0, -velAlongN);
+
+      const massB = Math.max((rCar && rCar.mass) || 1450, 100);
+      const invMB = 1 / massB;
+      const invMSum = invMA + invMB;
+
+      let newVxA = vxA;
+      let newVzA = vzA;
+      let dvA = 0;
+
+      if (velAlongN < 0) {
+        const e = 0.42;
+        const jN = (-(1 + e) * velAlongN) / Math.max(invMSum, 1e-6);
+        const tx = -nz;
+        const tz = nx;
+        const rvT = rvX * tx + rvZ * tz;
+        const muCar = 0.14;
+        const jT = clampVal(-rvT / Math.max(invMSum, 1e-6), -muCar * jN, muCar * jN);
+
+        const jx = jN * nx + jT * tx;
+        const jz = jN * nz + jT * tz;
+        const jMag = Math.hypot(jx, jz);
+        dvA = Math.min(18.0, jMag * invMA);
+        const scaleA = jMag * invMA > 1e-5 ? dvA / (jMag * invMA) : 1;
+
+        newVxA -= jx * invMA * scaleA;
+        newVzA -= jz * invMA * scaleA;
+
+        if (closing > 1.5) {
+          const retainA = 1 - clampVal(dvA * 0.015 + closing * 0.008, 0, 0.22);
+          newVxA *= retainA;
+          newVzA *= retainA;
+        }
+
+        // Mild contact yaw kick clamped to avoid spin-orbiting
+        const contactOffsetX = clampVal(dx * 0.5, -hlA, hlA);
+        const contactOffsetZ = clampVal(dz * 0.5, -hlA, hlA);
+        const dYawA = clampVal(-((contactOffsetZ * jx - contactOffsetX * jz) * invIA) * 0.38, -2.2, 2.2);
+        playerPhys.yawRate = clampVal(playerPhys.yawRate + dYawA, -4.0, 4.0);
+      }
+
+      // Gentle outward separation velocity to prevent sticking on network overlap
+      const postVelN = (vxB - newVxA) * nx + (vzB - newVzA) * nz;
+      const minRepel = clampVal(closing * 0.52, 2.2, 9.5);
+      if (postVelN < minRepel) {
+        const boost = Math.min(8.5, (minRepel - postVelN) * (invMA / invMSum));
+        newVxA -= nx * boost;
+        newVzA -= nz * boost;
+      }
+
+      playerPhys.vLong = newVxA * fxA + newVzA * fzA;
+      playerPhys.vLat = newVxA * rxA + newVzA * rzA;
+
+      if (velAlongN < 0 && closing > 0.6 && typeof playerPhys.resetDriftLatchesOnImpact === 'function') {
+        playerPhys.resetDriftLatchesOnImpact();
+      }
+
+      if ((closing > 0.6 || dvA > 0.9) && (cds[r.id] || 0) <= 0) {
+        const mag = clampVal((closing / 12.0) * 1.05 + (dvA / 14.0) * 0.5, 0.25, 1.35);
+        cds[r.id] = 0.20;
+        playerPhys.carHitCount = (playerPhys.carHitCount || 0) + 1;
+        playerPhys.lastImpactMag = mag;
+        if (playerPhys.pendingImpacts && playerPhys.pendingImpacts.length < 3) {
+          playerPhys.pendingImpacts.push({ intensity: mag, type: 'car', closing, dv: dvA });
+        }
+        playerPhys.impactShake = Math.max(playerPhys.impactShake || 0, clampVal(mag, 0.22, 1.3));
+      }
+    }
+  }
+
+  function buildMultiplayerFinishReport() {
+    const mpState = (ApexGP.Multiplayer && ApexGP.Multiplayer.getState()) || state.mpRoomState || {};
+    const localId = ApexGP.Multiplayer ? ApexGP.Multiplayer.getLocalPlayerId() : null;
+    const isHost = ApexGP.Multiplayer ? ApexGP.Multiplayer.isHost() : false;
+    const rows = [];
+
+    const players = Array.isArray(mpState.players) ? mpState.players : [];
+    players.forEach((p) => {
+      const isLocal = p.id === localId;
+      const carDef = ApexGP.Cars && ApexGP.Cars.get(p.carId);
+      const finished = isLocal && state.playerPhys ? !!state.playerPhys.raceFinished : !!p.finished;
+      const finishTime = isLocal && state.playerPhys && state.playerPhys.finishTime != null
+        ? state.playerPhys.finishTime
+        : p.finishTime;
+      const bestLap = isLocal && state.playerPhys && state.playerPhys.bestLap != null
+        ? state.playerPhys.bestLap
+        : p.bestLap;
+      const lapsCompleted = isLocal && state.playerPhys
+        ? Math.min(state.totalLaps, (state.playerPhys.lap || 1) - (finished ? 0 : 1))
+        : (p.lapsCompleted || 0);
+      const remoteObj = !isLocal ? state.mpRemoteVehicles.find((rv) => rv.id === p.id) : null;
+      const progress = isLocal && state.playerPhys
+        ? (state.playerPhys.totalProgress || 0)
+        : (remoteObj ? ((Math.max(1, remoteObj.lap || 1) - 1) + (remoteObj.lapProgress || 0)) : lapsCompleted);
+      rows.push({
+        id: p.id,
+        name: p.name || 'RACER',
+        carName: carDef ? carDef.name : (p.carId || ''),
+        color: p.paintHex || (carDef && carDef.defaultColor) || '#38bdf8',
+        isLocal,
+        isHost: !!p.isHost,
+        isAi: false,
+        finished,
+        finishTime: finished && finishTime != null ? finishTime : Infinity,
+        bestLap,
+        lapsCompleted,
+        totalProgress: progress
+      });
+    });
+
+    // Include AI participants (host's local AI or client's host-synced AI)
+    if (isHost && state.aiDrivers.length > 0) {
+      state.aiDrivers.forEach((ai) => {
+        const carDef = ai.phys && ai.phys.carDef;
+        rows.push({
+          id: ai.mpId || ai.name,
+          name: ai.name || 'AI',
+          carName: carDef ? carDef.name : '',
+          color: ai.color || '#f59e0b',
+          isLocal: false,
+          isHost: false,
+          isAi: true,
+          finished: !!(ai.phys && ai.phys.raceFinished),
+          finishTime: ai.phys && ai.phys.raceFinished ? ai.phys.finishTime : Infinity,
+          bestLap: ai.phys ? ai.phys.bestLap : null,
+          lapsCompleted: ai.phys ? Math.min(state.totalLaps, ai.phys.lap || 1) : 0,
+          totalProgress: ai.phys ? (ai.phys.totalProgress || 0) : 0
+        });
+      });
+    } else {
+      state.mpRemoteVehicles
+        .filter((rv) => rv && rv.isAi)
+        .forEach((rv) => {
+          const carDef = ApexGP.Cars && ApexGP.Cars.get(rv.carId);
+          rows.push({
+            id: rv.id,
+            name: rv.name || 'AI',
+            carName: carDef ? carDef.name : (rv.carId || ''),
+            color: rv.paintHex || '#f59e0b',
+            isLocal: false,
+            isHost: false,
+            isAi: true,
+            finished: !!rv.finished,
+            finishTime: rv.finished && rv.finishTime != null ? rv.finishTime : Infinity,
+            bestLap: rv.bestLap || null,
+            lapsCompleted: Math.max(0, (rv.lap || 1) - (rv.finished ? 0 : 1)),
+            totalProgress: (Math.max(1, rv.lap || 1) - 1) + (rv.lapProgress || 0)
+          });
+        });
+    }
+
+    sortRaceEntries(rows);
+    rows.forEach((r, idx) => {
+      r.rank = idx + 1;
+    });
+
+    return {
+      trackName: state.track ? state.track.name : '',
+      totalLaps: state.totalLaps,
+      isHost,
+      rows
+    };
+  }
+
+  function wireMultiplayerEvents() {
+    if (!ApexGP.Multiplayer) return;
+    ApexGP.Multiplayer.onStateChange((mpState) => {
+      state.mpRoomState = mpState;
+      if (hud.renderMultiplayerLobby) hud.renderMultiplayerLobby(mpState, state);
+      if (mpState && mpState.phase === 'countdown' && !state.mpSessionPrepared) {
+        prepareMultiplayerSession(mpState);
+      }
+    });
+
+    ApexGP.Multiplayer.onCountdown((ev) => {
+      const mpState = ApexGP.Multiplayer.getState();
+      if (mpState && !state.mpSessionPrepared) {
+        prepareMultiplayerSession(mpState);
+      }
+      if (state.screen === 'countdown') {
+        hud.showCountdown((ev && ev.label) || String((ev && ev.value) || '3'));
+      }
+    });
+
+    ApexGP.Multiplayer.onRaceStart((mpState) => {
+      state.mpRoomState = mpState;
+      if (!state.mpSessionPrepared && mpState) {
+        prepareMultiplayerSession(mpState);
+      }
+      state.screen = 'racing';
+      state.resumeCountdown = false;
+      state.goBannerTimer = 0.75;
+      state.ghostTimer = 0; // Car-to-car physical collision ALWAYS ON in multiplayer
+      hud.showCountdown('GO!');
+    });
+
+    ApexGP.Multiplayer.onRaceFinish((ev) => {
+      if (ev && ev.state) state.mpRoomState = ev.state;
+      const localId = ApexGP.Multiplayer.getLocalPlayerId();
+      if (ev && ev.player && ev.player.id !== localId) {
+        hud.showToast(`🏁 ${ev.player.name || '플레이어'} 완주!`, 2.4);
+      }
+      if (state.screen === 'finish' && state.mode === 'multi_race') {
+        hud.showMultiplayerFinish(buildMultiplayerFinishReport());
+      }
+    });
+
+    ApexGP.Multiplayer.onBackToLobby((mpState) => {
+      state.mpRoomState = mpState;
+      sound.silence();
+      cleanupMultiplayerSession(false);
+      clearAI();
+      state.screen = 'title';
+      hud.setScreen('title');
+      hud.renderTitleLobby(state);
+      if (hud.renderMultiplayerLobby) hud.renderMultiplayerLobby(mpState, state);
+      if (hud.openMultiplayerModal) hud.openMultiplayerModal();
+      hud.showToast('🏠 멀티플레이 로비로 돌아왔습니다.', 2.2);
+    });
+
+    ApexGP.Multiplayer.onChatOrToast((ev) => {
+      if (ev && ev.text) {
+        hud.showToast(ev.text, 2.5);
+      }
+    });
+
+    ApexGP.Multiplayer.onError((err) => {
+      const msg = (err && err.message) || '멀티플레이 연결 오류가 발생했습니다.';
+      hud.setMultiplayerBusy(false, '');
+      hud.setMultiplayerError(msg);
+      hud.showToast(`⚠️ ${msg}`, 3.0);
+    });
+
+    ApexGP.Multiplayer.onDisconnect((ev) => {
+      const wasActive = state.mpActive || isMultiplayerMode();
+      state.mpRoomState = null;
+      cleanupMultiplayerSession(true);
+      hud.setMultiplayerBusy(false, '');
+      if (hud.renderMultiplayerLobby) hud.renderMultiplayerLobby(null, state);
+      if (wasActive && state.screen !== 'title') {
+        returnToTitle();
+      }
+      if (ev && ev.message) {
+        hud.showToast(`🌐 ${ev.message}`, 3.0);
+      }
+    });
   }
 
   function spawnAIRivals(totalGrid) {
@@ -964,6 +1644,9 @@
     if (document.activeElement && document.activeElement.blur) {
       document.activeElement.blur();
     }
+    if (world.clearRemoteCars) world.clearRemoteCars();
+    if (sound.clearRemoteVehicles) sound.clearRemoteVehicles();
+    if (hud.updateMultiplayerHudBadge) hud.updateMultiplayerHudBadge(null);
     world.setGarageMode(false);
     world.skidmarks.clear();
     world.smoke.clear();
@@ -1199,6 +1882,9 @@
   function returnToGarage() {
     if (ApexGP.Records) ApexGP.Records.flushTelemetry();
     sound.silence();
+    if (sound.clearRemoteVehicles) sound.clearRemoteVehicles();
+    if (world.clearRemoteCars) world.clearRemoteCars();
+    if (hud.updateMultiplayerHudBadge) hud.updateMultiplayerHudBadge(null);
     state.resumeCountdown = false;
     state.goBannerTimer = 0;
     state.ghostTimer = 0;
@@ -1305,6 +1991,14 @@
   }
 
   function computePosition() {
+    if (state.mode === 'multi_race') {
+      const mpStandings = computeStandings();
+      if (mpStandings && mpStandings.rows) {
+        const me = mpStandings.rows.find((r) => r.isPlayer);
+        if (me) return me.rank;
+      }
+      return 1;
+    }
     if (state.mode !== 'race' || state.aiDrivers.length === 0) return 1;
     const entries = [
       {
@@ -1335,6 +2029,123 @@
     const p = state.playerPhys;
     if (!p) return null;
     const cpIndex = p.currentCheckpoint || 1;
+
+    if (state.mode === 'multi_race' || state.mode === 'multi_freeroam') {
+      const localPlayer = ApexGP.Multiplayer ? ApexGP.Multiplayer.getLocalPlayer() : null;
+      const isHost = ApexGP.Multiplayer ? ApexGP.Multiplayer.isHost() : false;
+      const entries = [
+        {
+          name: (localPlayer && localPlayer.name) || 'YOU',
+          color: state.paintHex || '#22c55e',
+          isPlayer: true,
+          finished: !!p.raceFinished,
+          finishTime: p.finishTime,
+          totalProgress: p.totalProgress || 0,
+          lap: p.lap || 1,
+          speedKmh: Math.round(p.getSpeedKmh())
+        }
+      ];
+
+      // Add remote vehicles (humans on host; humans + host-synced AI on clients)
+      const seenIds = new Set();
+      for (let i = 0; i < state.mpRemoteVehicles.length; i++) {
+        const rv = state.mpRemoteVehicles[i];
+        if (!rv) continue;
+        seenIds.add(rv.id);
+        const lapNum = Math.max(1, rv.lap || 1);
+        const prog = (lapNum - 1) + Math.max(0, Math.min(0.999, rv.lapProgress || 0));
+        entries.push({
+          name: rv.name || (rv.isAi ? 'AI' : 'RACER'),
+          color: rv.paintHex || (rv.isAi ? '#f59e0b' : '#38bdf8'),
+          isPlayer: false,
+          finished: !!rv.finished,
+          finishTime: rv.finishTime,
+          totalProgress: prog,
+          lap: lapNum,
+          speedKmh: Math.round(Math.abs(rv.speed || 0) * 3.6)
+        });
+      }
+
+      // On Host with fillAi, include local AI drivers
+      if (isHost && state.aiDrivers.length > 0) {
+        for (let i = 0; i < state.aiDrivers.length; i++) {
+          const ai = state.aiDrivers[i];
+          if (!ai || !ai.phys || (ai.mpId && seenIds.has(ai.mpId))) continue;
+          entries.push({
+            name: ai.name || `AI ${i + 1}`,
+            color: ai.color || '#f59e0b',
+            isPlayer: false,
+            finished: !!ai.phys.raceFinished,
+            finishTime: ai.phys.finishTime,
+            totalProgress: ai.phys.totalProgress || 0,
+            lap: ai.phys.lap || 1,
+            speedKmh: Math.round(ai.phys.getSpeedKmh())
+          });
+        }
+      }
+
+      state.totalCars = entries.length;
+
+      if (state.mode === 'multi_freeroam') {
+        const rows = entries.map((e, idx) => ({
+          rank: idx + 1,
+          rankLabel: e.isPlayer ? 'YOU' : `P${idx + 1}`,
+          name: e.name,
+          color: e.color,
+          isPlayer: e.isPlayer,
+          gapSec: null,
+          lapsDown: 0,
+          gapText: `${e.speedKmh} km/h`,
+          gapState: 'neutral',
+          lap: e.lap,
+          speedKmh: e.speedKmh
+        }));
+        return { mode: 'multi_freeroam', cpIndex, cpTotal: 8, rows };
+      }
+
+      sortRaceEntries(entries);
+      const leader = entries[0];
+      const trackLen = (state.track && state.track.totalLength) || 1500;
+      const leaderSpd = Math.max((leader.speedKmh || 80) / 3.6, 18);
+      const rows = entries.map((e, idx) => {
+        let gapText = 'LEADER';
+        let gapState = 'leader';
+        let gapSec = 0;
+        let lapsDown = 0;
+        if (idx > 0) {
+          if (leader.finished && e.finished) {
+            gapSec = Math.max(0, (e.finishTime || 0) - (leader.finishTime || 0));
+            gapText = `+${gapSec.toFixed(2)}s`;
+            gapState = 'behind';
+          } else {
+            const diff = Math.max(0, (leader.totalProgress || 0) - (e.totalProgress || 0));
+            if (diff >= 1.0) {
+              lapsDown = Math.floor(diff);
+              gapText = `+${lapsDown} LAP`;
+              gapState = 'behind';
+            } else {
+              gapSec = (diff * trackLen) / leaderSpd;
+              gapText = `+${gapSec.toFixed(2)}s`;
+              gapState = 'behind';
+            }
+          }
+        }
+        return {
+          rank: idx + 1,
+          rankLabel: String(idx + 1),
+          name: e.name,
+          color: e.color,
+          isPlayer: e.isPlayer,
+          gapSec,
+          lapsDown,
+          gapText,
+          gapState,
+          lap: e.lap,
+          speedKmh: e.speedKmh
+        };
+      });
+      return { mode: 'multi_race', cpIndex, cpTotal: 8, rows };
+    }
 
     if (state.mode === 'race' && state.aiDrivers.length > 0) {
       const playerDef = ApexGP.Cars.get(state.carId);
@@ -1538,6 +2349,12 @@
       if (hud.isRecordsModalOpen && hud.isRecordsModalOpen()) {
         // Esc again inside ESC menu -> closes menu and resumes driving (3-2-1 countdown if racing)
         hud.closeRecordsModal(false);
+        return;
+      }
+      if (hud.isMultiplayerModalOpen && hud.isMultiplayerModalOpen()) {
+        if (!(ApexGP.Multiplayer && ApexGP.Multiplayer.isInRoom())) {
+          hud.closeMultiplayerModal();
+        }
         return;
       }
       if (hud.isTitleCarModalOpen && hud.isTitleCarModalOpen()) {
@@ -1765,11 +2582,13 @@
 
       const isNewCarBest = recRes ? !!recRes.isNewCarBest : !!completed.isNewBest;
       const isNewTrackBest = recRes ? !!recRes.isNewTrackBest : !!isGlobalBest;
-      const isRaceFinish = state.mode === 'race' && completed.lapNumber >= state.totalLaps;
+      const isSingleRaceFinish = state.mode === 'race' && completed.lapNumber >= state.totalLaps;
+      const isMultiRaceFinish = state.mode === 'multi_race' && completed.lapNumber >= state.totalLaps;
+      const isRaceFinish = isSingleRaceFinish || isMultiRaceFinish;
       sound.playLapChime(isNewCarBest || completed.isNewBest, isRaceFinish);
       hud.showLapBanner({
         lapNumber: completed.lapNumber,
-        totalLaps: state.mode === 'race' ? state.totalLaps : null,
+        totalLaps: state.mode === 'race' || state.mode === 'multi_race' ? state.totalLaps : null,
         lapTime: completed.lapTime,
         isNewBest: isNewCarBest || completed.isNewBest,
         isNewCarBest,
@@ -1779,7 +2598,23 @@
         isFinish: isRaceFinish
       });
 
-      if (isRaceFinish) {
+      if (isMultiRaceFinish) {
+        state.playerPhys.raceFinished = true;
+        state.playerPhys.collisionGhostTimer = 0;
+        state.playerPhys.finishTime = state.playerPhys.totalTime;
+        state.screen = 'finish';
+        sound.silence();
+        if (sound.clearRemoteVehicles) sound.clearRemoteVehicles();
+        if (!state.mpFinishReported && ApexGP.Multiplayer) {
+          state.mpFinishReported = true;
+          ApexGP.Multiplayer.reportRaceFinish({
+            finishTime: state.playerPhys.finishTime,
+            bestLap: state.playerPhys.bestLap,
+            lapsCompleted: completed.lapNumber
+          });
+        }
+        hud.showMultiplayerFinish(buildMultiplayerFinishReport());
+      } else if (isSingleRaceFinish) {
         state.playerPhys.raceFinished = true;
         state.playerPhys.collisionGhostTimer = 0;
         state.playerPhys.finishTime = state.playerPhys.totalTime;
@@ -1874,24 +2709,44 @@
       }
     }
 
-    // Step AI rivals
-    if (state.mode === 'race' && state.aiDrivers.length > 0) {
+    // Step AI rivals (single-player race OR multiplayer host AI fill)
+    const isMpHostAi =
+      isMultiplayerMode() &&
+      ApexGP.Multiplayer &&
+      ApexGP.Multiplayer.isHost() &&
+      state.aiDrivers.length > 0;
+    if ((state.mode === 'race' || isMpHostAi) && state.aiDrivers.length > 0) {
       const allCars = [state.playerPhys].concat(state.aiDrivers.map((a) => a.phys));
       for (let i = 0; i < state.aiDrivers.length; i++) {
         const ai = state.aiDrivers[i];
         if (ai.phys.raceFinished) continue;
         const aiInp = ai.computeInput(allCars, dt);
         const aiCompleted = ai.phys.step(dt, aiInp, true);
-        if (aiCompleted && aiCompleted.lapNumber >= state.totalLaps) {
+        if (aiCompleted && state.mode !== 'multi_freeroam' && aiCompleted.lapNumber >= state.totalLaps) {
           ai.phys.raceFinished = true;
           ai.phys.finishTime = ai.phys.totalTime;
         } else if (aiCompleted && state.track.isPointToPoint) {
           ai.phys.repositionForNextStage(0.004, ai.preferredLane);
         }
       }
-      if (state.ghostTimer <= 0) {
+      if (isMpHostAi) {
+        // Multiplayer car-to-car physical collision ALWAYS ON
+        for (let i = 0; i < allCars.length; i++) {
+          if (allCars[i]) allCars[i].collisionGhostTimer = 0;
+        }
+        ApexGP.Physics.resolveCarCollisions(allCars);
+        for (let i = 0; i < allCars.length; i++) {
+          if (allCars[i]) allCars[i].collisionGhostTimer = 0;
+        }
+      } else if (state.ghostTimer <= 0) {
         ApexGP.Physics.resolveCarCollisions(allCars);
       }
+    }
+
+    // Multiplayer Car-to-Car Physical Collision (ALWAYS ON against remote players & synced AI)
+    if (isMultiplayerMode() && state.screen === 'racing' && state.mpRemoteVehicles.length > 0) {
+      if (state.playerPhys) state.playerPhys.collisionGhostTimer = 0;
+      resolvePlayerVsRemoteCollisions(state.playerPhys, state.mpRemoteVehicles, dt);
     }
   }
 
@@ -2186,8 +3041,9 @@
     }
 
     const recordsModalPaused = !!(hud.isRecordsModalOpen && hud.isRecordsModalOpen());
+    const mpNow = isMultiplayerMode() && !!(ApexGP.Multiplayer && ApexGP.Multiplayer.isInRoom());
 
-    if (state.screen === 'countdown' && !recordsModalPaused) {
+    if (state.screen === 'countdown' && !recordsModalPaused && !mpNow) {
       state.countdownTimer -= frameDt;
       if (state.countdownTimer > 1.4) {
         hud.showCountdown('3');
@@ -2204,7 +3060,7 @@
         }
         hud.showCountdown('GO!');
       }
-    } else if (state.goBannerTimer > 0 && !recordsModalPaused) {
+    } else if (state.goBannerTimer > 0 && (!recordsModalPaused || mpNow)) {
       state.goBannerTimer = Math.max(0, state.goBannerTimer - frameDt);
       if (state.goBannerTimer <= 0 || state.screen !== 'racing') {
         state.goBannerTimer = 0;
@@ -2215,7 +3071,7 @@
     const isBattleNow = isSpectatorBattleMode() && state.aiDrivers.length > 0;
     const speedMult =
       state.screen === 'racing' && isBattleNow ? Math.max(1, Math.min(40, state.simSpeed || 1)) : 1;
-    if ((state.screen === 'racing' || state.screen === 'countdown') && !recordsModalPaused) {
+    if ((state.screen === 'racing' || state.screen === 'countdown') && (!recordsModalPaused || mpNow)) {
       accumulator += frameDt * speedMult;
       const maxAccum = FIXED_DT * speedMult * 4;
       if (accumulator > maxAccum) accumulator = maxAccum;
@@ -2274,6 +3130,140 @@
         );
       }
 
+      // Multiplayer telemetry send, Host AI relay, remote vehicle visuals & spatial audio
+      if (mpNow && state.playerPhys) {
+        const p = state.playerPhys;
+        const audioPopCount = (sound.engineTelemetry && sound.engineTelemetry.popCount) || 0;
+        if (audioPopCount > state.mpLastAudioPopCount) {
+          state.mpLocalPopSeq += audioPopCount - state.mpLastAudioPopCount;
+          state.mpLastAudioPopCount = audioPopCount;
+        } else if ((p.flameTimer || 0) > state.mpLastFlameTimer + 0.025) {
+          state.mpLocalPopSeq += 1;
+        }
+        state.mpLastFlameTimer = p.flameTimer || 0;
+
+        const sinH = Math.sin(p.heading || 0);
+        const cosH = Math.cos(p.heading || 0);
+        const vxW = (p.vLong || 0) * sinH + (p.vLat || 0) * -cosH;
+        const vzW = (p.vLong || 0) * cosH + (p.vLat || 0) * sinH;
+        const spdMs = Math.hypot(p.vLong || 0, p.vLat || 0);
+
+        if (state.screen === 'racing' || state.screen === 'countdown') {
+          ApexGP.Multiplayer.sendLocalTelemetry({
+            x: p.x,
+            z: p.z,
+            heading: p.heading,
+            speed: spdMs,
+            vx: vxW,
+            vz: vzW,
+            steer: p.steerAngle || 0,
+            steerAngle: p.steerAngle || 0,
+            wheelSpin: p.wheelSpin || 0,
+            brake: p.brake || 0,
+            drift: p.handbrakeBlend || (p.isDrifting ? 1 : 0),
+            rpm: p.rpm || 900,
+            throttle: p.throttle || 0,
+            gear: p.gear || 1,
+            popSeq: state.mpLocalPopSeq,
+            lap: p.lap || 1,
+            lapProgress: p.trackInfo && typeof p.trackInfo.s === 'number' ? p.trackInfo.s : 0,
+            lapTime: p.lapTime || 0,
+            bestLap: p.bestLap,
+            totalTime: p.totalTime || 0,
+            finished: !!p.raceFinished,
+            finishTime: p.finishTime
+          });
+
+          if (ApexGP.Multiplayer.isHost() && state.aiDrivers.length > 0) {
+            const aiStates = state.aiDrivers.map((ai) => {
+              const ap = ai.phys;
+              const aSin = Math.sin(ap.heading || 0);
+              const aCos = Math.cos(ap.heading || 0);
+              return {
+                id: ai.mpId || ai.name,
+                name: ai.name,
+                carId: ai.carId || (ap.carDef && ap.carDef.id) || 'gtr',
+                paintHex: ai.paintHex || ai.color || '#f59e0b',
+                slotIndex: ai.slotIndex,
+                x: ap.x,
+                z: ap.z,
+                heading: ap.heading,
+                speed: Math.hypot(ap.vLong || 0, ap.vLat || 0),
+                vx: (ap.vLong || 0) * aSin + (ap.vLat || 0) * -aCos,
+                vz: (ap.vLong || 0) * aCos + (ap.vLat || 0) * aSin,
+                steer: ap.steerAngle || 0,
+                wheelSpin: ap.wheelSpin || 0,
+                brake: ap.brake || 0,
+                drift: ap.isDrifting ? 1 : 0,
+                rpm: ap.rpm || 1000,
+                throttle: ap.throttle || 0,
+                gear: ap.gear || 1,
+                popSeq: 0,
+                lap: ap.lap || 1,
+                lapProgress: ap.trackInfo && typeof ap.trackInfo.s === 'number' ? ap.trackInfo.s : 0,
+                lapTime: ap.lapTime || 0,
+                bestLap: ap.bestLap,
+                totalTime: ap.totalTime || 0,
+                finished: !!ap.raceFinished,
+                finishTime: ap.finishTime
+              };
+            });
+            ApexGP.Multiplayer.sendHostAiStates(aiStates);
+          }
+        }
+
+        const remotes = ApexGP.Multiplayer.getRemoteVehicles(now) || [];
+        state.mpRemoteVehicles = remotes;
+        const mpStateNow = ApexGP.Multiplayer.getState();
+        const hostIdNow = mpStateNow ? mpStateNow.hostId : null;
+
+        if (world.updateRemoteCars) {
+          const renderStates = remotes.map((r) => {
+            const isHostPeer = !r.isAi && hostIdNow && r.id === hostIdNow;
+            return {
+              id: r.id,
+              carId: r.carId || 'gtr',
+              paintHex: r.paintHex || (r.isAi ? '#f59e0b' : '#38bdf8'),
+              nameTag: r.name || (r.isAi ? 'AI' : 'RACER'),
+              badge: r.isAi ? 'AI' : isHostPeer ? 'HOST' : '',
+              isHost: !!isHostPeer,
+              isAi: !!r.isAi,
+              x: r.x,
+              z: r.z,
+              heading: r.heading,
+              steerAngle: r.steerAngle != null ? r.steerAngle : r.steer,
+              wheelSpin: r.wheelSpin,
+              brake: r.brake,
+              drift: r.drift,
+              isDrifting: (r.drift || 0) > 0.25,
+              speed: r.speed,
+              vx: r.vx,
+              vz: r.vz,
+              popTriggered: !!r.popTriggered
+            };
+          });
+          world.updateRemoteCars(renderStates, frameDt, {
+            emitFx: state.screen === 'racing',
+            pruneMissing: true
+          });
+        }
+
+        if (hud.updateMultiplayerHudBadge && mpStateNow) {
+          const localP = ApexGP.Multiplayer.getLocalPlayer();
+          hud.updateMultiplayerHudBadge({
+            active: true,
+            roomCode: mpStateNow.roomCode,
+            mode: state.mode,
+            playerCount: (mpStateNow.players || []).length,
+            maxPlayers: mpStateNow.maxPlayers || 4,
+            isHost: ApexGP.Multiplayer.isHost(),
+            pingMs: localP ? localP.pingMs : 0
+          });
+        }
+      } else {
+        state.mpRemoteVehicles = [];
+      }
+
       const focusIdx = typeof state.spectatorTarget === 'number' ? state.spectatorTarget : 0;
       const focusPhys = isBattle
         ? (state.aiDrivers[focusIdx] || state.aiDrivers[0]).phys
@@ -2309,14 +3299,59 @@
         ApexGP.Records.addLiveTelemetry(state.carId, frameDt, state.playerPhys);
       }
 
-      if (isFast || recordsModalPaused || (state.screen === 'countdown' && state.resumeCountdown)) {
+      const audioActiveNow =
+        !(isFast || recordsModalPaused || (state.screen === 'countdown' && state.resumeCountdown)) &&
+        (state.screen === 'racing' || state.screen === 'countdown');
+      if (!audioActiveNow) {
         sound.silence();
+        if (mpNow && sound.clearRemoteVehicles) {
+          sound.clearRemoteVehicles();
+        }
       } else {
         sound.update(
           focusPhys,
-          state.screen === 'racing' || state.screen === 'countdown',
+          true,
           { fxScale: fxScaleNow, cameraMode: world.cameraMode }
         );
+        if (mpNow && sound.updateRemoteVehicles && state.playerPhys) {
+          const audioRemotes = state.mpRemoteVehicles.map((r) => ({
+            id: r.id,
+            carId: r.carId || 'gtr',
+            x: r.x,
+            z: r.z,
+            rpm: r.rpm || 1200,
+            throttle: r.throttle || 0,
+            speed: r.speed || 0,
+            popTriggered: !!r.popTriggered
+          }));
+          // On Host with fillAi, include local AI vehicles in spatial audio as well
+          if (ApexGP.Multiplayer.isHost() && state.aiDrivers.length > 0) {
+            for (let i = 0; i < state.aiDrivers.length; i++) {
+              const ai = state.aiDrivers[i];
+              if (!ai || !ai.phys) continue;
+              audioRemotes.push({
+                id: ai.mpId || `host_ai_${i}`,
+                carId: ai.carId || (ai.phys.carDef && ai.phys.carDef.id) || 'gtr',
+                x: ai.phys.x,
+                z: ai.phys.z,
+                rpm: ai.phys.rpm || 1200,
+                throttle: ai.phys.throttle || 0,
+                speed: Math.hypot(ai.phys.vLong || 0, ai.phys.vLat || 0),
+                popTriggered: (ai.phys.flameTimer || 0) > 0.04
+              });
+            }
+          }
+          sound.updateRemoteVehicles(
+            {
+              x: state.playerPhys.x,
+              z: state.playerPhys.z,
+              heading: state.playerPhys.heading,
+              active: true
+            },
+            audioRemotes,
+            frameDt
+          );
+        }
       }
 
       if (!cachedStandings || (now - cachedStandingsStamp) >= 100 || state.screen !== 'racing') {
@@ -2324,7 +3359,7 @@
         cachedStandingsStamp = now;
       }
       let derivedPos = 1;
-      if (state.mode === 'race' && state.aiDrivers.length > 0) {
+      if ((state.mode === 'race' && state.aiDrivers.length > 0) || state.mode === 'multi_race') {
         if (cachedStandings && cachedStandings.rows) {
           const playerRow = cachedStandings.rows.find((r) => r.isPlayer);
           derivedPos = playerRow ? playerRow.rank : computePosition();
@@ -2343,6 +3378,7 @@
         playerPhys: focusPhys,
         savedBestLap: state.savedBestLap,
         aiDrivers: state.aiDrivers,
+        remoteVehicles: state.mpRemoteVehicles,
         ghostSample,
         spectatorTarget: state.spectatorTarget,
         cameraModeInfo: world.getCameraModeInfo(),
@@ -2350,7 +3386,9 @@
         simSpeed: state.simSpeed,
         styleSummary: state.styleOptimizer ? state.styleOptimizer.getSummary(state.simSpeed) : null,
         standings: cachedStandings,
-        ghostTimer: Math.max(state.ghostTimer || 0, (state.playerPhys && state.playerPhys.collisionGhostTimer) || 0)
+        ghostTimer: isMultiplayerMode()
+          ? 0
+          : Math.max(state.ghostTimer || 0, (state.playerPhys && state.playerPhys.collisionGhostTimer) || 0)
       });
     }
 
@@ -2411,7 +3449,17 @@
   world.setSpeedFxLevel(state.speedFxLevel);
   hud.syncSpeedFxButtons(state.speedFxLevel);
   hud.syncAiSimCollision(state.aiSimCollision);
-  if (urlParams.get('autostart') === '1') {
+  wireMultiplayerEvents();
+  const inviteRoomCode = ApexGP.Multiplayer && ApexGP.Multiplayer.getRoomCodeFromUrl
+    ? ApexGP.Multiplayer.getRoomCodeFromUrl()
+    : null;
+  if (inviteRoomCode) {
+    hud.renderTitleLobby(state);
+    hud.setScreen('title');
+    if (hud.openMultiplayerModal) {
+      hud.openMultiplayerModal({ tab: 'join', roomCode: inviteRoomCode });
+    }
+  } else if (urlParams.get('autostart') === '1') {
     loadGarageScene();
     state.garageLoaded = true;
     hud.renderGarageOptions(state);
