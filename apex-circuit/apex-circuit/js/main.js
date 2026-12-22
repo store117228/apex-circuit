@@ -615,6 +615,12 @@
     onSelectLowSpec(enabled) {
       setLowSpecMode(enabled, false);
     },
+    onSelectRacingLine(visible) {
+      setRacingLineVisible(visible, false);
+    },
+    onToggleRacingLine() {
+      setRacingLineVisible(!(world && world.showRacingLine), false);
+    },
     onRefreshRenderStats() {
       pushRenderStatsToBridge(typeof fpsLastShown === 'number' && fpsLastShown > 0 ? fpsLastShown : 0);
     },
@@ -823,6 +829,7 @@
       if (hud.toggleDetailWidgets) hud.toggleDetailWidgets(!!p.detailWidgetsVisible, true);
       if (hud.syncSpeedFxButtons) hud.syncSpeedFxButtons(state.speedFxLevel);
       if (hud.setLowSpecMode) hud.setLowSpecMode(state.lowSpecMode);
+      if (hud.syncRacingLineButtons) hud.syncRacingLineButtons(p.showRacingLine !== false);
     }
     if (persistActive) {
       saveActiveDrivePrefs();
@@ -879,6 +886,16 @@
       const st = world && world.getRenderStats ? world.getRenderStats() : null;
       const resTxt = st ? ` (${st.width}×${st.height})` : '';
       hud.showToast(`렌더 해상도: ${cfg.label}${resTxt}`);
+    }
+  }
+
+  function setRacingLineVisible(visible, silent) {
+    const on = !!visible;
+    if (world && world.setRacingLineVisible) world.setRacingLineVisible(on);
+    if (hud && hud.syncRacingLineButtons) hud.syncRacingLineButtons(on);
+    saveActiveDrivePrefs();
+    if (!silent && state.screen !== 'garage' && state.screen !== 'title') {
+      hud.showToast(on ? '주행 라인: 표시 (L)' : '주행 라인: 숨김 (L)');
     }
   }
 
@@ -2652,10 +2669,7 @@
         hud.showToast(hud.uiHidden ? '인터페이스 숨김 (H로 복원)' : '인터페이스 표시');
       }
     } else if (e.code === 'KeyL' && state.screen !== 'garage') {
-      const nextVis = !world.showRacingLine;
-      world.setRacingLineVisible(nextVis);
-      saveActiveDrivePrefs();
-      hud.showToast(nextVis ? '레이싱 라인: 켜짐' : '레이싱 라인: 꺼짐');
+      setRacingLineVisible(!(world && world.showRacingLine), false);
     } else if (e.code === 'KeyR' && state.screen === 'racing') {
       state.playerPhys.recoverToTrack();
       hud.showToast('트랙 중앙으로 복귀');

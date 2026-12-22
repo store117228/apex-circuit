@@ -634,6 +634,10 @@
         <span class="rm-rail-ico">📊</span>
         <span class="rm-rail-lbl">코스맵</span>
       </button>
+      <button type="button" id="hud-btn-line" class="rm-rail-btn active" data-racing-line-toggle title="주행 라인 표시/숨김 (L)">
+        <span class="rm-rail-ico">🛣️</span>
+        <span class="rm-rail-lbl" data-racing-line-lbl>주행라인</span>
+      </button>
       <button type="button" id="hud-btn-hide" class="rm-rail-btn" title="인터페이스 숨김/표시 (H)">
         <span class="rm-rail-ico">👁️</span>
         <span class="rm-rail-lbl">UI 숨김</span>
@@ -1174,6 +1178,16 @@
               <button type="button" class="speed-fx-opt-btn" data-speed-fx="off">끄기</button>
               <button type="button" class="speed-fx-opt-btn active" data-speed-fx="subtle">은은하게 (권장)</button>
               <button type="button" class="speed-fx-opt-btn" data-speed-fx="strong">강하게</button>
+            </div>
+          </div>
+          <div class="vol-ch-item speed-fx-setting">
+            <div class="speed-fx-head">
+              <span class="vol-ch-lbl">🛣️ 주행 라인 (레이싱 라인)</span>
+              <span class="vol-ch-sub">서킷 코너 브레이킹 · 에이펙스 가이드 라인 표시 (단축키 L)</span>
+            </div>
+            <div class="low-spec-btn-row" id="racing-line-btns">
+              <button type="button" class="speed-fx-opt-btn active" data-racing-line="on">표시</button>
+              <button type="button" class="speed-fx-opt-btn" data-racing-line="off">숨김</button>
             </div>
           </div>
         </div>

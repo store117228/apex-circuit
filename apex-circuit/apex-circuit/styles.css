@@ -6784,26 +6784,26 @@ button.tsc-track:hover {
 /* ================= V22.6 UNIFIED BOTTOM-RIGHT VERTICAL RAIL & CLEAN TOP-RIGHT ================= */
 .rm-quick-rail {
   right: 16px !important;
-  bottom: 16px !important;
-  gap: 5px !important;
+  bottom: 14px !important;
+  gap: 3px !important;
   max-height: calc(100vh - 28px);
 }
 .rm-quick-rail .rm-rail-btn {
   width: 58px;
-  padding: 5px 4px;
-  gap: 2px;
-  border-radius: 9px;
+  padding: 3.5px 3px;
+  gap: 1px;
+  border-radius: 8px;
 }
 .rm-quick-rail .rm-rail-btn.hidden {
   display: none !important;
 }
 .rm-quick-rail .rm-rail-ico {
-  font-size: 14.5px;
-  line-height: 1.05;
+  font-size: 13.5px;
+  line-height: 1.02;
 }
 .rm-quick-rail .rm-rail-lbl {
-  font-size: 8.8px;
-  line-height: 1.1;
+  font-size: 8.6px;
+  line-height: 1.08;
 }
 .rm-rail-sep {
   width: 36px;

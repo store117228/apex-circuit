@@ -327,6 +327,8 @@
         lowSpecToggleBtns: document.querySelectorAll('[data-low-spec-toggle]'),
         resQualityBtns: document.querySelectorAll('[data-res-quality]'),
         renderResBadge: document.getElementById('render-res-badge'),
+        racingLineBtns: document.querySelectorAll('[data-racing-line]'),
+        racingLineToggleBtns: document.querySelectorAll('[data-racing-line-toggle]'),
 
         hudTopProg: document.getElementById('hud-top-prog'),
         hudTopProgressFill: document.getElementById('hud-top-progress-fill'),
@@ -1772,6 +1774,22 @@
         this.el.lowSpecToggleBtns.forEach((btn) => {
           btn.addEventListener('click', () => {
             if (this.cb.onSelectLowSpec) this.cb.onSelectLowSpec(!this.lowSpecMode);
+            btn.blur();
+          });
+        });
+      }
+      if (this.el.racingLineBtns) {
+        this.el.racingLineBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (this.cb.onSelectRacingLine) this.cb.onSelectRacingLine(btn.dataset.racingLine === 'on');
+            btn.blur();
+          });
+        });
+      }
+      if (this.el.racingLineToggleBtns) {
+        this.el.racingLineToggleBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (this.cb.onToggleRacingLine) this.cb.onToggleRacingLine();
             btn.blur();
           });
         });
@@ -4021,6 +4039,25 @@
             lbl.textContent = on ? '저사양 ON' : '저사양';
           } else {
             btn.textContent = on ? '🔋 저사양 ON' : '🔋 저사양 OFF';
+          }
+        });
+      }
+    }
+
+    syncRacingLineButtons(visible) {
+      const on = visible !== false;
+      if (this.el.racingLineBtns) {
+        const target = on ? 'on' : 'off';
+        this.el.racingLineBtns.forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.racingLine === target);
+        });
+      }
+      if (this.el.racingLineToggleBtns) {
+        this.el.racingLineToggleBtns.forEach((btn) => {
+          btn.classList.toggle('active', on);
+          const lbl = btn.querySelector ? btn.querySelector('[data-racing-line-lbl]') : null;
+          if (lbl) {
+            lbl.textContent = on ? '주행라인' : '라인 OFF';
           }
         });
       }

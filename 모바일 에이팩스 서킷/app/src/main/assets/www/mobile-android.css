@@ -1239,7 +1239,8 @@ html.apex-mobile .opt-pane[data-opt-pane="graphics"].active {
   gap: 6px !important;
   align-content: start !important;
 }
-html.apex-mobile .opt-pane[data-opt-pane="graphics"] > .vol-ch-item:first-child {
+html.apex-mobile .opt-pane[data-opt-pane="graphics"] > .vol-ch-item:first-child,
+html.apex-mobile .opt-pane[data-opt-pane="graphics"] > .vol-ch-item:nth-child(4) {
   grid-column: 1 / -1 !important;
 }
 html.apex-mobile .vol-ch-item {
@@ -1248,6 +1249,10 @@ html.apex-mobile .vol-ch-item {
   flex-shrink: 0 !important;
   min-width: 0 !important;
   box-sizing: border-box !important;
+}
+html.apex-mobile .opt-pane[data-opt-pane="graphics"] > .vol-ch-item {
+  padding: 4px 9px !important;
+  gap: 3px !important;
 }
 html.apex-mobile .vol-ch-top {
   grid-template-columns: 24px minmax(0, 1fr) 40px !important;
@@ -1287,13 +1292,14 @@ html.apex-mobile .vol-ch-item .vol-ch-slider {
   height: 16px !important;
   margin: 0 !important;
 }
-html.apex-mobile .opt-pane[data-opt-pane="graphics"] > .vol-ch-item:first-child .speed-fx-head {
+html.apex-mobile .opt-pane[data-opt-pane="graphics"] > .vol-ch-item:first-child .speed-fx-head,
+html.apex-mobile .opt-pane[data-opt-pane="graphics"] > .vol-ch-item:nth-child(4) .speed-fx-head {
   flex-direction: row !important;
   align-items: baseline !important;
   justify-content: space-between !important;
   gap: 8px !important;
 }
-html.apex-mobile .opt-pane[data-opt-pane="graphics"] > .vol-ch-item:not(:first-child) .speed-fx-head {
+html.apex-mobile .opt-pane[data-opt-pane="graphics"] > .vol-ch-item:not(:first-child):not(:nth-child(4)) .speed-fx-head {
   flex-direction: column !important;
   align-items: stretch !important;
   gap: 2px !important;
