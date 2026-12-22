@@ -73,6 +73,8 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.changedToDown
 import kotlin.math.max
 import kotlin.math.min
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -127,6 +129,8 @@ fun GameTouchOverlay(
   onFinishEditMode: () -> Unit,
   onOpenSettings: () -> Unit,
   onReleaseAll: () -> Unit,
+  onPadBoundsChanged: (PadControlId, Rect) -> Unit = { _, _ -> },
+  onClearPadBounds: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val currentHaptics by rememberUpdatedState(uiState.hapticsEnabled)
@@ -176,6 +180,11 @@ fun GameTouchOverlay(
       modifier = Modifier.fillMaxSize(),
     ) {
       BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        DisposableEffect(Unit) {
+          onDispose {
+            onClearPadBounds()
+          }
+        }
         val density = LocalDensity.current
         val containerWidthPx = with(density) { maxWidth.toPx().coerceAtLeast(1f) }
         val containerHeightPx = with(density) { maxHeight.toPx().coerceAtLeast(1f) }
@@ -233,6 +242,7 @@ fun GameTouchOverlay(
           alpha = padAlpha,
           onSelect = onSelectControl,
           onDragFraction = onMoveControl,
+          onBoundsChanged = onPadBoundsChanged,
         ) {
           SteeringPadGroup(
             leftPressed = !isEditing && TouchControlKey.STEER_LEFT in uiState.pressedKeys,
@@ -270,6 +280,7 @@ fun GameTouchOverlay(
           alpha = padAlpha,
           onSelect = onSelectControl,
           onDragFraction = onMoveControl,
+          onBoundsChanged = onPadBoundsChanged,
         ) {
           PedalTouchButton(
             label = stringResource(R.string.label_brake),
@@ -305,6 +316,7 @@ fun GameTouchOverlay(
           alpha = padAlpha,
           onSelect = onSelectControl,
           onDragFraction = onMoveControl,
+          onBoundsChanged = onPadBoundsChanged,
         ) {
           PedalTouchButton(
             label = stringResource(R.string.label_gas),
@@ -340,6 +352,7 @@ fun GameTouchOverlay(
           alpha = padAlpha,
           onSelect = onSelectControl,
           onDragFraction = onMoveControl,
+          onBoundsChanged = onPadBoundsChanged,
         ) {
           PedalTouchButton(
             label = stringResource(R.string.label_drift),
@@ -405,12 +418,14 @@ private fun PositionedPadSlot(
   alpha: Float,
   onSelect: (PadControlId) -> Unit,
   onDragFraction: (PadControlId, Float, Float) -> Unit,
+  onBoundsChanged: (PadControlId, Rect) -> Unit = { _, _ -> },
   content: @Composable () -> Unit,
 ) {
   val curWidthPx by rememberUpdatedState(containerWidthPx)
   val curHeightPx by rememberUpdatedState(containerHeightPx)
   val curOnSelect by rememberUpdatedState(onSelect)
   val curOnDrag by rememberUpdatedState(onDragFraction)
+  val curOnBoundsChanged by rememberUpdatedState(onBoundsChanged)
 
   val leftPx = (placement.xFraction * containerWidthPx - widthPx / 2f)
     .coerceIn(4f, (containerWidthPx - widthPx - 4f).coerceAtLeast(4f))
@@ -444,6 +459,9 @@ private fun PositionedPadSlot(
   Box(
     modifier = Modifier
       .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
+      .onGloballyPositioned { coords ->
+        curOnBoundsChanged(id, coords.boundsInWindow())
+      }
       .alpha(alpha)
       .then(editModifier),
   ) {

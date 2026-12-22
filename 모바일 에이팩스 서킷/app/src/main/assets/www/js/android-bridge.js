@@ -80,6 +80,8 @@
   var padEditMode = false;
   var padEditOpenedAt = 0;
   var nativePadEditSynced = false;
+  var lastOverlayTapBtn = null;
+  var lastOverlayTapAt = 0;
 
   function clearFallbackPadEdit() {
     if (padEditMode && !nativePadEditSynced && (Date.now() - padEditOpenedAt) > 250) {
@@ -143,6 +145,50 @@
       setTimeout(function () {
         fireKey('keyup', code);
       }, 40);
+    },
+    handleOverlayTap: function (fx, fy) {
+      if (padEditMode) return false;
+      var raceHud = document.getElementById('race-hud');
+      if (raceHud && raceHud.classList.contains('hud-edit-mode')) return false;
+
+      var nx = Number(fx);
+      var ny = Number(fy);
+      if (!isFinite(nx) || !isFinite(ny)) return false;
+
+      var vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 0;
+      var vh = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 0;
+      if (vw <= 0 || vh <= 0) return false;
+
+      var x = Math.max(0, Math.min(vw - 1, nx * vw));
+      var y = Math.max(0, Math.min(vh - 1, ny * vh));
+      var hit = document.elementFromPoint(x, y);
+      if (!hit || !hit.closest) return false;
+
+      var btn = hit.closest('button, [role="button"]');
+      if (!btn || btn.disabled || btn.getAttribute('aria-disabled') === 'true') return false;
+
+      if (window.getComputedStyle) {
+        var style = window.getComputedStyle(btn);
+        if (
+          style &&
+          (style.display === 'none' ||
+            style.visibility === 'hidden' ||
+            style.pointerEvents === 'none' ||
+            parseFloat(style.opacity) === 0)
+        ) {
+          return false;
+        }
+      }
+
+      var now = Date.now();
+      if (btn === lastOverlayTapBtn && (now - lastOverlayTapAt) < 90) {
+        return false;
+      }
+      lastOverlayTapBtn = btn;
+      lastOverlayTapAt = now;
+
+      btn.click();
+      return true;
     },
     isInRaceMenuOpen: function () {
       return isVisible('hud-mobile-menu-backdrop');

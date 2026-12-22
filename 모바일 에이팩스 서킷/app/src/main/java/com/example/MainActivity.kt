@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
@@ -48,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -67,6 +69,7 @@ import com.example.game.GameAssetHandler
 import com.example.game.GameViewModel
 import com.example.game.GraphicsQuality
 import com.example.game.LoadStatus
+import com.example.game.PadControlId
 import com.example.game.TouchControlKey
 import com.example.game.WebScreenState
 import com.example.ui.GameSettingsDialog
@@ -80,18 +83,80 @@ import com.example.ui.theme.MyApplicationTheme
 
 class MainActivity : ComponentActivity() {
   private val viewModel: GameViewModel by viewModels()
+  private var activeWebView: WebView? = null
+  private val nativePadWindowRects = mutableMapOf<PadControlId, Rect>()
+  private var nativeTouchSlopPx: Float = 0f
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    nativeTouchSlopPx = 8f * resources.displayMetrics.density
     enableEdgeToEdge()
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     applyImmersiveSystemBars()
 
     setContent {
       MyApplicationTheme {
-        ApexCircuitHost(viewModel = viewModel)
+        ApexCircuitHost(
+          viewModel = viewModel,
+          onWebViewChanged = { activeWebView = it },
+          onPadBoundsChanged = { id, rect -> nativePadWindowRects[id] = rect },
+          onClearPadBounds = { nativePadWindowRects.clear() },
+        )
       }
     }
+  }
+
+  override fun onDestroy() {
+    activeWebView = null
+    nativePadWindowRects.clear()
+    super.onDestroy()
+  }
+
+  override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+    val ui = viewModel.uiState.value
+    val shouldForwardSecondary =
+      ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN &&
+        ui.shouldShowTouchPad &&
+        !ui.isPadEditMode &&
+        !ui.isHudEditMode &&
+        ui.pressedKeys.isNotEmpty()
+    val actionIdx = if (shouldForwardSecondary) ev.actionIndex else -1
+    val hasValidIdx = actionIdx in 0 until ev.pointerCount
+    val px = if (hasValidIdx) ev.getX(actionIdx) else 0f
+    val py = if (hasValidIdx) ev.getY(actionIdx) else 0f
+
+    val handled = super.dispatchTouchEvent(ev)
+
+    if (shouldForwardSecondary && hasValidIdx) {
+      val insidePad = nativePadWindowRects.values.any { rect ->
+        px >= rect.left - nativeTouchSlopPx &&
+          px <= rect.right + nativeTouchSlopPx &&
+          py >= rect.top - nativeTouchSlopPx &&
+          py <= rect.bottom + nativeTouchSlopPx
+      }
+      if (!insidePad) {
+        forwardSecondaryTapToWebView(px, py)
+      }
+    }
+    return handled
+  }
+
+  private fun forwardSecondaryTapToWebView(windowX: Float, windowY: Float) {
+    val wv = activeWebView ?: return
+    val w = wv.width
+    val h = wv.height
+    if (w <= 0 || h <= 0) return
+    val loc = IntArray(2)
+    wv.getLocationInWindow(loc)
+    val localX = windowX - loc[0]
+    val localY = windowY - loc[1]
+    if (localX < 0f || localX > w.toFloat() || localY < 0f || localY > h.toFloat()) return
+    val fx = (localX / w.toFloat()).coerceIn(0f, 1f)
+    val fy = (localY / h.toFloat()).coerceIn(0f, 1f)
+    wv.evaluateJavascript(
+      "window.ApexTouchInput && typeof window.ApexTouchInput.handleOverlayTap === 'function' && window.ApexTouchInput.handleOverlayTap($fx, $fy);",
+      null,
+    )
   }
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -140,11 +205,22 @@ private class ApexJsBridge(
 }
 
 @Composable
-private fun ApexCircuitHost(viewModel: GameViewModel) {
+private fun ApexCircuitHost(
+  viewModel: GameViewModel,
+  onWebViewChanged: (WebView?) -> Unit,
+  onPadBoundsChanged: (PadControlId, Rect) -> Unit,
+  onClearPadBounds: () -> Unit,
+) {
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
   var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+  DisposableEffect(Unit) {
+    onDispose {
+      onWebViewChanged(null)
+    }
+  }
 
   fun dispatchJsKey(code: String, down: Boolean) {
     val js = "window.ApexTouchInput && window.ApexTouchInput.setKey('$code', $down);"
@@ -293,6 +369,7 @@ private fun ApexCircuitHost(viewModel: GameViewModel) {
           onLoadError = { msg -> viewModel.onLoadError(msg) },
         ).also { wv ->
           webViewRef = wv
+          onWebViewChanged(wv)
           wv.loadUrl(GameAssetHandler.REMOTE_ENTRY_URL)
         }
       },
@@ -313,6 +390,8 @@ private fun ApexCircuitHost(viewModel: GameViewModel) {
       onFinishEditMode = { viewModel.setPadEditMode(false) },
       onOpenSettings = { viewModel.toggleSettingsDialog(true) },
       onReleaseAll = ::releaseAllJsKeys,
+      onPadBoundsChanged = onPadBoundsChanged,
+      onClearPadBounds = onClearPadBounds,
     )
 
     AnimatedVisibility(
