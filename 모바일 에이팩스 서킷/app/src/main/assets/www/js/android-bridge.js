@@ -275,6 +275,7 @@
 
   function detectGameScreen() {
     if (
+      isVisible('nickname-modal') ||
       isVisible('hud-mobile-menu-backdrop') ||
       isVisible('records-modal') ||
       isVisible('volume-mixer-modal') ||

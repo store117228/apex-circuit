@@ -427,6 +427,9 @@
         recModalHeading: document.getElementById('rec-modal-heading'),
         recMainTabs: document.querySelectorAll('[data-rec-tab]'),
         recTabTuning: document.getElementById('rec-tab-tuning'),
+        recTabCompare: document.getElementById('rec-tab-compare'),
+        recScopeBtns: document.querySelectorAll('[data-rec-scope]'),
+        recLbRefreshBtn: document.getElementById('rec-lb-refresh-btn'),
         recPaneLeaderboard: document.getElementById('rec-pane-leaderboard'),
         recPaneTuning: document.getElementById('rec-pane-tuning'),
         recPaneProfile: document.getElementById('rec-pane-profile'),
@@ -441,6 +444,12 @@
         recThisCar: document.getElementById('rec-this-car'),
         recThisTime: document.getElementById('rec-this-time'),
         recThisThumb: document.getElementById('rec-this-thumb'),
+        nickModal: document.getElementById('nickname-modal'),
+        nickModalClose: document.getElementById('nick-modal-close'),
+        nickModalForm: document.getElementById('nick-modal-form'),
+        nickModalInput: document.getElementById('nick-modal-input'),
+        nickModalErr: document.getElementById('nick-modal-err'),
+        nickModalSkip: document.getElementById('nick-modal-skip'),
         recProfCarList: document.getElementById('rec-prof-car-list'),
         recProfSvg: document.getElementById('rec-prof-svg'),
         recProfBadges: document.getElementById('rec-prof-badges'),
@@ -1299,13 +1308,16 @@
       // ================= RECORDS HALL MODAL CONTROLS (v20.0) =================
       this.recState = {
         tab: 'leaderboard',
+        lbScope: 'global',
         trackId: 'apex_gp',
         group: 'all',
         profileCarId: 'gtr',
         vsCarA: 'gtr',
         vsCarB: 'm4',
         vsTrackId: 'apex_gp',
-        expandedCarId: null
+        expandedCarId: null,
+        expandedGlobalKey: null,
+        _lbReqSeq: 0
       };
 
       this.openRecordsModal = (opts) => {
@@ -1313,6 +1325,7 @@
         const o = opts || {};
         const curState = this._lastUiState || this._lastTitleState || {};
         if (o.tab) this.recState.tab = o.tab;
+        if (o.lbScope === 'global' || o.lbScope === 'local') this.recState.lbScope = o.lbScope;
         if (o.trackId) {
           this.recState.trackId = o.trackId;
           this.recState.vsTrackId = o.trackId;
@@ -1338,13 +1351,18 @@
           if (alt) this.recState.vsCarB = alt.id;
         }
         this.recState.expandedCarId = null;
+        this.recState.expandedGlobalKey = null;
         const inRacePause = !!o.fromDriving;
         this.recState.fromDriving = inRacePause;
         this.recState.canShowTaResult = !!o.canShowTaResult;
         if (!inRacePause && this.recState.tab === 'tuning') {
           this.recState.tab = 'leaderboard';
         }
+        if (inRacePause && this.recState.tab === 'compare') {
+          this.recState.tab = 'profile';
+        }
         if (this.el.recTabTuning) this.el.recTabTuning.classList.toggle('hidden', !inRacePause);
+        if (this.el.recTabCompare) this.el.recTabCompare.classList.toggle('hidden', inRacePause);
         if (this.el.recFootDriveRow) this.el.recFootDriveRow.classList.toggle('hidden', !inRacePause);
         if (this.el.recResumeBtn) this.el.recResumeBtn.classList.toggle('hidden', !inRacePause);
         if (this.el.recTaResultBtn) this.el.recTaResultBtn.classList.toggle('hidden', !(inRacePause && this.recState.canShowTaResult));
@@ -1352,7 +1370,7 @@
         if (this.el.recFootHint) {
           this.el.recFootHint.textContent = inRacePause
             ? 'Esc: 주행 재개 (3·2·1) · 차고 이동은 버튼 클릭'
-            : '기록은 브라우저에 영구 저장됩니다 · Esc 닫기';
+            : '기록은 브라우저 및 글로벌 랭킹 서버에 저장됩니다 · Esc 닫기';
         }
         this._populateRecordSelects();
         this.renderRecordsModal();
@@ -1425,11 +1443,100 @@
       if (this.el.recMainTabs) {
         this.el.recMainTabs.forEach((btn) => {
           btn.addEventListener('click', () => {
-            this.recState.tab = btn.dataset.recTab || 'leaderboard';
+            const nextTab = btn.dataset.recTab || 'leaderboard';
+            if (this.recState.fromDriving && nextTab === 'compare') return;
+            this.recState.tab = nextTab;
             this.renderRecordsModal();
           });
         });
       }
+      if (this.el.recScopeBtns) {
+        this.el.recScopeBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            this.recState.lbScope = btn.dataset.recScope === 'local' ? 'local' : 'global';
+            this.recState.expandedCarId = null;
+            this.recState.expandedGlobalKey = null;
+            this.renderRecordsLeaderboard(false);
+          });
+        });
+      }
+      if (this.el.recLbRefreshBtn) {
+        this.el.recLbRefreshBtn.addEventListener('click', () => {
+          this.recState.lbScope = 'global';
+          this.renderRecordsLeaderboard(true);
+          this.el.recLbRefreshBtn.blur();
+        });
+      }
+      this.syncDriverNicknameUI = () => {
+        if (ApexGP.Leaderboard && ApexGP.Leaderboard.syncNickElements) {
+          ApexGP.Leaderboard.syncNickElements(ApexGP.Leaderboard.getNickname(true) || 'DRIVER');
+        }
+      };
+      this.openNicknameModal = (opts) => {
+        if (!this.el.nickModal) return;
+        const o = opts || {};
+        const allowClose = !o.required;
+        if (this.el.nickModalClose) this.el.nickModalClose.classList.toggle('hidden', !allowClose);
+        if (this.el.nickModalSkip) this.el.nickModalSkip.classList.toggle('hidden', !allowClose);
+        if (this.el.nickModalErr) this.el.nickModalErr.classList.add('hidden');
+        if (this.el.nickModalInput) {
+          const cur = ApexGP.Leaderboard ? ApexGP.Leaderboard.getNickname(true) : '';
+          this.el.nickModalInput.value = cur;
+        }
+        this.el.nickModal.classList.remove('hidden');
+        setTimeout(() => {
+          if (this.el.nickModalInput && this.el.nickModalInput.focus) this.el.nickModalInput.focus();
+        }, 60);
+      };
+      this.closeNicknameModal = () => {
+        if (this.el.nickModal) this.el.nickModal.classList.add('hidden');
+      };
+      this.isNicknameModalOpen = () => !!(this.el.nickModal && !this.el.nickModal.classList.contains('hidden'));
+      document.querySelectorAll('[data-open-nickname]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.openNicknameModal({ required: false });
+          if (btn.blur) btn.blur();
+        });
+      });
+      if (this.el.nickModalClose) {
+        this.el.nickModalClose.addEventListener('click', () => this.closeNicknameModal());
+      }
+      if (this.el.nickModalSkip) {
+        this.el.nickModalSkip.addEventListener('click', () => this.closeNicknameModal());
+      }
+      if (this.el.nickModal) {
+        this.el.nickModal.addEventListener('click', (e) => {
+          const canClose = this.el.nickModalClose && !this.el.nickModalClose.classList.contains('hidden');
+          if (e.target === this.el.nickModal && canClose) this.closeNicknameModal();
+        });
+      }
+      if (this.el.nickModalForm) {
+        this.el.nickModalForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const raw = this.el.nickModalInput ? this.el.nickModalInput.value : '';
+          const clean = ApexGP.Leaderboard ? ApexGP.Leaderboard.sanitizeNickname(raw) : String(raw || '').trim().slice(0, 16);
+          if (!clean) {
+            if (this.el.nickModalErr) this.el.nickModalErr.classList.remove('hidden');
+            return;
+          }
+          if (this.el.nickModalErr) this.el.nickModalErr.classList.add('hidden');
+          if (ApexGP.Leaderboard) {
+            ApexGP.Leaderboard.setNickname(clean);
+          } else {
+            try {
+              localStorage.setItem('apex_circuit_mp_nickname_v1', clean);
+              localStorage.setItem('apex_circuit_nick_onboarded_v1', '1');
+            } catch (err) {}
+          }
+          this.closeNicknameModal();
+          this.showToast(`🏁 드라이버 등록: ${clean}`);
+          if (this.isRecordsModalOpen && this.isRecordsModalOpen() && this.recState.tab === 'leaderboard') {
+            this.renderRecordsLeaderboard(true);
+          }
+        });
+      }
+      this.syncDriverNicknameUI();
       if (this.el.recGroupTabs) {
         this.el.recGroupTabs.forEach((btn) => {
           btn.addEventListener('click', () => {
@@ -3363,7 +3470,11 @@
 
     renderRecordsModal() {
       if (!ApexGP.Records) return;
-      const tab = this.recState.tab || 'leaderboard';
+      let tab = this.recState.tab || 'leaderboard';
+      if (this.recState.fromDriving && tab === 'compare') {
+        tab = 'profile';
+        this.recState.tab = 'profile';
+      }
       if (this.el.recMainTabs) {
         this.el.recMainTabs.forEach((b) => b.classList.toggle('active', b.dataset.recTab === tab));
       }
@@ -3377,7 +3488,7 @@
         if (this.el.recModalHeading) this.el.recModalHeading.textContent = '차량 정보 · 피트 튜닝';
         if (this.cb.onSyncTuningView) this.cb.onSyncTuningView();
       } else if (tab === 'leaderboard') {
-        this.renderRecordsLeaderboard();
+        this.renderRecordsLeaderboard(false);
       } else if (tab === 'profile') {
         this.renderRecordsProfile();
       } else {
@@ -3385,16 +3496,34 @@
       }
     }
 
-    renderRecordsLeaderboard() {
+    _updateRecThisBar(tagText, carObj, timeSec, subText) {
+      if (!this.el.recCurrentRunBar) return;
+      const show = !!(carObj && isFinite(timeSec) && timeSec > 0);
+      this.el.recCurrentRunBar.classList.toggle('hidden', !show);
+      if (!show) return;
+      const tagEl = this.el.recCurrentRunBar.querySelector('.rec-this-tag');
+      if (tagEl) tagEl.textContent = tagText || '이번';
+      if (this.el.recThisGroup) {
+        this.el.recThisGroup.textContent = subText || `${(carObj.group || '').toUpperCase()} · ${carObj.drivetrain}`;
+      }
+      if (this.el.recThisCar) this.el.recThisCar.textContent = carObj.name;
+      if (this.el.recThisTime) this.el.recThisTime.textContent = formatTime(timeSec);
+      if (this.el.recThisThumb) {
+        this.el.recThisThumb.innerHTML = buildCarThumbSVG(carObj, carObj.defaultColor);
+      }
+    }
+
+    renderRecordsLeaderboard(forceRefresh) {
       if (!ApexGP.Records || !this.el.recLbList) return;
       const trackId = this.recState.trackId;
       const group = this.recState.group || 'all';
+      const scope = this.recState.lbScope === 'local' ? 'local' : 'global';
       const track = ApexGP.Tracks && ApexGP.Tracks.get(trackId);
       const curState = this._lastUiState || this._lastTitleState || {};
       const activeCarId = curState.carId || null;
 
       if (this.el.recModalHeading && track) {
-        this.el.recModalHeading.textContent = track.name;
+        this.el.recModalHeading.textContent = `${track.name}${scope === 'global' ? ' · 글로벌' : ''}`;
       }
       if (this.el.recTrackSelect && this.el.recTrackSelect.value !== trackId) {
         this.el.recTrackSelect.value = trackId;
@@ -3402,7 +3531,147 @@
       if (this.el.recGroupTabs) {
         this.el.recGroupTabs.forEach((b) => b.classList.toggle('active', b.dataset.recGroup === group));
       }
+      if (this.el.recScopeBtns) {
+        this.el.recScopeBtns.forEach((b) => b.classList.toggle('active', b.dataset.recScope === scope));
+      }
+      if (this.syncDriverNicknameUI) this.syncDriverNicknameUI();
 
+      if (scope === 'global' && ApexGP.Leaderboard && ApexGP.Leaderboard.fetchTrackLeaderboard) {
+        const reqSeq = (this.recState._lbReqSeq = (this.recState._lbReqSeq || 0) + 1);
+        const grpTxt = group === 'all' ? '전체' : group === 'extreme' ? '익스트림' : group === 'performance' ? '퍼포먼스' : '스탠다드';
+        this.el.recLbList.innerHTML = `<div class="rec-lb-empty">🌐 글로벌 랭킹 불러오는 중...</div>`;
+
+        ApexGP.Leaderboard.fetchTrackLeaderboard(trackId, group, !!forceRefresh).then((res) => {
+          if (reqSeq !== this.recState._lbReqSeq) return;
+          if (this.recState.tab !== 'leaderboard' || this.recState.lbScope !== 'global') return;
+          if (!res || !res.ok) {
+            this.el.recLbList.innerHTML = `
+              <div class="rec-lb-empty">
+                ⚠️ 글로벌 랭킹 서버에 연결할 수 없습니다.<br />
+                <span style="font-size:11.5px;opacity:0.8;">(${this._escapeHtml((res && res.error) || 'offline')})</span><br />
+                <button type="button" class="rec-offline-btn" data-switch-local>👤 내 기록 보기</button>
+              </div>
+            `;
+            const sw = this.el.recLbList.querySelector('[data-switch-local]');
+            if (sw) {
+              sw.addEventListener('click', () => {
+                this.recState.lbScope = 'local';
+                this.renderRecordsLeaderboard(false);
+              });
+            }
+            const lastRun = ApexGP.Records.getLastRun();
+            if (lastRun && lastRun.trackId === trackId && ApexGP.Cars) {
+              this._updateRecThisBar('이번', ApexGP.Cars.get(lastRun.carId), lastRun.lapTime);
+            } else if (this.el.recCurrentRunBar) {
+              this.el.recCurrentRunBar.classList.add('hidden');
+            }
+            return;
+          }
+
+          const entries = res.entries || [];
+          if (entries.length === 0) {
+            this.el.recLbList.innerHTML = `
+              <div class="rec-lb-empty">
+                🏁 <b>${this._escapeHtml(track ? track.name : trackId)}</b> (${grpTxt})에 아직 글로벌 기록이 없습니다.<br />
+                순정 물리로 랩을 완주하면 내 기록이 자동으로 서버에 등록됩니다!
+              </div>
+            `;
+          } else {
+            const grpLblMap = { extreme: 'EXTREME', performance: 'PERFORMANCE', standard: 'STANDARD' };
+            this.el.recLbList.innerHTML = entries
+              .map((r) => {
+                const car = ApexGP.Cars ? ApexGP.Cars.get(r.carId) : null;
+                if (!car) return '';
+                const rowKey = `${r.playerTag || r.nickname}|${r.carId}|${r.rank}`;
+                const isExp = this.recState.expandedGlobalKey === rowKey;
+                const rCls = r.rank === 1 ? 'r1' : r.rank === 2 ? 'r2' : r.rank === 3 ? 'r3' : '';
+                const secs = Array.isArray(r.sectors) ? r.sectors : [null, null, null];
+                const s1 = secs[0] ? formatTime(secs[0]) : '--';
+                const s2 = secs[1] ? formatTime(secs[1]) : '--';
+                const s3 = secs[2] ? formatTime(secs[2]) : '--';
+                const setup = r.setup || {};
+                const setupStr = [setup.ecu || 'stock', setup.tire || 'stock', setup.manualGear ? 'MT' : 'AT', setup.tcsEnabled === false ? 'TCS OFF' : 'TCS ON'].join(' · ');
+                const gapHtml = r.rank === 1 ? '<span class="rec-gap-txt leader">LEADER</span>' : `<span class="rec-gap-txt">+${Number(r.gapSec || 0).toFixed(3)}s</span>`;
+                const platLbl = r.platform === 'mobile' ? 'MOBILE' : 'PC';
+                return `
+                  <div class="rec-lb-item${r.isMe ? ' is-current' : ''}${isExp ? ' expanded' : ''}" data-glb-key="${this._escapeHtml(rowKey)}">
+                    <div class="rec-lb-row" data-glb-toggle="${this._escapeHtml(rowKey)}">
+                      <div class="rec-rank-block ${rCls}">${r.rank}</div>
+                      <div class="rec-car-info">
+                        <div class="rec-driver-row">
+                          <span class="rec-driver-name">${this._escapeHtml(r.nickname || 'DRIVER')}</span>
+                          ${r.isMe ? '<span class="rec-me-tag">ME</span>' : ''}
+                          <span class="rec-plat-tag ${r.platform === 'mobile' ? 'mobile' : 'pc'}">${platLbl}</span>
+                          ${r.clean ? '<span class="rec-clean-tag">CLEAN</span>' : ''}
+                        </div>
+                        <div class="rec-car-sub">
+                          <span>${car.name} · ${grpLblMap[car.group] || ''} · ${car.drivetrain}</span>
+                        </div>
+                      </div>
+                      <div class="rec-time-col">
+                        <div class="rec-time-pill">${formatTime(r.lapTime)}</div>
+                        ${gapHtml}
+                      </div>
+                      <div class="rec-car-thumb">${buildCarThumbSVG(car, car.defaultColor)}</div>
+                    </div>
+                    <div class="rec-lb-detail">
+                      <div class="rec-detail-metrics">
+                        <span>S1 <b>${s1}</b></span>
+                        <span>S2 <b>${s2}</b></span>
+                        <span>S3 <b>${s3}</b></span>
+                        <span>최고속 <b>${r.topSpeedKmh || 0}km/h</b></span>
+                        <span>셋업 <b>${setupStr}</b></span>
+                      </div>
+                      <div class="rec-detail-actions">
+                        <button type="button" class="rec-mini-btn" data-lb-challenge="${r.carId}">▶ 이 차량으로 도전</button>
+                      </div>
+                    </div>
+                  </div>
+                `;
+              })
+              .join('');
+
+            this.el.recLbList.querySelectorAll('[data-glb-toggle]').forEach((el) => {
+              el.addEventListener('click', () => {
+                const k = el.dataset.glbToggle;
+                this.recState.expandedGlobalKey = this.recState.expandedGlobalKey === k ? null : k;
+                this.renderRecordsLeaderboard(false);
+              });
+            });
+            this.el.recLbList.querySelectorAll('[data-lb-challenge]').forEach((btn) => {
+              btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const cid = btn.dataset.lbChallenge;
+                this.closeRecordsModal(true);
+                if (this.cb.onSelectTrackAndCar) {
+                  this.cb.onSelectTrackAndCar(trackId, cid, true);
+                }
+              });
+            });
+          }
+
+          if (res.myBest && ApexGP.Cars) {
+            const myCar = ApexGP.Cars.get(res.myBest.carId);
+            this._updateRecThisBar(
+              `내 #${res.myBest.rank}`,
+              myCar,
+              res.myBest.lapTime,
+              `${res.myBest.nickname} · ${(myCar && myCar.group ? myCar.group.toUpperCase() : '')} · ${res.myBest.clean ? 'CLEAN' : 'RECORD'}`
+            );
+          } else {
+            const lastRun = ApexGP.Records.getLastRun();
+            if (lastRun && lastRun.trackId === trackId && ApexGP.Cars) {
+              this._updateRecThisBar('이번', ApexGP.Cars.get(lastRun.carId), lastRun.lapTime);
+            } else if (this.el.recCurrentRunBar) {
+              this.el.recCurrentRunBar.classList.add('hidden');
+            }
+          }
+        });
+        return;
+      }
+
+      // Local personal records view
+      this.recState._lbReqSeq = (this.recState._lbReqSeq || 0) + 1;
       const rows = ApexGP.Records.getTrackLeaderboard(trackId, group);
       if (rows.length === 0) {
         const grpTxt = group === 'all' ? '이 서킷' : group === 'extreme' ? '익스트림 그룹' : group === 'performance' ? '퍼포먼스 그룹' : '스탠다드 그룹';
@@ -3466,7 +3735,7 @@
           el.addEventListener('click', () => {
             const cid = el.dataset.lbToggle;
             this.recState.expandedCarId = this.recState.expandedCarId === cid ? null : cid;
-            this.renderRecordsLeaderboard();
+            this.renderRecordsLeaderboard(false);
           });
         });
         this.el.recLbList.querySelectorAll('[data-lb-challenge]').forEach((btn) => {
@@ -3485,7 +3754,7 @@
             const cid = btn.dataset.lbDelete;
             ApexGP.Records.deleteCarTrackRecord(trackId, cid);
             this.recState.expandedCarId = null;
-            this.renderRecordsLeaderboard();
+            this.renderRecordsLeaderboard(false);
             if (this.cb.onRecordsChanged) this.cb.onRecordsChanged();
             this.showToast('해당 차량 기록을 삭제했습니다');
           });
@@ -3495,19 +3764,10 @@
       // Sticky Bottom "이번" Comparison Bar (shows latest run on this track)
       const lastRun = ApexGP.Records.getLastRun();
       const showThis = !!(lastRun && lastRun.trackId === trackId && ApexGP.Cars);
-      if (this.el.recCurrentRunBar) {
-        this.el.recCurrentRunBar.classList.toggle('hidden', !showThis);
-        if (showThis) {
-          const runCar = ApexGP.Cars.get(lastRun.carId);
-          if (this.el.recThisGroup && runCar) {
-            this.el.recThisGroup.textContent = `${(runCar.group || '').toUpperCase()} · ${runCar.drivetrain}`;
-          }
-          if (this.el.recThisCar && runCar) this.el.recThisCar.textContent = runCar.name;
-          if (this.el.recThisTime) this.el.recThisTime.textContent = formatTime(lastRun.lapTime);
-          if (this.el.recThisThumb && runCar) {
-            this.el.recThisThumb.innerHTML = buildCarThumbSVG(runCar, runCar.defaultColor);
-          }
-        }
+      if (showThis) {
+        this._updateRecThisBar('이번', ApexGP.Cars.get(lastRun.carId), lastRun.lapTime);
+      } else if (this.el.recCurrentRunBar) {
+        this.el.recCurrentRunBar.classList.add('hidden');
       }
     }
 

@@ -451,9 +451,51 @@
         color: #e0f2fe;
       }
     }
+    .btn-teal { background: linear-gradient(90deg, #0d9488, #14b8a6); border-color: #2dd4bf; color: #042f2e; font-weight: 900; }
+    .btn-teal:hover:not(:disabled) { background: linear-gradient(90deg, #14b8a6, #2dd4bf); color: #022c22; }
+    .studio-auth-gate {
+      position: fixed; inset: 0; z-index: 9999;
+      background: rgba(5, 8, 15, 0.96);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .studio-auth-gate.hidden { display: none; }
+    .studio-auth-card {
+      width: 100%; max-width: 360px; max-height: 92vh; overflow-y: auto;
+      background: #101623; border: 1px solid #2b374d; border-radius: 14px; padding: 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .studio-auth-title { font-size: 16px; font-weight: 900; color: #f8fafc; letter-spacing: -0.2px; }
+    .studio-auth-sub { font-size: 12px; color: #94a3b8; }
+    .studio-auth-form { display: flex; flex-direction: column; gap: 10px; }
+    .studio-auth-input {
+      width: 100%; padding: 10px 12px; border-radius: 9px;
+      border: 1px solid #334155; background: #070b12; color: #f8fafc;
+      font-size: 15px; font-weight: 700; letter-spacing: 0.14em; outline: none;
+    }
+    .studio-auth-input:focus { border-color: #2dd4bf; box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.22); }
+    .studio-auth-err { min-height: 16px; font-size: 11.5px; font-weight: 700; color: #f87171; }
+    .studio-auth-actions { display: flex; align-items: center; gap: 8px; }
+    .studio-auth-actions button { flex: 1; justify-content: center; padding: 9px 12px; }
+    .studio-auth-actions .link-btn { justify-content: center; padding: 9px 12px; }
   </style>
 </head>
 <body>
+<div class="studio-auth-gate" id="studioAuthGate" role="dialog" aria-modal="true" aria-labelledby="studioAuthTitle">
+  <div class="studio-auth-card">
+    <div class="studio-auth-title" id="studioAuthTitle">🔒 APEX ENGINE STUDIO</div>
+    <div class="studio-auth-sub">관리자 비밀번호를 입력하세요</div>
+    <form class="studio-auth-form" id="studioAuthForm">
+      <input id="studioAuthInput" class="studio-auth-input" type="password" inputmode="numeric" autocomplete="off" maxlength="16" placeholder="비밀번호 입력" />
+      <div id="studioAuthErr" class="studio-auth-err"></div>
+      <div class="studio-auth-actions">
+        <button type="submit" class="btn-teal">잠금 해제</button>
+        <a href="index.html" class="link-btn">← 게임으로</a>
+      </div>
+    </form>
+  </div>
+</div>
 <div class="app">
   <!-- CLEAN HEADER -->
   <header class="topbar">
@@ -473,6 +515,7 @@
     <div class="top-actions">
       <button class="btn-green" id="btnApplyAll">🚀 즉시 적용</button>
       <button class="btn-blue" id="btnSaveJs">💾 JS 저장</button>
+      <button class="btn-teal" id="btnCopyDiff" title="기본 설정 대비 변경된 항목만 JSON으로 복사합니다">📋 변경분 복사</button>
       <button class="btn-purple" id="btnExportModal">📦 내보내기/불러오기</button>
       <button id="btnResetAll">↩️ 전체 초기화</button>
       <a href="index.html" class="link-btn btn-back-game">← 게임으로 복귀</a>
@@ -3587,7 +3630,12 @@
     setS('sMixInt', 'vMixInt', p.rev.mix.intake, pct); setS('sMixSpace', 'vMixSpace', p.rev.mix.space, pct);
   }
 
-  function ensureSound() { if (activeTab === 'sound' && !soundMutedByUser && !synth.isRunning) synth.start(activeCarId, soundMap[activeCarId]); }
+  const STUDIO_AUTH_KEY = 'apex_studio_unlocked_v1';
+  const STUDIO_PASSCODE = '4012';
+  let studioUnlocked = false;
+  try { studioUnlocked = sessionStorage.getItem(STUDIO_AUTH_KEY) === '1'; } catch (e) {}
+
+  function ensureSound() { if (studioUnlocked && activeTab === 'sound' && !soundMutedByUser && !synth.isRunning) synth.start(activeCarId, soundMap[activeCarId]); }
   const wireS = (id, fn) => {
     const el = document.getElementById(id); if (!el) return;
     el.oninput = (e) => { ensureSound(); fn(parseFloat(e.target.value)); modifiedCars.add(activeCarId); syncSoundUI(); renderGarage(); scheduleAutoSync('sound', false); };
@@ -3675,6 +3723,7 @@
   const vpSlotDesign = document.getElementById('vpSlotDesign');
 
   const switchTab = (tab) => {
+    if (!studioUnlocked) return;
     activeTab = tab;
     ['Vehicle', 'Design', 'Physics', 'Sound'].forEach((n) => {
       const k = n.toLowerCase();
@@ -3783,8 +3832,146 @@
     rd.readAsText(f); impIn.value = '';
   };
 
+  function computeDeepDiff(base, curr) {
+    if (typeof base === 'number' && typeof curr === 'number') {
+      if (isFinite(base) && isFinite(curr) && Math.abs(base - curr) <= 1e-6) return undefined;
+      return curr;
+    }
+    if (Object.is(base, curr)) return undefined;
+    if (Array.isArray(base) || Array.isArray(curr)) {
+      if (Array.isArray(base) && Array.isArray(curr) && base.length === curr.length) {
+        let same = true;
+        for (let i = 0; i < base.length; i++) {
+          if (computeDeepDiff(base[i], curr[i]) !== undefined) { same = false; break; }
+        }
+        if (same) return undefined;
+      }
+      return Array.isArray(curr) ? curr.slice() : curr;
+    }
+    const isPlain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+    if (!isPlain(base) || !isPlain(curr)) return curr;
+    const keys = new Set(Object.keys(base).concat(Object.keys(curr)));
+    const out = {};
+    let changed = false;
+    keys.forEach((k) => {
+      if (!Object.prototype.hasOwnProperty.call(curr, k)) {
+        out[k] = null;
+        changed = true;
+        return;
+      }
+      const d = computeDeepDiff(base[k], curr[k]);
+      if (d !== undefined) {
+        out[k] = d;
+        changed = true;
+      }
+    });
+    return changed ? out : undefined;
+  }
+
+  function buildNormalizedSoundExport(srcMap) {
+    const out = {};
+    APEX_CARS.forEach((car) => {
+      const p = normalizeSoundEntry(car.id, srcMap && srcMap[car.id]);
+      out[car.id] = {
+        id: car.id, name: car.name, soundType: car.soundType,
+        idleDonor: p.idleDonor, idleSoundType: p.idleSoundType,
+        induction: car.induction, redline: car.redline,
+        idle: Object.assign({}, p.idle, { pitchMult: Number(Math.pow(2, p.idle.pitchSemis / 12).toFixed(4)) }),
+        rev: Object.assign({}, p.rev, { pitchMult: Number(Math.pow(2, p.rev.pitchSemis / 12).toFixed(4)) }),
+        crossfade: { spanRpm: p.crossfade.spanRpm, curveMode: numToCurve(p.crossfade.curveMode), throttleAssist: p.crossfade.throttleAssist }
+      };
+    });
+    return out;
+  }
+
+  function buildStudioDiffPayload() {
+    const out = {};
+    const carsDiff = computeDeepDiff(ApexGP.FileCarSpecs || {}, ApexGP.exportAllCurrentSpecs ? ApexGP.exportAllCurrentSpecs() : {});
+    if (carsDiff && Object.keys(carsDiff).length > 0) out.cars = carsDiff;
+    const physDiff = computeDeepDiff(bundledPhysicsDefaults || {}, physConfig || {});
+    if (physDiff && Object.keys(physDiff).length > 0) out.physics = physDiff;
+    const soundDiff = computeDeepDiff(buildNormalizedSoundExport(bundledSoundDefaults), buildSoundExportMap());
+    if (soundDiff && Object.keys(soundDiff).length > 0) out.sound = soundDiff;
+    return out;
+  }
+  window.__apexBuildStudioDiff = buildStudioDiffPayload;
+
+  async function copyTextWithFallback(txt) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try { await navigator.clipboard.writeText(txt); return true; } catch (e) {}
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return !!ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  const btnCopyDiff = document.getElementById('btnCopyDiff');
+  if (btnCopyDiff) {
+    btnCopyDiff.onclick = async () => {
+      if (!studioUnlocked) return;
+      const diffObj = buildStudioDiffPayload();
+      const secs = Object.keys(diffObj);
+      if (secs.length === 0) {
+        showToast('변경된 항목이 없습니다 (순정 상태)');
+        return;
+      }
+      const txt = JSON.stringify(diffObj, null, 2);
+      const copied = await copyTextWithFallback(txt);
+      if (copied) {
+        showToast(`📋 변경분 JSON 복사 완료! (${secs.join(', ')})`);
+      } else {
+        const ta = document.getElementById('exportTextarea');
+        if (ta) ta.value = txt;
+        const modal = document.getElementById('exportModal');
+        if (modal) modal.classList.add('open');
+        showToast('⚠️ 자동 복사 실패 — 창에서 직접 복사하세요');
+      }
+    };
+  }
+
+  const studioAuthGate = document.getElementById('studioAuthGate');
+  const studioAuthForm = document.getElementById('studioAuthForm');
+  const studioAuthInput = document.getElementById('studioAuthInput');
+  const studioAuthErr = document.getElementById('studioAuthErr');
+  if (studioAuthGate) {
+    if (studioUnlocked) {
+      studioAuthGate.classList.add('hidden');
+    } else {
+      studioAuthGate.classList.remove('hidden');
+      setTimeout(() => { if (studioAuthInput) studioAuthInput.focus(); }, 60);
+    }
+  }
+  if (studioAuthForm) {
+    studioAuthForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = String((studioAuthInput && studioAuthInput.value) || '').trim();
+      if (val === STUDIO_PASSCODE) {
+        studioUnlocked = true;
+        try { sessionStorage.setItem(STUDIO_AUTH_KEY, '1'); } catch (err) {}
+        if (studioAuthErr) studioAuthErr.textContent = '';
+        if (studioAuthGate) studioAuthGate.classList.add('hidden');
+        showToast('🔓 스튜디오 잠금 해제 완료');
+      } else {
+        if (studioAuthErr) studioAuthErr.textContent = '비밀번호가 올바르지 않습니다.';
+        if (studioAuthInput) { studioAuthInput.focus(); studioAuthInput.select(); }
+      }
+    });
+  }
+
   window.addEventListener('keydown', (e) => {
-    if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+    if (!studioUnlocked) return;
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
     if (activeTab === 'sound') {
       if (e.code === 'Space') { e.preventDefault(); setKeyThr(1); }
       if (e.code === 'KeyD') trans.shiftUp(false);
@@ -3793,6 +3980,7 @@
     }
   });
   window.addEventListener('keyup', (e) => {
+    if (!studioUnlocked) return;
     if (activeTab === 'sound' && e.code === 'Space') setKeyThr(0);
   });
 

@@ -1,0 +1,7 @@
+.git/
+.env*
+*.log
+*.md
+firestore.rules
+firebase-blueprint.json
+.firebaserc

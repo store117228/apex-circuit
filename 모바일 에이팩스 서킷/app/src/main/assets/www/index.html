@@ -27,6 +27,7 @@
           <span class="version-pill" title="현재 빌드 버전">v30.1</span>
         </div>
         <div class="title-top-right">
+          <button type="button" id="title-driver-pill" class="driver-pill-btn" data-open-nickname title="드라이버 닉네임 변경">👤 <span data-driver-nick>DRIVER</span></button>
           <button type="button" id="title-records-btn" class="records-link-btn" data-open-records title="서킷별 차량 순위표 · 차량 프로필 · 기록 비교">🏆 기록실</button>
           <a href="engine-studio.html" target="_blank" class="studio-link-btn" title="사운드 · 드리프트 · 차량 제원 통합 스튜디오">🛠️ 엔진 스튜디오</a>
           <button type="button" id="title-lowspec-btn" class="lowspec-quick-btn" data-low-spec-toggle title="저사양 모드 켜기/끄기 (노트북 최적화)">🔋 저사양 OFF</button>
@@ -271,13 +272,6 @@
             </div>
 
             <div class="paint-rev-row">
-              <div>
-                <div class="section-label">시그니처 에디션 컬러</div>
-                <div id="car-signature-color" class="signature-color-chip">
-                  <span id="car-signature-color-dot" class="sig-color-dot"></span>
-                  <span id="car-signature-color-name" class="sig-color-name">시그니처 컬러</span>
-                </div>
-              </div>
               <button id="garage-rev-btn" type="button" class="rev-btn" title="스페이스바(Space) 또는 마우스를 누르고 있는 동안 배기음이 재생됩니다">
                 🔥 REV(space)
               </button>
@@ -789,7 +783,7 @@
           <button type="button" class="rec-mtab active" data-rec-tab="leaderboard">🏁 트랙 순위표</button>
           <button type="button" class="rec-mtab hidden" id="rec-tab-tuning" data-rec-tab="tuning">🔧 차량 · 튜닝</button>
           <button type="button" class="rec-mtab" data-rec-tab="profile">🚗 차량 프로필</button>
-          <button type="button" class="rec-mtab" data-rec-tab="compare">⚡ 차량 VS 비교</button>
+          <button type="button" class="rec-mtab" id="rec-tab-compare" data-rec-tab="compare">⚡ 차량 VS 비교</button>
         </div>
         <button type="button" id="records-modal-close" class="vol-close-btn" title="닫기 (Esc)">✕</button>
       </div>
@@ -797,6 +791,16 @@
       <!-- TAB 1: TRACK LEADERBOARD (Reference image_46b927.jpg style) -->
       <div id="rec-pane-leaderboard" class="rec-pane active">
         <div class="rec-lb-toolbar">
+          <div id="rec-lb-scope-bar" class="rec-lb-scope-bar">
+            <div class="rec-scope-group">
+              <button type="button" class="rec-scope-btn active" data-rec-scope="global">🌐 글로벌 랭킹</button>
+              <button type="button" class="rec-scope-btn" data-rec-scope="local">👤 내 기록</button>
+            </div>
+            <div class="rec-scope-actions">
+              <button type="button" id="rec-lb-nick-btn" class="rec-scope-nick" data-open-nickname title="드라이버 닉네임 변경">👤 <span data-driver-nick>DRIVER</span></button>
+              <button type="button" id="rec-lb-refresh-btn" class="rec-scope-refresh" title="글로벌 랭킹 새로고침">↻</button>
+            </div>
+          </div>
           <div class="rec-track-picker">
             <button type="button" id="rec-track-prev" class="rec-nav-arrow" title="이전 서킷">◀</button>
             <select id="rec-track-select" class="rec-select" aria-label="서킷 선택"></select>
@@ -1382,6 +1386,28 @@
     </div>
   </div>
 
+  <!-- ================= FIRST-LAUNCH DRIVER NICKNAME MODAL ================= -->
+  <div id="nickname-modal" class="nick-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="nick-modal-title">
+    <div class="nick-modal-card">
+      <div class="nick-modal-head">
+        <div>
+          <span class="nick-kicker">APEX GLOBAL LEADERBOARD</span>
+          <h2 id="nick-modal-title" class="nick-title">드라이버 닉네임 등록</h2>
+        </div>
+        <button type="button" id="nick-modal-close" class="vol-close-btn hidden" title="닫기">✕</button>
+      </div>
+      <p class="nick-desc">글로벌 실시간 랭킹과 멀티플레이에서 사용할 드라이버 이름을 입력해 주세요. (언제든 상단 닉네임 버튼으로 변경 가능)</p>
+      <form id="nick-modal-form" class="nick-form">
+        <input type="text" id="nick-modal-input" class="nick-input" maxlength="16" autocomplete="off" spellcheck="false" placeholder="예: APEX_KOREA, 드리프터" />
+        <div id="nick-modal-err" class="nick-err hidden">닉네임을 1~16자로 입력해 주세요.</div>
+        <div class="nick-actions">
+          <button type="button" id="nick-modal-skip" class="secondary-btn nick-skip-btn hidden">취소</button>
+          <button type="submit" id="nick-modal-save" class="primary-btn nick-save-btn">🏁 이 닉네임으로 시작</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Scripts in strict dependency order (no ES modules so file:// works cleanly) -->
   <script src="js/android-bridge.js"></script>
   <script src="./js/save-sync.js?v=1"></script>
@@ -1397,6 +1423,7 @@
   <script src="./js/renderer.js?v=1"></script>
   <script src="./js/ai.js?v=1"></script>
   <script src="./js/records.js?v=1"></script>
+  <script src="./js/leaderboard-client.js?v=1"></script>
   <script src="./vendor/peerjs.min.js?v=1"></script>
   <script src="./js/multiplayer.js?v=1"></script>
   <script src="./js/hud.js?v=1"></script>

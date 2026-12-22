@@ -1,0 +1,37 @@
+rules_version = '2';
+
+// Assumed Data Model:
+//   Collection leaderboard_records (ID: "{trackId}__{carId}__{playerId}") ->
+//     recordId: string (required, immutable, <= 140), playerId: string (required, immutable, 8..64),
+//     nickname: string (required, 1..16), trackId: string (required, immutable),
+//     carId: string (required, immutable), carGroup: string (required, standard|performance|extreme),
+//     lapTime: number (required, track physical floor..3600), clean: bool (required),
+//     sectors: list (optional, size 3), topSpeedKmh: number (optional, 0..600),
+//     platform: string (required, pc|mobile), setup: map (optional), updatedAt: number (required).
+//   Collection players (ID: "{playerId}") ->
+//     playerId: string (required, immutable, 8..64), nickname: string (required, 1..16),
+//     platform: string (required, pc|mobile), updatedAt: number (required).
+//
+// Access Matrix:
+//   Collection leaderboard_records ->
+//     get/list: server only (Cloud Run API via Google Cloud Firestore server SDK); direct client access denied.
+//     create/update/delete: server only (validated in server.js for anti-cheat, modded rejection, rate limit).
+//   Collection players ->
+//     get/list/create/update/delete: server only (Cloud Run API via Google Cloud Firestore server SDK).
+//   All other paths -> denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /leaderboard_records/{recordId} {
+      allow read, write: if false;
+    }
+
+    match /players/{playerId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

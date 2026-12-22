@@ -211,6 +211,7 @@
   const keys = Object.create(null);
   let accumulator = 0;
   let lastTime = performance.now();
+  let wasSoloOverlayPaused = false;
 
   function getRuntimeHudMeta() {
     return {
@@ -532,12 +533,8 @@
       }
     },
     onCloseRecordsModal() {
-      if (isMultiplayerMode()) {
-        return;
-      }
-      if (state.screen === 'racing' || state.screen === 'countdown') {
-        startResumeCountdown();
-      }
+      // Unified overlay pause/resume edge-trigger in loop() starts the 3-2-1 countdown once all overlays close.
+      return;
     },
     onDetailWidgetsChanged() {
       saveActiveDrivePrefs();
@@ -949,6 +946,7 @@
   }
 
   function returnToTitle() {
+    wasSoloOverlayPaused = false;
     if (ApexGP.Records) ApexGP.Records.flushTelemetry();
     sound.silence();
     if (sound.clearRemoteVehicles) sound.clearRemoteVehicles();
@@ -1888,6 +1886,7 @@
   }
 
   function startSession(fastCountdown) {
+    wasSoloOverlayPaused = false;
     if (document.activeElement && document.activeElement.blur) {
       document.activeElement.blur();
     }
@@ -2099,9 +2098,7 @@
       state.playerPhys.repositionForNextStage(0.004, 0);
       state.taPendingP2PReposition = false;
     }
-    const p = state.playerPhys;
-    const isMoving = !!(p && Math.hypot(p.vLong || 0, p.vLat || 0) > 1.5);
-    state.resumeCountdown = isMoving;
+    state.resumeCountdown = true;
     state.screen = 'countdown';
     state.countdownTimer = 2.1; // 3 -> 2 -> 1 -> GO!
     state.goBannerTimer = 0;
@@ -2127,6 +2124,7 @@
   }
 
   function returnToGarage() {
+    wasSoloOverlayPaused = false;
     if (ApexGP.Records) ApexGP.Records.flushTelemetry();
     sound.silence();
     if (sound.clearRemoteVehicles) sound.clearRemoteVehicles();
@@ -2593,6 +2591,15 @@
         state.tcsEnabled ? 'TCS 차체 자세제어: 켜짐 (T)' : 'TCS 차체 자세제어: 꺼짐 (T)'
       );
     } else if (e.code === 'Escape') {
+      if (hud.isNicknameModalOpen && hud.isNicknameModalOpen()) {
+        const closeBtn = document.getElementById('nick-modal-close');
+        if (closeBtn && !closeBtn.classList.contains('hidden')) hud.closeNicknameModal();
+        return;
+      }
+      if (hud.hudEditMode && hud.toggleHudEditMode) {
+        hud.toggleHudEditMode(false);
+        return;
+      }
       if (hud.isRecordsModalOpen && hud.isRecordsModalOpen()) {
         // Esc again inside ESC menu -> closes menu and resumes driving (3-2-1 countdown if racing)
         hud.closeRecordsModal(false);
@@ -2820,6 +2827,23 @@
             splitTable: completed.splitTable
           })
         : null;
+
+      if (!isModded && ApexGP.Leaderboard && ApexGP.Leaderboard.submitLap) {
+        ApexGP.Leaderboard.submitLap({
+          trackId: state.track.id,
+          carId: state.carId,
+          lapTime: completed.lapTime,
+          clean: !!(recRes && recRes.clean),
+          modded: false,
+          sectors: completed.sectors,
+          topSpeedKmh: completed.topSpeedKmh,
+          setup: setupSnap
+        }).then((lbRes) => {
+          if (lbRes && lbRes.ok && lbRes.improved && lbRes.rank) {
+            hud.showToast(`🌐 글로벌 랭킹 #${lbRes.rank} 갱신!`, 2.6);
+          }
+        });
+      }
 
       if (recRes && recRes.carBest !== null) {
         state.savedBestLap = recRes.carBest;
@@ -3279,10 +3303,26 @@
       return;
     }
 
-    const recordsModalPaused = !!(hud.isRecordsModalOpen && hud.isRecordsModalOpen()) || !!hud.hudEditMode;
+    const volumeModalOpen = !!(hud.isVolumeModalOpen && hud.isVolumeModalOpen());
+    const recordsModalOpen = !!(hud.isRecordsModalOpen && hud.isRecordsModalOpen());
+    const hudEditOpen = !!hud.hudEditMode;
+    const anyOverlayPaused = recordsModalOpen || volumeModalOpen || hudEditOpen;
     const mpNow = isMultiplayerMode() && !!(ApexGP.Multiplayer && ApexGP.Multiplayer.isInRoom());
+    const inDriveScreen = state.screen === 'racing' || state.screen === 'countdown';
+    const soloOverlayPaused = anyOverlayPaused && !mpNow;
+    if (inDriveScreen && !mpNow && !isSpectatorBattleMode()) {
+      if (soloOverlayPaused && !wasSoloOverlayPaused) {
+        hud.showCountdown(null);
+        state.goBannerTimer = 0;
+      } else if (wasSoloOverlayPaused && !soloOverlayPaused) {
+        startResumeCountdown();
+      }
+      wasSoloOverlayPaused = soloOverlayPaused;
+    } else {
+      wasSoloOverlayPaused = false;
+    }
 
-    if (state.screen === 'countdown' && !recordsModalPaused && !mpNow) {
+    if (state.screen === 'countdown' && !anyOverlayPaused && !mpNow) {
       state.countdownTimer -= frameDt;
       if (state.countdownTimer > 1.4) {
         hud.showCountdown('3');
@@ -3299,7 +3339,7 @@
         }
         hud.showCountdown('GO!');
       }
-    } else if (state.goBannerTimer > 0 && (!recordsModalPaused || mpNow)) {
+    } else if (state.goBannerTimer > 0 && (!anyOverlayPaused || mpNow)) {
       state.goBannerTimer = Math.max(0, state.goBannerTimer - frameDt);
       if (state.goBannerTimer <= 0 || state.screen !== 'racing') {
         state.goBannerTimer = 0;
@@ -3310,10 +3350,10 @@
     const isBattleNow = isSpectatorBattleMode() && state.aiDrivers.length > 0;
     const speedMult =
       state.screen === 'racing' && isBattleNow ? Math.max(1, Math.min(40, state.simSpeed || 1)) : 1;
-    if (recordsModalPaused && !mpNow) {
+    if (anyOverlayPaused && !mpNow) {
       accumulator = 0;
     }
-    if ((state.screen === 'racing' || state.screen === 'countdown') && (!recordsModalPaused || mpNow)) {
+    if ((state.screen === 'racing' || state.screen === 'countdown') && (!anyOverlayPaused || mpNow)) {
       accumulator += frameDt * speedMult;
       const maxAccum = FIXED_DT * speedMult * 4;
       if (accumulator > maxAccum) accumulator = maxAccum;
@@ -3545,17 +3585,30 @@
       if (
         state.screen === 'racing' &&
         !isBattle &&
-        !recordsModalPaused &&
+        !anyOverlayPaused &&
         ApexGP.Records &&
         state.playerPhys
       ) {
         ApexGP.Records.addLiveTelemetry(state.carId, frameDt, state.playerPhys);
       }
 
-      const audioActiveNow =
-        !(isFast || recordsModalPaused || (state.screen === 'countdown' && state.resumeCountdown)) &&
+      const volumeLiveAudio =
+        volumeModalOpen &&
+        !recordsModalOpen &&
+        !hudEditOpen &&
+        !mpNow &&
+        !isBattle &&
+        !isFast &&
         (state.screen === 'racing' || state.screen === 'countdown');
-      if (!audioActiveNow) {
+      const audioActiveNow =
+        !(isFast || anyOverlayPaused || (state.screen === 'countdown' && state.resumeCountdown)) &&
+        (state.screen === 'racing' || state.screen === 'countdown');
+      if (volumeLiveAudio) {
+        sound.update(focusPhys, true, { fxScale: 0, cameraMode: world.cameraMode });
+        if (sound.clearRemoteVehicles) {
+          sound.clearRemoteVehicles();
+        }
+      } else if (!audioActiveNow) {
         sound.silence();
         if (sound.clearRemoteVehicles) {
           sound.clearRemoteVehicles();
@@ -3735,6 +3788,7 @@
   hud.syncSpeedFxButtons(state.speedFxLevel);
   hud.syncAiSimCollision(state.aiSimCollision);
   wireMultiplayerEvents();
+  if (hud.syncDriverNicknameUI) hud.syncDriverNicknameUI();
   const inviteRoomCode = ApexGP.Multiplayer && ApexGP.Multiplayer.getRoomCodeFromUrl
     ? ApexGP.Multiplayer.getRoomCodeFromUrl()
     : null;
@@ -3753,6 +3807,14 @@
   } else {
     hud.renderTitleLobby(state);
     hud.setScreen('title');
+  }
+  if (
+    ApexGP.Leaderboard &&
+    !ApexGP.Leaderboard.isNickOnboarded() &&
+    urlParams.get('autostart') !== '1' &&
+    hud.openNicknameModal
+  ) {
+    hud.openNicknameModal({ required: true });
   }
   // Unlock Web Audio cleanly on first pointer interaction (autoplay policy)
   window.addEventListener('pointerdown', () => {

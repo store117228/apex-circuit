@@ -1,0 +1,47 @@
+{
+  "entities": {
+    "LeaderboardRecord": {
+      "title": "Leaderboard Record",
+      "description": "Best lap record per (trackId, carId, playerId), written and validated exclusively by the Cloud Run API server.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string", "maxLength": 140, "pattern": "^[a-z0-9_]+__[a-z0-9_]+__[a-zA-Z0-9_-]{8,64}$" },
+        "playerId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]{8,64}$" },
+        "nickname": { "type": "string", "maxLength": 16 },
+        "trackId": { "type": "string", "maxLength": 40, "pattern": "^[a-z0-9_]+$" },
+        "carId": { "type": "string", "maxLength": 32, "pattern": "^[a-z0-9_]+$" },
+        "carGroup": { "type": "string", "enum": ["standard", "performance", "extreme"] },
+        "lapTime": { "type": "number" },
+        "clean": { "type": "boolean" },
+        "sectors": { "type": "array", "maxItems": 3 },
+        "topSpeedKmh": { "type": "number" },
+        "platform": { "type": "string", "enum": ["pc", "mobile"] },
+        "setup": { "type": "object" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["recordId", "playerId", "nickname", "trackId", "carId", "carGroup", "lapTime", "clean", "platform", "updatedAt"]
+    },
+    "PlayerProfile": {
+      "title": "Player Profile",
+      "description": "Driver nickname profile keyed by playerId, managed exclusively by the Cloud Run API server.",
+      "type": "object",
+      "properties": {
+        "playerId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]{8,64}$" },
+        "nickname": { "type": "string", "maxLength": 16 },
+        "platform": { "type": "string", "enum": ["pc", "mobile"] },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["playerId", "nickname", "platform", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/leaderboard_records/{recordId}": {
+      "schema": "LeaderboardRecord",
+      "description": "Global best lap records per track, car, and player (server-only write/read via Cloud Run)."
+    },
+    "/players/{playerId}": {
+      "schema": "PlayerProfile",
+      "description": "Driver display profiles (server-only write/read via Cloud Run)."
+    }
+  }
+}
