@@ -61,7 +61,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -71,8 +70,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.changedToDown
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -263,8 +265,8 @@ fun GameTouchOverlay(
 
         // 2. BRAKE PEDAL
         val brakePlacement = uiState.placements[PadControlId.BRAKE] ?: DefaultPadPlacements.defaults.getValue(PadControlId.BRAKE)
-        val brakeW = (76f * brakePlacement.scale).dp
-        val brakeH = (86f * brakePlacement.scale).dp
+        val brakeW = (78f * brakePlacement.scale).dp
+        val brakeH = (84f * brakePlacement.scale).dp
         val brakeWPx = with(density) { brakeW.toPx() }
         val brakeHPx = with(density) { brakeH.toPx() }
         val brakeRect = computeSlotRect(brakePlacement, brakeWPx, brakeHPx, containerWidthPx, containerHeightPx)
@@ -283,8 +285,6 @@ fun GameTouchOverlay(
           onBoundsChanged = onPadBoundsChanged,
         ) {
           PedalTouchButton(
-            label = stringResource(R.string.label_brake),
-            subLabel = stringResource(R.string.label_brake_sub),
             accentColor = ApexRed,
             iconType = PedalIconType.BRAKE,
             pressed = !isEditing && TouchControlKey.BRAKE in uiState.pressedKeys,
@@ -319,8 +319,6 @@ fun GameTouchOverlay(
           onBoundsChanged = onPadBoundsChanged,
         ) {
           PedalTouchButton(
-            label = stringResource(R.string.label_gas),
-            subLabel = stringResource(R.string.label_gas_sub),
             accentColor = ThrottleGreen,
             iconType = PedalIconType.GAS,
             pressed = !isEditing && TouchControlKey.THROTTLE in uiState.pressedKeys,
@@ -335,7 +333,7 @@ fun GameTouchOverlay(
 
         // 4. HANDBRAKE / DRIFT BUTTON
         val hbPlacement = uiState.placements[PadControlId.HANDBRAKE] ?: DefaultPadPlacements.defaults.getValue(PadControlId.HANDBRAKE)
-        val hbW = (108f * hbPlacement.scale).dp
+        val hbW = (96f * hbPlacement.scale).dp
         val hbH = (58f * hbPlacement.scale).dp
         val hbWPx = with(density) { hbW.toPx() }
         val hbHPx = with(density) { hbH.toPx() }
@@ -355,8 +353,6 @@ fun GameTouchOverlay(
           onBoundsChanged = onPadBoundsChanged,
         ) {
           PedalTouchButton(
-            label = stringResource(R.string.label_drift),
-            subLabel = stringResource(R.string.label_drift_sub),
             accentColor = DriftAmber,
             iconType = PedalIconType.HANDBRAKE,
             pressed = !isEditing && TouchControlKey.HANDBRAKE in uiState.pressedKeys,
@@ -718,21 +714,29 @@ private fun SteeringVisualButton(
   contentDesc: String,
   testTag: String,
 ) {
-  val outerShape = RoundedCornerShape(24.dp)
-  val innerShape = RoundedCornerShape(20.dp)
+  val outerShape = if (isLeft) {
+    RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 15.dp, bottomEnd = 15.dp)
+  } else {
+    RoundedCornerShape(topStart = 15.dp, bottomStart = 15.dp, topEnd = 28.dp, bottomEnd = 28.dp)
+  }
+  val innerShape = if (isLeft) {
+    RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 12.dp, bottomEnd = 12.dp)
+  } else {
+    RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp, topEnd = 24.dp, bottomEnd = 24.dp)
+  }
   val bgBrush = if (pressed) {
     Brush.verticalGradient(
-      listOf(ApexCyan.copy(alpha = 0.82f), ApexCyan.copy(alpha = 0.42f))
+      listOf(ApexCyan.copy(alpha = 0.88f), ApexCyan.copy(alpha = 0.42f))
     )
   } else {
     Brush.verticalGradient(
-      listOf(PedalBackdropTop.copy(alpha = 0.94f), PedalBackdropBottom.copy(alpha = 0.94f))
+      listOf(PedalBackdropTop.copy(alpha = 0.94f), PedalBackdropBottom.copy(alpha = 0.96f))
     )
   }
   val borderColor = if (pressed) CrispWhite else ApexCyan.copy(alpha = 0.88f)
-  val borderWidth = if (pressed) 3.2.dp else 2.2.dp
+  val borderWidth = if (pressed) 3.dp else 2.dp
 
-  // Outer high-contrast dark casing prevents blending into bright daytime asphalt/sky
+  // Asymmetric aero-paddle housing with dark contrast rim for daylight legibility
   Box(
     modifier = Modifier
       .scale(scale)
@@ -750,77 +754,106 @@ private fun SteeringVisualButton(
       .testTag(testTag),
     contentAlignment = Alignment.Center,
   ) {
-    // Top neon accent indicator bar
-    Box(
-      modifier = Modifier
-        .align(Alignment.TopCenter)
-        .padding(top = 7.dp)
-        .width(size * 0.46f)
-        .height(3.5.dp)
-        .clip(RoundedCornerShape(99.dp))
-        .background(if (pressed) CrispWhite else ApexCyan),
-    )
-
-    // Bold double-chevron directional vector with dark contrast outline
-    Canvas(
-      modifier = Modifier
-        .size(size * 0.56f)
-        .padding(top = 4.dp),
-    ) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
       val w = this.size.width
       val h = this.size.height
       val cy = h * 0.50f
-      val halfH = h * 0.30f
-      val tipShift = w * 0.24f
       val dir = if (isLeft) -1f else 1f
+      val accent = if (pressed) CrispWhite else ApexCyan
 
-      fun chevronPath(cx: Float): Path = Path().apply {
-        moveTo(cx - dir * tipShift * 0.55f, cy - halfH)
-        lineTo(cx + dir * tipShift * 0.65f, cy)
-        lineTo(cx - dir * tipShift * 0.55f, cy + halfH)
-      }
-
-      val leadX = w * 0.50f + dir * w * 0.14f
-      val trailX = w * 0.50f - dir * w * 0.14f
-      val leadPath = chevronPath(leadX)
-      val trailPath = chevronPath(trailX)
-      val strokeFg = Stroke(width = w * 0.135f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-      val strokeOutline = Stroke(width = w * 0.22f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-      // Dark halo outline for crisp daylight legibility
-      drawPath(trailPath, OuterRimDark.copy(alpha = 0.85f), style = strokeOutline)
-      drawPath(leadPath, OuterRimDark.copy(alpha = 0.90f), style = strokeOutline)
-
-      val leadColor = if (pressed) CrispWhite else CrispWhite
-      val trailColor = if (pressed) CrispWhite.copy(alpha = 0.92f) else ApexCyan
-      drawPath(trailPath, trailColor, style = strokeFg)
-      drawPath(leadPath, leadColor, style = strokeFg)
-    }
-
-    // Crisp L / R corner badge
-    Text(
-      text = if (isLeft) "L" else "R",
-      color = if (pressed) OuterRimDark else ApexCyan,
-      style = MaterialTheme.typography.labelSmall.copy(
-        fontWeight = FontWeight.Black,
-        fontSize = 10.sp,
-        shadow = Shadow(
-          color = if (pressed) Color.Transparent else OuterRimDark,
-          offset = Offset(0f, 1.5f),
-          blurRadius = 3f,
+      // Subtle top-half glass sheen highlight
+      drawRect(
+        brush = Brush.verticalGradient(
+          colors = listOf(CrispWhite.copy(alpha = if (pressed) 0.24f else 0.14f), Color.Transparent),
+          startY = 0f,
+          endY = h * 0.40f,
         ),
-      ),
-      modifier = Modifier
-        .align(Alignment.BottomCenter)
-        .padding(bottom = 5.dp),
-    )
+        size = Size(w, h * 0.40f),
+      )
+
+      // Soft radial energy glow behind directional wing
+      drawCircle(
+        brush = Brush.radialGradient(
+          colors = listOf(ApexCyan.copy(alpha = if (pressed) 0.42f else 0.18f), Color.Transparent),
+          center = Offset(w * 0.50f, cy),
+          radius = min(w, h) * 0.46f,
+        ),
+        radius = min(w, h) * 0.46f,
+        center = Offset(w * 0.50f, cy),
+      )
+
+      // Outer-edge vertical LED accent strip along the curved outer flank
+      val ledW = w * 0.056f
+      val ledH = h * 0.48f
+      val ledX = if (isLeft) w * 0.072f else w * 0.928f - ledW
+      drawRoundRect(
+        color = OuterRimDark.copy(alpha = 0.72f),
+        topLeft = Offset(ledX - 1.5f, cy - ledH / 2f - 1.5f),
+        size = Size(ledW + 3f, ledH + 3f),
+        cornerRadius = CornerRadius(ledW, ledW),
+      )
+      drawRoundRect(
+        color = accent,
+        topLeft = Offset(ledX, cy - ledH / 2f),
+        size = Size(ledW, ledH),
+        cornerRadius = CornerRadius(ledW, ledW),
+      )
+
+      // Subtle cockpit grip ticks near the inner straight edge
+      val tickW = w * 0.105f
+      val tickH = h * 0.036f
+      val tickX = if (isLeft) w * 0.90f - tickW else w * 0.10f
+      val tickColor = CrispWhite.copy(alpha = if (pressed) 0.55f else 0.24f)
+      drawRoundRect(
+        color = tickColor,
+        topLeft = Offset(tickX, h * 0.22f),
+        size = Size(tickW, tickH),
+        cornerRadius = CornerRadius(tickH, tickH),
+      )
+      drawRoundRect(
+        color = tickColor,
+        topLeft = Offset(tickX, h * 0.78f - tickH),
+        size = Size(tickW, tickH),
+        cornerRadius = CornerRadius(tickH, tickH),
+      )
+
+      // Sculpted motorsport directional wing: luminous trailing speed chevron + filled aero arrowhead
+      val cx = w * 0.515f
+      val trailPath = Path().apply {
+        moveTo(cx - dir * w * 0.21f, cy - h * 0.21f)
+        lineTo(cx - dir * w * 0.06f, cy)
+        lineTo(cx - dir * w * 0.21f, cy + h * 0.21f)
+      }
+      drawPath(
+        trailPath,
+        color = OuterRimDark.copy(alpha = 0.86f),
+        style = Stroke(width = w * 0.145f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+      )
+      drawPath(
+        trailPath,
+        color = if (pressed) CrispWhite.copy(alpha = 0.90f) else ApexCyan,
+        style = Stroke(width = w * 0.078f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+      )
+
+      val leadPath = Path().apply {
+        moveTo(cx + dir * w * 0.27f, cy)
+        lineTo(cx - dir * w * 0.01f, cy - h * 0.25f)
+        lineTo(cx + dir * w * 0.065f, cy)
+        lineTo(cx - dir * w * 0.01f, cy + h * 0.25f)
+        close()
+      }
+      drawPath(
+        leadPath,
+        color = OuterRimDark.copy(alpha = 0.90f),
+        style = Stroke(width = w * 0.080f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+      )
+      drawPath(leadPath, color = CrispWhite)
+    }
   }
 }
 
 @Composable
 private fun PedalTouchButton(
-  label: String,
-  subLabel: String,
   accentColor: Color,
   iconType: PedalIconType,
   pressed: Boolean,
@@ -833,29 +866,32 @@ private fun PedalTouchButton(
 ) {
   val currentCallback by rememberUpdatedState(onPressedChange)
   val scale by animateFloatAsState(
-    targetValue = if (pressed) 0.94f else 1f,
+    targetValue = if (pressed) 0.93f else 1f,
     animationSpec = spring(stiffness = 650f),
     label = "pedalScale",
   )
 
-  val outerShape = RoundedCornerShape(22.dp)
-  val innerShape = RoundedCornerShape(18.dp)
+  val (outerShape, innerShape) = when (iconType) {
+    PedalIconType.GAS ->
+      RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 18.dp, bottomEnd = 18.dp) to
+        RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 14.dp, bottomEnd = 14.dp)
+    PedalIconType.BRAKE ->
+      RoundedCornerShape(20.dp) to RoundedCornerShape(16.dp)
+    PedalIconType.HANDBRAKE ->
+      RoundedCornerShape(29.dp) to RoundedCornerShape(26.dp)
+  }
+
   val bgBrush = if (pressed) {
     Brush.verticalGradient(
-      listOf(accentColor.copy(alpha = 0.90f), accentColor.copy(alpha = 0.48f))
+      listOf(accentColor.copy(alpha = 0.90f), accentColor.copy(alpha = 0.45f))
     )
   } else {
     Brush.verticalGradient(
-      listOf(PedalBackdropTop.copy(alpha = 0.94f), PedalBackdropBottom.copy(alpha = 0.95f))
+      listOf(PedalBackdropTop.copy(alpha = 0.95f), PedalBackdropBottom.copy(alpha = 0.96f))
     )
   }
   val borderColor = if (pressed) CrispWhite else accentColor.copy(alpha = 0.90f)
-  val borderWidth = if (pressed) 3.2.dp else 2.2.dp
-  val textShadow = Shadow(
-    color = OuterRimDark.copy(alpha = 0.95f),
-    offset = Offset(0f, 2f),
-    blurRadius = 4f,
-  )
+  val borderWidth = if (pressed) 3.dp else 2.dp
 
   val inputModifier = if (interactive) {
     Modifier.pointerInput(testTag) {
@@ -871,8 +907,6 @@ private fun PedalTouchButton(
   } else {
     Modifier
   }
-
-  val isCompact = iconType == PedalIconType.HANDBRAKE
 
   Box(
     modifier = Modifier
@@ -893,94 +927,17 @@ private fun PedalTouchButton(
       .testTag(testTag),
     contentAlignment = Alignment.Center,
   ) {
-    // Top luminous neon strip
-    Box(
-      modifier = Modifier
-        .align(Alignment.TopCenter)
-        .padding(top = 6.dp)
-        .width(width * 0.54f)
-        .height(3.5.dp)
-        .clip(RoundedCornerShape(99.dp))
-        .background(if (pressed) CrispWhite else accentColor),
+    PedalHardwareCanvas(
+      iconType = iconType,
+      accentColor = accentColor,
+      pressed = pressed,
+      modifier = Modifier.fillMaxSize(),
     )
-
-    if (isCompact) {
-      Row(
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(top = 5.dp, start = 6.dp, end = 6.dp),
-      ) {
-        PedalIconCanvas(
-          iconType = iconType,
-          accentColor = if (pressed) CrispWhite else accentColor,
-          pressed = pressed,
-          modifier = Modifier.size(22.dp),
-        )
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          Text(
-            text = label,
-            color = CrispWhite,
-            style = MaterialTheme.typography.labelLarge.copy(
-              fontWeight = FontWeight.Black,
-              fontSize = 13.sp,
-              shadow = textShadow,
-            ),
-            maxLines = 1,
-          )
-          Text(
-            text = subLabel,
-            color = if (pressed) OuterRimDark else accentColor,
-            style = MaterialTheme.typography.labelSmall.copy(
-              fontWeight = FontWeight.Black,
-              fontSize = 10.sp,
-              letterSpacing = 1.sp,
-              shadow = if (pressed) null else textShadow,
-            ),
-            maxLines = 1,
-          )
-        }
-      }
-    } else {
-      Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = Modifier.padding(top = 8.dp),
-      ) {
-        PedalIconCanvas(
-          iconType = iconType,
-          accentColor = if (pressed) CrispWhite else accentColor,
-          pressed = pressed,
-          modifier = Modifier.size(28.dp),
-        )
-        Spacer(modifier = Modifier.height(5.dp))
-        Text(
-          text = label,
-          color = CrispWhite,
-          style = MaterialTheme.typography.labelLarge.copy(
-            fontWeight = FontWeight.Black,
-            fontSize = 13.5.sp,
-            shadow = textShadow,
-          ),
-          maxLines = 1,
-        )
-        Text(
-          text = subLabel,
-          color = if (pressed) OuterRimDark else accentColor,
-          style = MaterialTheme.typography.labelSmall.copy(
-            fontWeight = FontWeight.Black,
-            fontSize = 10.5.sp,
-            letterSpacing = 1.2.sp,
-            shadow = if (pressed) null else textShadow,
-          ),
-          maxLines = 1,
-        )
-      }
-    }
   }
 }
 
 @Composable
-private fun PedalIconCanvas(
+private fun PedalHardwareCanvas(
   iconType: PedalIconType,
   accentColor: Color,
   pressed: Boolean,
@@ -989,85 +946,373 @@ private fun PedalIconCanvas(
   Canvas(modifier = modifier) {
     val w = size.width
     val h = size.height
-    val fg = if (pressed) OuterRimDark else CrispWhite
+    val u = min(w, h)
+    val litAccent = if (pressed) CrispWhite else accentColor
+
     when (iconType) {
       PedalIconType.GAS -> {
-        // Bold upward acceleration chevron + 3 metallic throttle pedal slits
-        val chev = Path().apply {
-          moveTo(w * 0.16f, h * 0.42f)
-          lineTo(w * 0.50f, h * 0.10f)
-          lineTo(w * 0.84f, h * 0.42f)
-        }
-        drawPath(
-          chev,
-          color = OuterRimDark.copy(alpha = 0.85f),
-          style = Stroke(width = w * 0.19f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        // Brushed vertical sheen + top glass bevel
+        drawRect(
+          brush = Brush.verticalGradient(
+            colors = listOf(CrispWhite.copy(alpha = if (pressed) 0.24f else 0.14f), Color.Transparent),
+            startY = 0f,
+            endY = h * 0.36f,
+          ),
+          size = Size(w, h * 0.36f),
         )
-        drawPath(
-          chev,
-          color = accentColor,
-          style = Stroke(width = w * 0.12f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        // Soft emerald energy bloom behind upper chevrons
+        drawCircle(
+          brush = Brush.radialGradient(
+            colors = listOf(accentColor.copy(alpha = if (pressed) 0.45f else 0.20f), Color.Transparent),
+            center = Offset(w * 0.50f, h * 0.32f),
+            radius = w * 0.58f,
+          ),
+          radius = w * 0.58f,
+          center = Offset(w * 0.50f, h * 0.32f),
         )
-        val barYs = listOf(0.56f, 0.72f, 0.88f)
-        val barWidths = listOf(0.56f, 0.68f, 0.80f)
-        barYs.forEachIndexed { idx, yFrac ->
-          val bw = w * barWidths[idx]
-          val x = (w - bw) / 2f
-          drawRoundRect(
-            color = fg,
-            topLeft = Offset(x, h * yFrac - h * 0.045f),
-            size = Size(bw, h * 0.09f),
-            cornerRadius = CornerRadius(h * 0.045f, h * 0.045f),
-          )
-        }
-      }
-      PedalIconType.BRAKE -> {
-        // Thick motorsport brake stop bar + triple brake pad ribs
+        // Luminous top LED strip
+        val ledW = w * 0.48f
+        val ledH = h * 0.032f
         drawRoundRect(
-          color = accentColor,
-          topLeft = Offset(w * 0.10f, h * 0.14f),
-          size = Size(w * 0.80f, h * 0.18f),
-          cornerRadius = CornerRadius(h * 0.06f, h * 0.06f),
+          color = litAccent,
+          topLeft = Offset((w - ledW) / 2f, h * 0.062f),
+          size = Size(ledW, ledH),
+          cornerRadius = CornerRadius(ledH, ledH),
         )
-        val padRows = listOf(0.46f, 0.70f)
-        padRows.forEach { yFrac ->
+
+        // Upper focal graphic: bold upward double acceleration chevrons
+        val lowerChev = Path().apply {
+          moveTo(w * 0.27f, h * 0.425f)
+          lineTo(w * 0.50f, h * 0.285f)
+          lineTo(w * 0.73f, h * 0.425f)
+        }
+        drawPath(
+          lowerChev,
+          color = OuterRimDark.copy(alpha = 0.85f),
+          style = Stroke(width = w * 0.145f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        drawPath(
+          lowerChev,
+          color = if (pressed) CrispWhite.copy(alpha = 0.90f) else accentColor,
+          style = Stroke(width = w * 0.082f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+
+        val upperChev = Path().apply {
+          moveTo(w * 0.23f, h * 0.310f)
+          lineTo(w * 0.50f, h * 0.148f)
+          lineTo(w * 0.77f, h * 0.310f)
+        }
+        drawPath(
+          upperChev,
+          color = OuterRimDark.copy(alpha = 0.90f),
+          style = Stroke(width = w * 0.160f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        drawPath(
+          upperChev,
+          color = CrispWhite,
+          style = Stroke(width = w * 0.095f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+
+        // Lower hardware detail: 4 CNC-milled tapered accelerator grip slots
+        val slotYs = listOf(0.530f, 0.635f, 0.740f, 0.845f)
+        val slotWs = listOf(0.44f, 0.52f, 0.60f, 0.68f)
+        val slotH = h * 0.056f
+        slotYs.forEachIndexed { idx, yFrac ->
+          val sw = w * slotWs[idx]
+          val sx = (w - sw) / 2f
+          val sy = h * yFrac - slotH / 2f
           drawRoundRect(
-            color = fg,
-            topLeft = Offset(w * 0.14f, h * yFrac),
-            size = Size(w * 0.31f, h * 0.16f),
-            cornerRadius = CornerRadius(h * 0.05f, h * 0.05f),
+            color = CrispWhite.copy(alpha = if (pressed) 0.95f else 0.82f),
+            topLeft = Offset(sx, sy),
+            size = Size(sw, slotH),
+            cornerRadius = CornerRadius(slotH / 2f, slotH / 2f),
           )
+          val insetX = sw * 0.11f
+          val insetY = slotH * 0.24f
           drawRoundRect(
-            color = fg,
-            topLeft = Offset(w * 0.55f, h * yFrac),
-            size = Size(w * 0.31f, h * 0.16f),
-            cornerRadius = CornerRadius(h * 0.05f, h * 0.05f),
+            color = OuterRimDark.copy(alpha = if (pressed) 0.62f else 0.86f),
+            topLeft = Offset(sx + insetX, sy + insetY),
+            size = Size(sw - insetX * 2f, slotH - insetY * 2f),
+            cornerRadius = CornerRadius(slotH / 2f, slotH / 2f),
           )
         }
+
+        // Subtle floor-hinge pivot detail at pedal base
+        val hingeW = w * 0.38f
+        val hingeH = h * 0.022f
+        drawRoundRect(
+          color = if (pressed) CrispWhite.copy(alpha = 0.65f) else accentColor.copy(alpha = 0.55f),
+          topLeft = Offset((w - hingeW) / 2f, h * 0.925f),
+          size = Size(hingeW, hingeH),
+          cornerRadius = CornerRadius(hingeH, hingeH),
+        )
       }
-      PedalIconType.HANDBRAKE -> {
-        // Angled e-brake lever + curved drift skid arc
-        drawLine(
-          color = fg,
-          start = Offset(w * 0.22f, h * 0.82f),
-          end = Offset(w * 0.78f, h * 0.20f),
-          strokeWidth = w * 0.15f,
-          cap = StrokeCap.Round,
+
+      PedalIconType.BRAKE -> {
+        // Heavy-duty gunmetal top glass bevel
+        drawRect(
+          brush = Brush.verticalGradient(
+            colors = listOf(CrispWhite.copy(alpha = if (pressed) 0.24f else 0.13f), Color.Transparent),
+            startY = 0f,
+            endY = h * 0.34f,
+          ),
+          size = Size(w, h * 0.34f),
+        )
+        // Soft crimson glow behind brake rotor
+        val rcx = w * 0.50f
+        val rcy = h * 0.390f
+        drawCircle(
+          brush = Brush.radialGradient(
+            colors = listOf(accentColor.copy(alpha = if (pressed) 0.45f else 0.20f), Color.Transparent),
+            center = Offset(rcx, rcy),
+            radius = u * 0.44f,
+          ),
+          radius = u * 0.44f,
+          center = Offset(rcx, rcy),
+        )
+        // F1-style crimson brake light bar along top edge
+        val barW = w * 0.56f
+        val barH = h * 0.044f
+        drawRoundRect(
+          color = litAccent,
+          topLeft = Offset((w - barW) / 2f, h * 0.068f),
+          size = Size(barW, barH),
+          cornerRadius = CornerRadius(barH, barH),
+        )
+
+        // Subtle corner hex-bolt rivets
+        val rivetR = u * 0.028f
+        val rivetColor = CrispWhite.copy(alpha = if (pressed) 0.58f else 0.28f)
+        listOf(
+          Offset(w * 0.14f, h * 0.16f),
+          Offset(w * 0.86f, h * 0.16f),
+          Offset(w * 0.14f, h * 0.88f),
+          Offset(w * 0.86f, h * 0.88f),
+        ).forEach { pt ->
+          drawCircle(color = OuterRimDark.copy(alpha = 0.72f), radius = rivetR * 1.4f, center = pt)
+          drawCircle(color = rivetColor, radius = rivetR, center = pt)
+        }
+
+        // Pure geometric ventilated brake rotor + dual curved caliper arcs (zero text)
+        val rotorR = u * 0.185f
+        val caliperR = rotorR * 1.48f
+        val caliperRectSize = Size(caliperR * 2f, caliperR * 2f)
+        val caliperTopLeft = Offset(rcx - caliperR, rcy - caliperR)
+
+        // Left & right caliper / brake shoe arcs with dark halo
+        listOf(142f, -38f).forEach { startDeg ->
+          drawArc(
+            color = OuterRimDark.copy(alpha = 0.88f),
+            startAngle = startDeg,
+            sweepAngle = 76f,
+            useCenter = false,
+            topLeft = caliperTopLeft,
+            size = caliperRectSize,
+            style = Stroke(width = rotorR * 0.56f, cap = StrokeCap.Round),
+          )
+          drawArc(
+            color = litAccent,
+            startAngle = startDeg,
+            sweepAngle = 76f,
+            useCenter = false,
+            topLeft = caliperTopLeft,
+            size = caliperRectSize,
+            style = Stroke(width = rotorR * 0.34f, cap = StrokeCap.Round),
+          )
+        }
+
+        // Dark backing disc + ventilated rotor ring
+        drawCircle(
+          color = OuterRimDark.copy(alpha = 0.88f),
+          radius = rotorR * 1.18f,
+          center = Offset(rcx, rcy),
         )
         drawCircle(
-          color = accentColor,
-          radius = w * 0.14f,
-          center = Offset(w * 0.22f, h * 0.82f),
+          color = CrispWhite,
+          radius = rotorR * 0.90f,
+          center = Offset(rcx, rcy),
+          style = Stroke(width = rotorR * 0.36f),
         )
-        val skid = Path().apply {
-          moveTo(w * 0.46f, h * 0.86f)
-          quadraticTo(w * 0.82f, h * 0.86f, w * 0.88f, h * 0.54f)
+        drawCircle(
+          color = CrispWhite.copy(alpha = 0.55f),
+          radius = rotorR * 0.42f,
+          center = Offset(rcx, rcy),
+          style = Stroke(width = rotorR * 0.14f),
+        )
+        drawCircle(
+          color = OuterRimDark.copy(alpha = 0.92f),
+          radius = rotorR * 0.24f,
+          center = Offset(rcx, rcy),
+        )
+        // 6 cross-drilled rotor ventilation dots
+        for (i in 0 until 6) {
+          val rad = (i * 60.0 + 30.0) * PI / 180.0
+          val dx = cos(rad).toFloat() * rotorR * 0.90f
+          val dy = sin(rad).toFloat() * rotorR * 0.90f
+          drawCircle(
+            color = OuterRimDark.copy(alpha = 0.90f),
+            radius = rotorR * 0.115f,
+            center = Offset(rcx + dx, rcy + dy),
+          )
         }
-        drawPath(
-          skid,
-          color = accentColor,
-          style = Stroke(width = w * 0.11f, cap = StrokeCap.Round),
+
+        // Lower hardware detail: 3 chunky horizontal high-grip brake-pad tread ribs
+        val ribW = w * 0.64f
+        val ribH = h * 0.058f
+        val ribX = (w - ribW) / 2f
+        listOf(0.675f, 0.775f, 0.875f).forEach { yFrac ->
+          val ry = h * yFrac - ribH / 2f
+          drawRoundRect(
+            color = OuterRimDark.copy(alpha = 0.86f),
+            topLeft = Offset(ribX, ry + ribH * 0.32f),
+            size = Size(ribW, ribH),
+            cornerRadius = CornerRadius(ribH * 0.45f, ribH * 0.45f),
+          )
+          drawRoundRect(
+            color = CrispWhite.copy(alpha = if (pressed) 0.95f else 0.84f),
+            topLeft = Offset(ribX, ry),
+            size = Size(ribW, ribH),
+            cornerRadius = CornerRadius(ribH * 0.45f, ribH * 0.45f),
+          )
+        }
+      }
+
+      PedalIconType.HANDBRAKE -> {
+        // Capsule top sheen highlight
+        drawRect(
+          brush = Brush.verticalGradient(
+            colors = listOf(CrispWhite.copy(alpha = if (pressed) 0.24f else 0.14f), Color.Transparent),
+            startY = 0f,
+            endY = h * 0.42f,
+          ),
+          size = Size(w, h * 0.42f),
         )
+        // Warm amber radial glow blooming bright when pulled
+        drawCircle(
+          brush = Brush.radialGradient(
+            colors = listOf(accentColor.copy(alpha = if (pressed) 0.45f else 0.20f), Color.Transparent),
+            center = Offset(w * 0.50f, h * 0.50f),
+            radius = w * 0.48f,
+          ),
+          radius = w * 0.48f,
+          center = Offset(w * 0.50f, h * 0.50f),
+        )
+
+        // Subtle curved side-edge LED accents inside capsule ends
+        val edgePad = u * 0.095f
+        val endArcSize = Size(h - edgePad * 2f, h - edgePad * 2f)
+        drawArc(
+          color = litAccent.copy(alpha = if (pressed) 0.95f else 0.72f),
+          startAngle = 128f,
+          sweepAngle = 104f,
+          useCenter = false,
+          topLeft = Offset(edgePad, edgePad),
+          size = endArcSize,
+          style = Stroke(width = u * 0.055f, cap = StrokeCap.Round),
+        )
+        drawArc(
+          color = litAccent.copy(alpha = if (pressed) 0.95f else 0.72f),
+          startAngle = -52f,
+          sweepAngle = 104f,
+          useCenter = false,
+          topLeft = Offset(w - edgePad - endArcSize.width, edgePad),
+          size = endArcSize,
+          style = Stroke(width = u * 0.055f, cap = StrokeCap.Round),
+        )
+
+        // Left-center focal graphic: Hydraulic rally handbrake lever (animates upright when pressed)
+        val pivot = Offset(w * 0.22f, h * 0.71f)
+        val tip = if (pressed) Offset(w * 0.43f, h * 0.20f) else Offset(w * 0.48f, h * 0.26f)
+        val gripStart = Offset(
+          pivot.x + (tip.x - pivot.x) * 0.36f,
+          pivot.y + (tip.y - pivot.y) * 0.36f,
+        )
+
+        // Pull-direction motion arc behind the handle
+        val sweepR = u * 0.52f
+        drawArc(
+          color = litAccent.copy(alpha = if (pressed) 0.72f else 0.42f),
+          startAngle = 258f,
+          sweepAngle = 42f,
+          useCenter = false,
+          topLeft = Offset(pivot.x - sweepR, pivot.y - sweepR),
+          size = Size(sweepR * 2f, sweepR * 2f),
+          style = Stroke(width = u * 0.045f, cap = StrokeCap.Round),
+        )
+
+        // Base mounting bracket
+        drawRoundRect(
+          color = OuterRimDark.copy(alpha = 0.88f),
+          topLeft = Offset(w * 0.145f, h * 0.715f),
+          size = Size(w * 0.21f, h * 0.11f),
+          cornerRadius = CornerRadius(u * 0.055f, u * 0.055f),
+        )
+        drawRoundRect(
+          color = CrispWhite.copy(alpha = 0.42f),
+          topLeft = Offset(w * 0.16f, h * 0.735f),
+          size = Size(w * 0.18f, h * 0.065f),
+          cornerRadius = CornerRadius(u * 0.032f, u * 0.032f),
+        )
+
+        // Lever steel shaft + thick rubber grip sleeve + amber thumb-release tip knob
+        drawLine(
+          color = OuterRimDark.copy(alpha = 0.88f),
+          start = pivot,
+          end = tip,
+          strokeWidth = u * 0.16f,
+          cap = StrokeCap.Round,
+        )
+        drawLine(
+          color = CrispWhite.copy(alpha = 0.78f),
+          start = pivot,
+          end = tip,
+          strokeWidth = u * 0.082f,
+          cap = StrokeCap.Round,
+        )
+        drawLine(
+          color = OuterRimDark.copy(alpha = 0.90f),
+          start = gripStart,
+          end = tip,
+          strokeWidth = u * 0.22f,
+          cap = StrokeCap.Round,
+        )
+        drawLine(
+          color = CrispWhite,
+          start = gripStart,
+          end = tip,
+          strokeWidth = u * 0.14f,
+          cap = StrokeCap.Round,
+        )
+        // Thumb-release tip knob
+        drawCircle(color = OuterRimDark.copy(alpha = 0.90f), radius = u * 0.095f, center = tip)
+        drawCircle(color = litAccent, radius = u * 0.062f, center = tip)
+
+        // Circular machined pivot hub
+        drawCircle(color = OuterRimDark.copy(alpha = 0.92f), radius = u * 0.135f, center = pivot)
+        drawCircle(color = litAccent, radius = u * 0.096f, center = pivot)
+        drawCircle(color = OuterRimDark.copy(alpha = 0.92f), radius = u * 0.044f, center = pivot)
+
+        // Right-center focal graphic: twin parallel curved drift tire-skid tracks
+        val skid1 = Path().apply {
+          moveTo(w * 0.56f, h * 0.78f)
+          cubicTo(w * 0.74f, h * 0.67f, w * 0.57f, h * 0.41f, w * 0.72f, h * 0.22f)
+        }
+        val skid2 = Path().apply {
+          moveTo(w * 0.67f, h * 0.79f)
+          cubicTo(w * 0.85f, h * 0.66f, w * 0.69f, h * 0.41f, w * 0.83f, h * 0.24f)
+        }
+        listOf(skid1, skid2).forEach { track ->
+          drawPath(
+            track,
+            color = OuterRimDark.copy(alpha = 0.88f),
+            style = Stroke(width = u * 0.145f, cap = StrokeCap.Round),
+          )
+          drawPath(
+            track,
+            color = litAccent,
+            style = Stroke(width = u * 0.080f, cap = StrokeCap.Round),
+          )
+        }
       }
     }
   }
