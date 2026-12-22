@@ -451,14 +451,44 @@ func (a *guiApp) startLaunch() {
 	_ = saveConfig(cfg)
 	a.cfg = cfg
 
-	rootDir, startPath, isApex, err := resolveTarget(cfg.TargetHTML)
-	if err != nil {
-		procMessageBoxW.Call(a.hwnd, uintptr(unsafe.Pointer(u16("HTML 파일을 찾을 수 없습니다.\n'파일 선택...' 버튼으로 index.html을 지정하거나 파일을 창으로 드래그하세요."))), uintptr(unsafe.Pointer(u16("APEX HTML Loader"))), mbOk|mbIconWarning)
+	target := strings.TrimSpace(cfg.TargetHTML)
+	if target == "" {
+		target = defaultApexURL
+		cfg.TargetHTML = target
+	}
+
+	// Stop any previous owned server before starting a new launch.
+	a.stopActiveServer()
+
+	if isWebURL(target) {
+		a.setRunningUI(true)
+		setStatusAsync("웹 모드 실행 중 (로컬 서버 불필요)...")
+
+		go func() {
+			cmd, eng, err := launchAppWindow(cfg, target)
+			if err != nil {
+				setStatusAsync("실행 실패: " + err.Error())
+				procPostMessageW.Call(a.hwnd, wmAppDone, 0, 0)
+				return
+			}
+			setStatusAsync(fmt.Sprintf("실행 중 (웹): %s · %s", eng.Name, target))
+			procPostMessageW.Call(a.hwnd, wmAppStarted, 0, 0)
+			if eng.ID == "default" {
+				procPostMessageW.Call(a.hwnd, wmAppDone, 1, 0)
+				return
+			}
+			_ = cmd.Wait()
+			setStatusAsync("게임 종료됨 · 메모리 정리 완료")
+			procPostMessageW.Call(a.hwnd, wmAppDone, 2, 0)
+		}()
 		return
 	}
 
-	// Stop any previous owned server before starting a new one.
-	a.stopActiveServer()
+	rootDir, startPath, isApex, err := resolveTarget(target)
+	if err != nil {
+		procMessageBoxW.Call(a.hwnd, uintptr(unsafe.Pointer(u16("HTML 파일 또는 URL을 찾을 수 없습니다.\nhttps:// 주소 입력, 'APEX 웹' 버튼, 또는 파일을 창으로 드래그하세요."))), uintptr(unsafe.Pointer(u16("APEX HTML Loader"))), mbOk|mbIconWarning)
+		return
+	}
 
 	a.setRunningUI(true)
 	setStatusAsync("로컬 초경량 서버 시작 중...")
@@ -624,12 +654,8 @@ func wndProc(hwnd uintptr, umsg uint32, wParam, lParam uintptr) uintptr {
 		case idBrowseBtn:
 			a.browseHTML()
 		case idFindApexBtn:
-			if found := findApexHTML(); found != "" {
-				setCtrlText(a.editTarget, found)
-				setStatusAsync("APEX CIRCUIT 감지됨 (세이브 자동 연동 활성)")
-			} else {
-				procMessageBoxW.Call(hwnd, uintptr(unsafe.Pointer(u16("주변 폴더에서 APEX CIRCUIT(index.html + js/save-sync.js)을 찾지 못했습니다."))), uintptr(unsafe.Pointer(u16("APEX HTML Loader"))), mbOk|mbIconInfo)
-			}
+			setCtrlText(a.editTarget, defaultApexURL)
+			setStatusAsync("APEX CIRCUIT 웹 주소 설정됨: " + defaultApexURL)
 		case idClearCacheBtn:
 			if err := clearProfileCache(); err != nil {
 				procMessageBoxW.Call(hwnd, uintptr(unsafe.Pointer(u16("캐시 정리 실패: "+err.Error()))), uintptr(unsafe.Pointer(u16("APEX HTML Loader"))), mbOk|mbIconError)
@@ -717,14 +743,14 @@ func runGUI(cfg Config) {
 
 	initialTarget := strings.TrimSpace(cfg.TargetHTML)
 	if initialTarget == "" {
-		initialTarget = findApexHTML()
+		initialTarget = defaultApexURL
 	}
 
-	// Target HTML section
-	makeCtrl(hwnd, "STATIC", "실행할 HTML 파일 (이 창으로 드래그 & 드롭 가능)", wsChild|wsVisible|ssLeft, 0, 18, 78, 360, 20, 0, appState.fontBold)
+	// Target HTML / URL section
+	makeCtrl(hwnd, "STATIC", "실행할 웹 주소(URL) 또는 HTML 파일 (드래그 & 드롭 가능)", wsChild|wsVisible|ssLeft, 0, 18, 78, 390, 20, 0, appState.fontBold)
 	appState.editTarget = makeCtrl(hwnd, "EDIT", initialTarget, wsChild|wsVisible|wsBorder|wsTabStop|esAutoHScroll, wsExClientEdge, 18, 100, 314, 26, idTargetEdit, appState.fontNormal)
 	makeCtrl(hwnd, "BUTTON", "파일 선택...", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 338, 99, 78, 28, idBrowseBtn, appState.fontNormal)
-	makeCtrl(hwnd, "BUTTON", "APEX 찾기", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 420, 99, 68, 28, idFindApexBtn, appState.fontNormal)
+	makeCtrl(hwnd, "BUTTON", "APEX 웹", wsChild|wsVisible|wsTabStop|bsPushButton, 0, 420, 99, 68, 28, idFindApexBtn, appState.fontNormal)
 
 	// Engine & Graphics section
 	makeCtrl(hwnd, "BUTTON", "엔진 · 렌더링 설정", wsChild|wsVisible|bsGroupBox, 0, 18, 138, 470, 114, 0, appState.fontBold)
@@ -777,9 +803,11 @@ func runGUI(cfg Config) {
 	setChecked(appState.chkAutoExit, cfg.AutoExitServer)
 
 	// Status + action buttons
-	initStatus := "준비 완료 · HTML 파일을 선택하거나 바로 실행하세요."
+	initStatus := "준비 완료 · 웹 주소(URL) 또는 HTML 파일을 실행하세요."
 	if eng, err := resolveBrowserEngine(cfg.Engine); err == nil {
-		if initialTarget != "" {
+		if isWebURL(initialTarget) {
+			initStatus = fmt.Sprintf("준비됨: %s · 웹 주소 직행 (로컬 서버 없음)", eng.Name)
+		} else if initialTarget != "" {
 			if _, _, isApex, e2 := resolveTarget(initialTarget); e2 == nil && isApex {
 				initStatus = fmt.Sprintf("준비됨: %s · APEX 세이브 자동 연동", eng.Name)
 			} else {

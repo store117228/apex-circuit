@@ -9,6 +9,7 @@ import (
 
 const (
 	defaultPort      = 8765
+	defaultApexURL   = "https://store117228.github.io/apex-circuit/"
 	configFileName   = "loader.json"
 	profileDirName   = ".loader-profile"
 	defaultWinWidth  = 1280
@@ -30,6 +31,7 @@ type Config struct {
 
 func defaultConfig() Config {
 	return Config{
+		TargetHTML:     defaultApexURL,
 		Engine:         "auto",
 		Angle:          "d3d11",
 		WindowMode:     "1280x720",
@@ -40,6 +42,11 @@ func defaultConfig() Config {
 		AutoExitServer: true,
 		Port:           defaultPort,
 	}
+}
+
+func isWebURL(raw string) bool {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	return strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "http://")
 }
 
 func exeDir() string {

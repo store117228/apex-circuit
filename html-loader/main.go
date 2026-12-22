@@ -10,9 +10,27 @@ import (
 )
 
 func runQuick(cfg Config) error {
-	rootDir, startPath, isApex, err := resolveTarget(cfg.TargetHTML)
+	target := strings.TrimSpace(cfg.TargetHTML)
+	if target == "" {
+		target = defaultApexURL
+	}
+
+	if isWebURL(target) {
+		cmd, eng, err := launchAppWindow(cfg, target)
+		if err != nil {
+			return fmt.Errorf("브라우저 실행 실패: %w", err)
+		}
+		fmt.Printf("APEX HTML Loader 실행 중 (웹 모드): %s (%s)\n", target, eng.Name)
+		if eng.ID == "default" {
+			return nil
+		}
+		_ = cmd.Wait()
+		return nil
+	}
+
+	rootDir, startPath, isApex, err := resolveTarget(target)
 	if err != nil {
-		return fmt.Errorf("HTML 파일을 찾을 수 없습니다 (경로를 지정하거나 apex-circuit 폴더 근처에 두세요): %w", err)
+		return fmt.Errorf("HTML 파일을 찾을 수 없습니다 (URL 또는 로컬 경로를 지정하세요): %w", err)
 	}
 
 	srv, err := startLocalServer(rootDir, cfg.Port, isApex)
@@ -72,9 +90,9 @@ func main() {
 
 	var (
 		flagQuick      = flag.Bool("quick", false, "GUI 없이 즉시 실행")
-		flagApex       = flag.Bool("apex", false, "APEX CIRCUIT을 찾아 즉시 실행")
+		flagApex       = flag.Bool("apex", false, "APEX CIRCUIT(GitHub Pages)을 즉시 실행")
 		flagServerOnly = flag.Bool("server-only", false, "브라우저 없이 로컬 HTTP 서버만 실행")
-		flagFile       = flag.String("file", "", "실행할 HTML 파일 또는 폴더 경로")
+		flagFile       = flag.String("file", "", "실행할 HTML 파일, 폴더 또는 웹 URL")
 		flagPort       = flag.Int("port", cfg.Port, "로컬 서버 포트 (기본 8765)")
 		flagEngine     = flag.String("engine", cfg.Engine, "브라우저 엔진 (auto|edge|chrome|brave|default)")
 		flagAngle      = flag.String("angle", cfg.Angle, "ANGLE 백엔드 (d3d11|default|vulkan|gl)")
@@ -114,7 +132,7 @@ func main() {
 	if *flagFile != "" {
 		cfg.TargetHTML = *flagFile
 	} else if flag.NArg() > 0 {
-		// Supports dragging an .html file directly onto ApexHtmlLoader.exe!
+		// Supports dragging an .html file or passing a URL directly onto ApexHtmlLoader.exe!
 		arg := strings.TrimSpace(flag.Arg(0))
 		if arg != "" {
 			cfg.TargetHTML = arg
@@ -123,7 +141,7 @@ func main() {
 	}
 
 	if *flagApex {
-		cfg.TargetHTML = findApexHTML()
+		cfg.TargetHTML = defaultApexURL
 		*flagQuick = true
 	}
 

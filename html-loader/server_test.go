@@ -236,3 +236,19 @@ func TestServesRealApexCircuit(t *testing.T) {
 		t.Fatalf("failed serving real index.html: %d", resp.StatusCode)
 	}
 }
+
+func TestIsWebURL(t *testing.T) {
+	if !isWebURL(defaultApexURL) {
+		t.Fatalf("expected defaultApexURL to be detected as web URL: %s", defaultApexURL)
+	}
+	if !isWebURL("http://example.com") || !isWebURL("  HTTPS://example.com/game  ") {
+		t.Fatal("expected http/https URLs to be detected")
+	}
+	if isWebURL("index.html") || isWebURL(`C:\games\index.html`) || isWebURL("") {
+		t.Fatal("local paths should not be detected as web URLs")
+	}
+	cfg := defaultConfig()
+	if cfg.TargetHTML != defaultApexURL {
+		t.Fatalf("expected default TargetHTML to be %s, got %s", defaultApexURL, cfg.TargetHTML)
+	}
+}
