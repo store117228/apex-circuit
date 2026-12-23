@@ -1390,8 +1390,6 @@ html.apex-mobile .finish-report-wrap {
 }
 
 /* Hide non-functional desktop file import/export controls inside Android WebView */
-html.apex-mobile #rec-export-btn,
-html.apex-mobile #rec-import-btn,
 html.apex-mobile #save-sync-btns,
 html.apex-mobile .speed-fx-setting:has(#save-sync-btns) {
   display: none !important;
@@ -1818,4 +1816,56 @@ html.apex-mobile .paint-rev-row {
 html.apex-mobile .paint-rev-row .rev-btn {
   width: 100% !important;
   justify-content: center !important;
+}
+
+/* ===== MOBILE OVERRIDES: FREE DRIVE, TRACK CATEGORY TABS, ADMIN RECORDS ===== */
+html.apex-mobile #title-mode-grid {
+  gap: 5px !important;
+}
+html.apex-mobile .title-mode-card {
+  padding: 6px 8px !important;
+}
+html.apex-mobile .title-mode-card.mp-mode-card-wide {
+  grid-column: 1 / -1 !important;
+  padding: 5px 10px !important;
+}
+html.apex-mobile .track-cat-tabs {
+  margin-bottom: 4px !important;
+  padding: 2px !important;
+  gap: 4px !important;
+}
+html.apex-mobile .track-cat-btn {
+  padding: 4px 6px !important;
+  font-size: 10.5px !important;
+}
+html.apex-mobile .ta-fixed-laps-badge {
+  padding: 5px 8px !important;
+  font-size: 10.5px !important;
+}
+html.apex-mobile .rec-data-tools {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 4px !important;
+}
+html.apex-mobile .rec-foot-btn {
+  padding: 5px 7px !important;
+  font-size: 10px !important;
+}
+html.apex-mobile .rec-lb-row.has-admin-del,
+html.apex-mobile .rec-lb-row:has(.rec-row-admin-del) {
+  grid-template-columns: 42px 1fr auto 64px auto !important;
+  padding-right: 6px !important;
+}
+html.apex-mobile .rec-row-admin-del {
+  padding: 4px 7px !important;
+  font-size: 9.5px !important;
+  margin-left: 4px !important;
+}
+html.apex-mobile #admin-pin-modal .nick-modal-card {
+  width: 92% !important;
+  max-width: 390px !important;
+  max-height: 92% !important;
+  overflow-y: auto !important;
+  padding: 14px 16px !important;
+  gap: 8px !important;
 }

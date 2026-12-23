@@ -245,12 +245,14 @@
     return eff;
   }
 
+  let cloudBasePhysics = deepClone(DEFAULT_PHYSICS_CONFIG);
+
   function loadEffectivePhysicsConfig() {
-    let merged = deepClone(DEFAULT_PHYSICS_CONFIG);
+    let merged = deepClone(cloudBasePhysics);
     try {
       const raw = localStorage.getItem(LIVE_PHYSICS_KEY);
       if (raw) {
-        merged = mergePhysicsConfig(DEFAULT_PHYSICS_CONFIG, JSON.parse(raw));
+        merged = mergePhysicsConfig(cloudBasePhysics, JSON.parse(raw));
       }
     } catch (e) {}
     ApexGP.PhysicsConfig = merged;
@@ -259,13 +261,22 @@
     return merged;
   }
 
+  function applyCloudPhysicsConfig(cloudDiff) {
+    cloudBasePhysics = cloudDiff && typeof cloudDiff === 'object'
+      ? mergePhysicsConfig(DEFAULT_PHYSICS_CONFIG, cloudDiff)
+      : deepClone(DEFAULT_PHYSICS_CONFIG);
+    ApexGP.DefaultPhysicsConfig = deepClone(cloudBasePhysics);
+    return loadEffectivePhysicsConfig();
+  }
+
   function isPhysicsModded(carId) {
     const cfg = ApexGP.PhysicsConfig;
+    const baseCfg = cloudBasePhysics || DEFAULT_PHYSICS_CONFIG;
     if (!cfg) return false;
     for (let s = 0; s < SECTIONS.length; s++) {
       const secName = SECTIONS[s];
       const curSec = cfg[secName];
-      const defSec = DEFAULT_PHYSICS_CONFIG[secName];
+      const defSec = baseCfg[secName];
       if (!curSec || !defSec) continue;
       const keys = Object.keys(defSec);
       for (let k = 0; k < keys.length; k++) {
@@ -275,12 +286,12 @@
         }
       }
     }
-    if (cfg.tires && DEFAULT_PHYSICS_CONFIG.tires) {
-      const tIds = Object.keys(DEFAULT_PHYSICS_CONFIG.tires);
+    if (cfg.tires && baseCfg.tires) {
+      const tIds = Object.keys(baseCfg.tires);
       for (let ti = 0; ti < tIds.length; ti++) {
         const tid = tIds[ti];
         const curT = cfg.tires[tid];
-        const defT = DEFAULT_PHYSICS_CONFIG.tires[tid];
+        const defT = baseCfg.tires[tid];
         if (!curT || !defT) continue;
         const tKeys = Object.keys(defT);
         for (let k = 0; k < tKeys.length; k++) {
@@ -292,19 +303,31 @@
       }
     }
     if (cfg.carOverrides && typeof cfg.carOverrides === 'object') {
+      const baseOvs = baseCfg.carOverrides || {};
       const ovIds = carId ? [carId] : Object.keys(cfg.carOverrides);
       for (let i = 0; i < ovIds.length; i++) {
-        const ov = cfg.carOverrides[ovIds[i]];
+        const cid = ovIds[i];
+        const ov = cfg.carOverrides[cid];
+        const baseOv = baseOvs[cid] || {};
         if (!ov) continue;
         for (let s = 0; s < SECTIONS.length; s++) {
           const secName = SECTIONS[s];
-          if (ov[secName] && Object.keys(ov[secName]).length > 0) return true;
+          if (!ov[secName]) continue;
+          const bSec = baseOv[secName] || {};
+          const keys = Object.keys(ov[secName]);
+          for (let k = 0; k < keys.length; k++) {
+            const key = keys[k];
+            if (typeof bSec[key] !== 'number' || Math.abs(ov[secName][key] - bSec[key]) > 1e-4) {
+              return true;
+            }
+          }
         }
       }
     }
     return false;
   }
 
+  ApexGP.GitPhysicsDefaults = deepClone(DEFAULT_PHYSICS_CONFIG);
   ApexGP.DefaultPhysicsConfig = deepClone(DEFAULT_PHYSICS_CONFIG);
   ApexGP.LIVE_PHYSICS_KEY = LIVE_PHYSICS_KEY;
   ApexGP.PHYSICS_SECTIONS = SECTIONS.slice();
@@ -312,6 +335,7 @@
   ApexGP.getEffectivePhysicsForCar = getEffectivePhysicsForCar;
   ApexGP.invalidatePhysicsCache = invalidatePhysicsCache;
   ApexGP.reloadPhysicsConfig = loadEffectivePhysicsConfig;
+  ApexGP.applyCloudPhysicsConfig = applyCloudPhysicsConfig;
   ApexGP.isPhysicsModded = isPhysicsModded;
 
   loadEffectivePhysicsConfig();

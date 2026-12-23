@@ -424,6 +424,10 @@
     }
     .btn-teal { background: linear-gradient(90deg, #0d9488, #14b8a6); border-color: #2dd4bf; color: #042f2e; font-weight: 900; }
     .btn-teal:hover:not(:disabled) { background: linear-gradient(90deg, #14b8a6, #2dd4bf); color: #022c22; }
+    .btn-cloud { background: linear-gradient(90deg, #0284c7, #38bdf8); border-color: #7dd3fc; color: #082f49; font-weight: 900; }
+    .btn-cloud:hover:not(:disabled) { background: linear-gradient(90deg, #0ea5e9, #7dd3fc); color: #041d2e; }
+    .btn-cloud-reset { background: rgba(239, 68, 68, 0.14); border-color: rgba(248, 113, 113, 0.55); color: #fecaca; font-weight: 800; }
+    .btn-cloud-reset:hover:not(:disabled) { background: rgba(239, 68, 68, 0.28); color: #ffffff; }
     .studio-auth-gate {
       position: fixed; inset: 0; z-index: 9999;
       background: rgba(5, 8, 15, 0.96);
@@ -485,6 +489,8 @@
     </div>
     <div class="top-actions">
       <button class="btn-green" id="btnApplyAll">🚀 즉시 적용</button>
+      <button class="btn-cloud" id="btnPublishCloud" title="현재 변경분을 클라우드 서버에 즉시 배포하여 PC·모바일 전체에 반영합니다">☁️ 서버 배포</button>
+      <button class="btn-cloud-reset" id="btnResetCloud" title="클라우드 서버 설정을 삭제하고 Git 원본 기본값으로 복원합니다">☁️ 서버 원본</button>
       <button class="btn-blue" id="btnSaveJs">💾 JS 저장</button>
       <button class="btn-teal" id="btnCopyDiff" title="기본 설정 대비 변경된 항목만 JSON으로 복사합니다">📋 변경분 복사</button>
       <button class="btn-purple" id="btnExportModal">📦 내보내기/불러오기</button>
@@ -1779,8 +1785,24 @@
   };
 
   // ==================== STATE ====================
-  const bundledSoundDefaults = clone(ApexGP.DualSoundConfig || {});
-  const bundledPhysicsDefaults = clone(ApexGP.DefaultPhysicsConfig || {});
+  const STUDIO_API_BASE = ((window.APEX_LEADERBOARD_API && String(window.APEX_LEADERBOARD_API).trim()) || 'https://apex-circuit-leaderboard-967099380629.asia-east1.run.app').replace(/\/+$/, '');
+  function _deepMergeStudio(base, patch) {
+    const out = clone(base || {});
+    if (!patch || typeof patch !== 'object') return out;
+    Object.keys(patch).forEach((k) => {
+      const pv = patch[k];
+      if (pv === null) delete out[k];
+      else if (pv && typeof pv === 'object' && !Array.isArray(pv) && out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) {
+        out[k] = _deepMergeStudio(out[k], pv);
+      } else out[k] = clone(pv);
+    });
+    return out;
+  }
+  const gitCarSpecs = clone(ApexGP.GitCarSpecs || ApexGP.FileCarSpecs || {});
+  const gitPhysicsDefaults = clone(ApexGP.GitPhysicsDefaults || ApexGP.DefaultPhysicsConfig || {});
+  const gitSoundDefaults = clone(ApexGP.DualSoundConfig || {});
+  let bundledSoundDefaults = clone(gitSoundDefaults);
+  let bundledPhysicsDefaults = clone(gitPhysicsDefaults);
   const curveToNum = (m) => (typeof m === 'number' ? m : m === 'idle_hold' ? 0 : m === 'early_rev' ? 2 : 1);
   const numToCurve = (n) => (n === 0 ? 'idle_hold' : n === 2 ? 'early_rev' : 'equal_power');
 
@@ -3856,15 +3878,131 @@
 
   function buildStudioDiffPayload() {
     const out = {};
-    const carsDiff = computeDeepDiff(ApexGP.FileCarSpecs || {}, ApexGP.exportAllCurrentSpecs ? ApexGP.exportAllCurrentSpecs() : {});
+    const carsDiff = computeDeepDiff(gitCarSpecs || {}, ApexGP.exportAllCurrentSpecs ? ApexGP.exportAllCurrentSpecs() : {});
     if (carsDiff && Object.keys(carsDiff).length > 0) out.cars = carsDiff;
-    const physDiff = computeDeepDiff(bundledPhysicsDefaults || {}, physConfig || {});
+    const physDiff = computeDeepDiff(gitPhysicsDefaults || {}, physConfig || {});
     if (physDiff && Object.keys(physDiff).length > 0) out.physics = physDiff;
-    const soundDiff = computeDeepDiff(buildNormalizedSoundExport(bundledSoundDefaults), buildSoundExportMap());
+    const soundDiff = computeDeepDiff(buildNormalizedSoundExport(gitSoundDefaults), buildSoundExportMap());
     if (soundDiff && Object.keys(soundDiff).length > 0) out.sound = soundDiff;
     return out;
   }
   window.__apexBuildStudioDiff = buildStudioDiffPayload;
+
+  function broadcastCloudReload() {
+    try {
+      const msg = { source: 'studio', kind: 'cloud_reload', carId: activeCarId, selectInGame: false, silent: false, stamp: Date.now() };
+      lastStudioStamp = msg.stamp;
+      localStorage.setItem(STUDIO_STATE_KEY, JSON.stringify(msg));
+      if (syncChannel) syncChannel.postMessage(msg);
+    } catch (e) {}
+  }
+
+  function applyCloudBaselineToStudio(cfg, preserveLocalDraft) {
+    const carsDiff = (cfg && cfg.cars) || null;
+    const physDiff = (cfg && cfg.physics) || null;
+    const soundDiff = (cfg && cfg.sound) || null;
+
+    if (ApexGP.applyCloudCarSpecs) ApexGP.applyCloudCarSpecs(carsDiff);
+    bundledPhysicsDefaults = ApexGP.mergePhysicsConfig
+      ? ApexGP.mergePhysicsConfig(gitPhysicsDefaults, physDiff || {})
+      : clone(gitPhysicsDefaults);
+    if (ApexGP.applyCloudPhysicsConfig) ApexGP.applyCloudPhysicsConfig(physDiff);
+    bundledSoundDefaults = soundDiff
+      ? _deepMergeStudio(gitSoundDefaults, soundDiff)
+      : clone(gitSoundDefaults);
+
+    let localPhys = null;
+    let localSound = null;
+    if (preserveLocalDraft) {
+      try { localPhys = JSON.parse(localStorage.getItem(LIVE_PHYSICS_KEY) || 'null'); } catch (e) {}
+      try { localSound = JSON.parse(localStorage.getItem(LIVE_SOUND_KEY) || 'null'); } catch (e) {}
+    } else {
+      try { localStorage.removeItem(LIVE_CARS_KEY); localStorage.removeItem(LIVE_PHYSICS_KEY); localStorage.removeItem(LIVE_SOUND_KEY); } catch (e) {}
+      if (ApexGP.reloadCarSpecs) ApexGP.reloadCarSpecs();
+    }
+    carSpecsMap = ApexGP.exportAllCurrentSpecs ? ApexGP.exportAllCurrentSpecs() : {};
+    physConfig = ApexGP.mergePhysicsConfig
+      ? ApexGP.mergePhysicsConfig(bundledPhysicsDefaults, localPhys)
+      : clone(bundledPhysicsDefaults);
+    ApexGP.PhysicsConfig = physConfig;
+    if (ApexGP.invalidatePhysicsCache) ApexGP.invalidatePhysicsCache();
+    APEX_CARS.forEach((c) => {
+      soundMap[c.id] = normalizeSoundEntry(c.id, localSound && localSound[c.id]);
+    });
+    selectCar(activeCarId, synth.isRunning, true);
+  }
+
+  const btnPublishCloud = document.getElementById('btnPublishCloud');
+  const btnResetCloud = document.getElementById('btnResetCloud');
+  if (btnPublishCloud) {
+    btnPublishCloud.onclick = async () => {
+      if (!studioUnlocked) return;
+      const diffObj = buildStudioDiffPayload();
+      const secs = Object.keys(diffObj);
+      if (secs.length === 0) {
+        showToast('변경된 항목이 없습니다 (Git 원본 상태)');
+        return;
+      }
+      btnPublishCloud.disabled = true;
+      const origTxt = btnPublishCloud.textContent;
+      btnPublishCloud.textContent = '☁️ 배포 중...';
+      try {
+        const res = await fetch(`${STUDIO_API_BASE}/api/studio-config`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            passcode: STUDIO_PASSCODE,
+            cars: diffObj.cars || null,
+            physics: diffObj.physics || null,
+            sound: diffObj.sound || null
+          })
+        });
+        const data = await res.json().catch(() => ({ ok: false, error: 'bad_response' }));
+        if (data && data.ok) {
+          applyCloudBaselineToStudio({ cars: diffObj.cars || null, physics: diffObj.physics || null, sound: diffObj.sound || null }, false);
+          modifiedCars.clear();
+          btnPublishCloud.title = `현재 서버 배포 버전 v${data.version} · 클릭하여 재배포`;
+          broadcastCloudReload();
+          showToast(`☁️ 서버 배포 완료 (v${data.version}) — PC·모바일 즉시 반영!`);
+        } else {
+          showToast(`⚠️ 서버 배포 실패: ${(data && data.error) || 'error'}`);
+        }
+      } catch (err) {
+        showToast(`⚠️ 서버 배포 실패: ${(err && err.message) || 'network_error'}`);
+      } finally {
+        btnPublishCloud.disabled = false;
+        btnPublishCloud.textContent = origTxt;
+      }
+    };
+  }
+  if (btnResetCloud) {
+    btnResetCloud.onclick = async () => {
+      if (!studioUnlocked) return;
+      if (!confirm('클라우드 서버의 스튜디오 배포 설정을 삭제하고 Git 원본 기본값으로 복원할까요?')) return;
+      btnResetCloud.disabled = true;
+      try {
+        const res = await fetch(`${STUDIO_API_BASE}/api/studio-config/reset`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ passcode: STUDIO_PASSCODE })
+        });
+        const data = await res.json().catch(() => ({ ok: false, error: 'bad_response' }));
+        if (data && data.ok) {
+          applyCloudBaselineToStudio(null, false);
+          modifiedCars.clear();
+          if (btnPublishCloud) btnPublishCloud.title = '현재 변경분을 클라우드 서버에 즉시 배포하여 PC·모바일 전체에 반영합니다';
+          broadcastCloudReload();
+          showToast('☁️ 서버 설정 Git 원본 복원 완료!');
+        } else {
+          showToast(`⚠️ 서버 원본 복원 실패: ${(data && data.error) || 'error'}`);
+        }
+      } catch (err) {
+        showToast(`⚠️ 서버 원본 복원 실패: ${(err && err.message) || 'network_error'}`);
+      } finally {
+        btnResetCloud.disabled = false;
+      }
+    };
+  }
 
   async function copyTextWithFallback(txt) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -3958,6 +4096,16 @@
   init3DViewport();
   selectCar(activeCarId, false, true);
   syncSoundPowerBtn();
+  fetch(`${STUDIO_API_BASE}/api/studio-config`, { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((cfg) => {
+      if (cfg && cfg.ok && Number(cfg.version || 0) > 0) {
+        applyCloudBaselineToStudio(cfg, true);
+        if (btnPublishCloud) btnPublishCloud.title = `현재 서버 배포 버전 v${cfg.version} · 클릭하여 재배포`;
+        showToast(`☁️ 서버 설정 v${cfg.version} 불러옴`);
+      }
+    })
+    .catch(() => {});
 
   let lastT = performance.now();
   function loop(now) {

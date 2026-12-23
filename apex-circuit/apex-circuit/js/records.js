@@ -3,9 +3,18 @@
   'use strict';
 
   const ApexGP = (window.ApexGP = window.ApexGP || {});
-  const STORAGE_KEY = 'apex_circuit_records_v1';
+  const STORAGE_KEY = 'apex_circuit_records_v2';
   const LEGACY_BEST_KEY = 'apex_circuit_best_laps_v1';
-  const DATA_VERSION = 1;
+  const DATA_VERSION = 2;
+
+  function computeCollisionGrade(hits) {
+    const n = Math.max(0, Math.round(Number(hits) || 0));
+    if (n === 0) return 'S';
+    if (n <= 2) return 'A';
+    if (n <= 5) return 'B';
+    if (n <= 9) return 'C';
+    return 'D';
+  }
 
   function deepClone(obj) {
     return JSON.parse(JSON.stringify(obj));
@@ -68,7 +77,7 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
+        if (parsed && typeof parsed === 'object' && Number(parsed.version || 0) === DATA_VERSION) {
           store.byTrackCar = parsed.byTrackCar && typeof parsed.byTrackCar === 'object' ? parsed.byTrackCar : {};
           store.byCar = parsed.byCar && typeof parsed.byCar === 'object' ? parsed.byCar : {};
           store.lastRun = parsed.lastRun || null;
@@ -94,16 +103,6 @@
           }
         }
       });
-    }
-    // Fallback to legacy track best if no per-car record exists yet
-    if (bestTime === null) {
-      try {
-        const raw = localStorage.getItem(LEGACY_BEST_KEY);
-        const leg = raw ? JSON.parse(raw) : null;
-        if (leg && typeof leg[trackId] === 'number' && isFinite(leg[trackId]) && leg[trackId] > 0) {
-          bestTime = leg[trackId];
-        }
-      } catch (e) {}
     }
     if (bestTime === null) return null;
     const car = bestCarId && ApexGP.Cars ? ApexGP.Cars.get(bestCarId) : null;
@@ -136,20 +135,15 @@
       const car = ApexGP.Cars ? ApexGP.Cars.get(cid) : null;
       if (!car) return;
       if (filter !== 'all' && car.group !== filter) return;
-      const hasClean = typeof rec.cleanBestLap === 'number' && isFinite(rec.cleanBestLap) && rec.cleanBestLap > 0;
-      const rankLap = hasClean ? rec.cleanBestLap : rec.bestLap;
       rows.push({
         carId: cid,
         car,
         record: rec,
-        bestLap: rankLap,
-        hasClean
+        bestLap: rec.bestLap
       });
     });
-    rows.sort((a, b) => {
-      if (a.hasClean !== b.hasClean) return a.hasClean ? -1 : 1;
-      return a.bestLap - b.bestLap;
-    });
+    // Strictly sort by total finish time ascending
+    rows.sort((a, b) => a.bestLap - b.bestLap);
     const leaderTime = rows.length > 0 ? rows[0].bestLap : null;
     return rows.map((r, idx) => ({
       rank: idx + 1,
@@ -190,14 +184,12 @@
     const existing = store.byTrackCar[trackId][carId] || null;
     const prevCarBest = existing ? existing.bestLap : null;
     const modded = !!payload.modded;
-    const offTrackSec = payload.offTrackSec || 0;
-    const clean =
-      !modded &&
-      !payload.recovered &&
-      !payload.tuningChanged &&
-      offTrackSec < 1.5 &&
-      (payload.wallHits || 0) === 0 &&
-      (payload.carHits || 0) === 0;
+    const wallHits = Math.max(0, Math.round(Number(payload.wallHits) || 0));
+    const carHits = Math.max(0, Math.round(Number(payload.carHits) || 0));
+    const collisionHits = wallHits + carHits;
+    const collisionGrade = computeCollisionGrade(collisionHits);
+    const targetLaps = Math.max(1, Math.round(Number(payload.targetLaps) || 1));
+    const clean = !modded && collisionHits === 0;
     const secArr = Array.isArray(payload.sectors)
       ? payload.sectors.map((v) => (typeof v === 'number' && isFinite(v) && v > 0 ? +v.toFixed(3) : null))
       : [null, null, null];
@@ -209,6 +201,11 @@
 
     const rec = existing || {
       bestLap: lapTime,
+      targetLaps,
+      wallHits,
+      carHits,
+      collisionHits,
+      collisionGrade,
       bestSectors: secArr.slice(),
       theoreticalSectors: secArr.slice(),
       topSpeedKmh: topSpd,
@@ -240,6 +237,11 @@
 
     if (isNewCarBest) {
       rec.bestLap = lapTime;
+      rec.targetLaps = targetLaps;
+      rec.wallHits = wallHits;
+      rec.carHits = carHits;
+      rec.collisionHits = collisionHits;
+      rec.collisionGrade = collisionGrade;
       rec.bestSectors = secArr.slice();
       rec.topSpeedKmh = topSpd;
       rec.clean = clean;
@@ -256,6 +258,11 @@
     if (!Array.isArray(rec.recent)) rec.recent = [];
     rec.recent.unshift({
       lapTime: +lapTime.toFixed(3),
+      targetLaps,
+      wallHits,
+      carHits,
+      collisionHits,
+      collisionGrade,
       sectors: secArr.slice(),
       topSpeedKmh: topSpd,
       clean,
@@ -483,7 +490,9 @@
 
   function getCarProfile(carId) {
     const career = deepClone(ensureCarCareer(carId));
-    const tracks = (ApexGP.Tracks && ApexGP.Tracks.list) || [];
+    const tracks = (ApexGP.Tracks && ApexGP.Tracks.getCircuitTracks)
+      ? ApexGP.Tracks.getCircuitTracks()
+      : ((ApexGP.Tracks && ApexGP.Tracks.list) || []);
     const car = ApexGP.Cars ? ApexGP.Cars.get(carId) : null;
     let trackWins = 0;
     let groupWins = 0;
@@ -584,6 +593,7 @@
 
   ApexGP.Records = {
     STORAGE_KEY,
+    computeCollisionGrade,
     load: loadStore,
     save: saveStore,
     getTrackOverallBest,

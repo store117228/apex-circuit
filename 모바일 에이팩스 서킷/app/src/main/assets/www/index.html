@@ -92,7 +92,7 @@
               <span class="tmc-ico">⏱️</span>
               <div class="tmc-text">
                 <strong>타임어택</strong>
-                <span>개인 최고랩 · 고스트</span>
+                <span>서버기록측정 · 공식 랩</span>
               </div>
             </button>
             <button type="button" class="title-mode-card active" data-title-mode="race">
@@ -109,7 +109,14 @@
                 <span>최대 40× 배속 비교</span>
               </div>
             </button>
-            <button type="button" class="title-mode-card mp-mode-card" id="title-mp-open-btn" data-open-multiplayer>
+            <button type="button" class="title-mode-card" data-title-mode="free_drive">
+              <span class="tmc-ico">🌀</span>
+              <div class="tmc-text">
+                <strong>자율주행</strong>
+                <span>무제한 자유 주행 · 연습장</span>
+              </div>
+            </button>
+            <button type="button" class="title-mode-card mp-mode-card mp-mode-card-wide" id="title-mp-open-btn" data-open-multiplayer>
               <span class="tmc-ico">🌐</span>
               <div class="tmc-text">
                 <strong>멀티플레이 <span class="mp-new-pill">P2P</span></strong>
@@ -138,6 +145,11 @@
               <strong id="title-map-mode-badge" class="tmp-title">🏁 AI 레이스 · 맵 선택</strong>
             </div>
             <button type="button" id="title-map-close" class="vol-close-btn tmp-close-btn" title="맵 선택 닫기 (Esc)">✕</button>
+          </div>
+
+          <div id="title-track-cat-tabs" class="track-cat-tabs" role="tablist" aria-label="맵 카테고리">
+            <button type="button" class="track-cat-btn active" data-track-cat="circuit">🏁 서킷 · 공도 (10)</button>
+            <button type="button" class="track-cat-btn" data-track-cat="practice">🌀 연습장 (2)</button>
           </div>
 
           <div id="title-track-list" class="title-track-grid"></div>
@@ -348,7 +360,7 @@
             <div class="section-label">주행 모드 (MODE)</div>
             <div class="mode-row compact">
               <button type="button" class="mode-btn active" data-mode="time_attack">
-                타임어택 <small>베스트랩</small>
+                타임어택 <small>서버기록측정</small>
               </button>
               <button type="button" class="mode-btn" data-mode="race">
                 AI 레이스 <small id="mode-race-laps">2L · 2~8인</small>
@@ -356,8 +368,14 @@
               <button type="button" class="mode-btn" data-mode="ai_style_battle">
                 AI 시뮬대전 <small>차량별 · 스타일별 배틀</small>
               </button>
+              <button type="button" class="mode-btn" data-mode="free_drive">
+                자율주행 <small>무제한 자유주행</small>
+              </button>
             </div>
-            <div id="lap-options-panel" class="lap-options-panel">
+            <div id="ta-fixed-laps-badge" class="ta-fixed-laps-badge">
+              ⏱️ 서버 기록 측정 공식 랩: <strong id="ta-fixed-laps-val">2 LAP</strong> 고정 (변경 불가)
+            </div>
+            <div id="lap-options-panel" class="lap-options-panel hidden">
               <div class="lap-opt-head">
                 <span class="race-opt-label">목표 랩 수 (LAPS)</span>
                 <div class="lap-stepper">
@@ -413,7 +431,11 @@
                 </div>
               </div>
             </div>
-            <div class="section-label">서킷 선택 (CIRCUIT)</div>
+            <div class="section-label">서킷 · 연습장 선택 (CIRCUIT &amp; PRACTICE)</div>
+            <div id="garage-track-cat-tabs" class="track-cat-tabs" role="tablist" aria-label="맵 카테고리">
+              <button type="button" class="track-cat-btn active" data-track-cat="circuit">🏁 서킷 · 공도 (10)</button>
+              <button type="button" class="track-cat-btn" data-track-cat="practice">🌀 연습장 (2)</button>
+            </div>
             <div id="track-list" class="track-card-stack"></div>
             <div id="selected-track-desc" class="selected-track-desc"></div>
           </aside>
@@ -1042,11 +1064,10 @@
         <!-- Row 2: Record Data Management Bar + Hint -->
         <div class="rec-foot-row rec-foot-secondary-row">
           <div id="rec-data-tools" class="rec-data-tools">
-            <button type="button" id="rec-export-btn" class="rec-foot-btn">💾 기록 JSON 백업</button>
-            <button type="button" id="rec-import-btn" class="rec-foot-btn">⬆️ 기록 불러오기</button>
-            <input type="file" id="rec-import-file" accept=".json" style="display:none;" />
-            <button type="button" id="rec-clear-scope-btn" class="rec-foot-btn danger">🗑️ 현재 항목 삭제</button>
-            <button type="button" id="rec-reset-all-btn" class="rec-foot-btn danger">↩️ 전체 초기화</button>
+            <button type="button" id="rec-admin-btn" class="rec-foot-btn admin">🛡️ 관리자기록</button>
+            <button type="button" id="rec-admin-clear-track-btn" class="rec-foot-btn danger hidden">🧹 이 트랙 서버기록 초기화</button>
+            <button type="button" id="rec-clear-scope-btn" class="rec-foot-btn danger">🗑️ 내 기록삭제</button>
+            <button type="button" id="rec-reset-all-btn" class="rec-foot-btn danger">↩️ 내 기록 전체삭제</button>
           </div>
           <span id="rec-foot-hint" class="rec-foot-hint">기록은 브라우저에 영구 저장됩니다 · Esc 닫기</span>
         </div>
@@ -1413,6 +1434,28 @@
         <div class="nick-actions">
           <button type="button" id="nick-modal-skip" class="secondary-btn nick-skip-btn hidden">취소</button>
           <button type="submit" id="nick-modal-save" class="primary-btn nick-save-btn">🏁 이 닉네임으로 시작</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= ADMIN RECORDS PASSCODE MODAL ================= -->
+  <div id="admin-pin-modal" class="nick-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="admin-pin-title">
+    <div class="nick-modal-card">
+      <div class="nick-modal-head">
+        <div>
+          <span class="nick-kicker">SERVER ADMIN MODE</span>
+          <h2 id="admin-pin-title" class="nick-title">🛡️ 관리자기록 인증</h2>
+        </div>
+        <button type="button" id="admin-pin-close" class="vol-close-btn" title="닫기">✕</button>
+      </div>
+      <p class="nick-desc">글로벌 서버 기록을 개별 삭제하거나 트랙별로 초기화하려면 관리자 비밀번호를 입력해 주세요.</p>
+      <form id="admin-pin-form" class="nick-form">
+        <input type="password" id="admin-pin-input" class="nick-input" inputmode="numeric" maxlength="16" autocomplete="off" placeholder="비밀번호 입력" />
+        <div id="admin-pin-err" class="nick-err hidden">비밀번호가 올바르지 않습니다.</div>
+        <div class="nick-actions">
+          <button type="button" id="admin-pin-cancel" class="secondary-btn nick-skip-btn">취소</button>
+          <button type="submit" id="admin-pin-submit" class="primary-btn nick-save-btn">🛡️ 관리자 모드 켜기</button>
         </div>
       </form>
     </div>

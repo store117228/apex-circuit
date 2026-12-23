@@ -394,10 +394,10 @@
       id: 'seoul_downtown',
       name: '서울 시내',
       badge: 'SEOUL CITY',
-      subtitle: '강남·테헤란로 도심 직각 교차로 중심의 1km 콤팩트 시가지 서킷 (기본 5L)',
+      subtitle: '강남·테헤란로 도심 직각 교차로 중심의 1km 콤팩트 시가지 서킷 (기본 3L)',
       theme: 'city_day',
       isSkidpad: false,
-      raceLaps: 5,
+      raceLaps: 3,
       width: 12.6,
       runoffWidth: 1.8,
       wallOffset: 8.4,
@@ -1432,15 +1432,31 @@
     return track;
   }
 
+  const PRACTICE_IDS = new Set(['drift_pad', 'proving_ground']);
   const builtTracks = {};
   TRACK_DEFS.forEach((def) => {
-    builtTracks[def.id] = buildTrack(def);
+    const t = buildTrack(def);
+    t.category = PRACTICE_IDS.has(def.id) ? 'practice' : 'circuit';
+    builtTracks[def.id] = t;
   });
 
+  const allTrackList = TRACK_DEFS.map((d) => builtTracks[d.id]);
+  function isPracticeTrack(trackOrId) {
+    const id = typeof trackOrId === 'string' ? trackOrId : (trackOrId && trackOrId.id);
+    return PRACTICE_IDS.has(id);
+  }
+
   ApexGP.Tracks = {
-    list: TRACK_DEFS.map((d) => builtTracks[d.id]),
+    list: allTrackList,
     get(id) {
       return builtTracks[id] || builtTracks.apex_gp;
+    },
+    isPracticeTrack,
+    getCircuitTracks() {
+      return allTrackList.filter((t) => !PRACTICE_IDS.has(t.id));
+    },
+    getPracticeTracks() {
+      return allTrackList.filter((t) => PRACTICE_IDS.has(t.id));
     }
   };
 })();

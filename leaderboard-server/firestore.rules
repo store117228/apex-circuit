@@ -3,21 +3,31 @@ rules_version = '2';
 // Assumed Data Model:
 //   Collection leaderboard_records (ID: "{trackId}__{carId}__{playerId}") ->
 //     recordId: string (required, immutable, <= 140), playerId: string (required, immutable, 8..64),
-//     nickname: string (required, 1..16), trackId: string (required, immutable),
+//     nickname: string (required, 1..16), trackId: string (required, immutable, 10 circuit tracks),
 //     carId: string (required, immutable), carGroup: string (required, standard|performance|extreme),
-//     lapTime: number (required, track physical floor..3600), clean: bool (required),
-//     sectors: list (optional, size 3), topSpeedKmh: number (optional, 0..600),
+//     lapTime: number (required, total N-lap finish time, track physical floor..3600),
+//     targetLaps: number (required, official track laps 1..3),
+//     wallHits: number (required, 0..999), carHits: number (required, 0..999),
+//     collisionHits: number (required, 0..1998), collisionGrade: string (required, S|A|B|C|D),
+//     clean: bool (required), sectors: list (optional, size 3), topSpeedKmh: number (optional, 0..600),
 //     platform: string (required, pc|mobile), setup: map (optional), updatedAt: number (required).
 //   Collection players (ID: "{playerId}") ->
 //     playerId: string (required, immutable, 8..64), nickname: string (required, 1..16),
 //     platform: string (required, pc|mobile), updatedAt: number (required).
+//   Collection studio_config (ID: "live") ->
+//     version: number (required, monotonic >= 1), updatedAt: number (required),
+//     cars: map (optional, validated car spec diff), physics: map (optional, validated physics diff),
+//     sound: map (optional, validated sound diff).
 //
 // Access Matrix:
 //   Collection leaderboard_records ->
 //     get/list: server only (Cloud Run API via Google Cloud Firestore server SDK); direct client access denied.
-//     create/update/delete: server only (validated in server.js for anti-cheat, modded rejection, rate limit).
+//     create/update/delete: server only (validated in server.js for anti-cheat, official laps, admin passcode, rate limit).
 //   Collection players ->
 //     get/list/create/update/delete: server only (Cloud Run API via Google Cloud Firestore server SDK).
+//   Collection studio_config ->
+//     get/list: server only (Cloud Run API cached public read via GET /api/studio-config).
+//     create/update/delete: server only (validated admin passcode in server.js).
 //   All other paths -> denied by default.
 
 service cloud.firestore {
@@ -27,6 +37,10 @@ service cloud.firestore {
     }
 
     match /players/{playerId} {
+      allow read, write: if false;
+    }
+
+    match /studio_config/{docId} {
       allow read, write: if false;
     }
 

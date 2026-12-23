@@ -7857,3 +7857,133 @@ button.tsc-track:hover {
 }
 
 
+
+/* ===== FREE DRIVE, TRACK CATEGORIES, FIXED TA LAPS, COLLISION GRADE, ADMIN RECORDS ===== */
+.title-mode-card.mp-mode-card-wide {
+  grid-column: 1 / -1;
+}
+.mode-row.compact {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+}
+.track-cat-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  background: rgba(7, 11, 20, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 9px;
+  padding: 3px;
+  margin-bottom: 4px;
+}
+.track-cat-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 6px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.track-cat-btn:hover {
+  color: #f8fafc;
+}
+.track-cat-btn.active {
+  background: linear-gradient(95deg, rgba(14, 165, 233, 0.32), rgba(56, 189, 248, 0.2));
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #e0f2fe;
+}
+.ta-fixed-laps-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(14, 165, 233, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  color: #bae6fd;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.ta-fixed-laps-badge strong {
+  color: #ffffff;
+  font-weight: 900;
+}
+.rec-lap-tag {
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(14, 165, 233, 0.16);
+  border: 1px solid rgba(14, 165, 233, 0.36);
+  color: #0369a1;
+  white-space: nowrap;
+}
+.rec-lb-item.is-current .rec-lap-tag {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: rgba(125, 211, 252, 0.55);
+  color: #e0f2fe;
+}
+.rec-col-grade {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 5px;
+  font-weight: 900;
+  font-size: 11px;
+}
+.rec-col-grade.grade-S { background: rgba(16, 185, 129, 0.2); color: #047857; }
+.rec-col-grade.grade-A { background: rgba(14, 165, 233, 0.2); color: #0369a1; }
+.rec-col-grade.grade-B { background: rgba(245, 158, 11, 0.22); color: #b45309; }
+.rec-col-grade.grade-C { background: rgba(249, 115, 22, 0.22); color: #c2410c; }
+.rec-col-grade.grade-D { background: rgba(239, 68, 68, 0.22); color: #b91c1c; }
+.rec-lb-item.is-current .rec-col-grade.grade-S { color: #6ee7b7; }
+.rec-lb-item.is-current .rec-col-grade.grade-A { color: #7dd3fc; }
+.rec-lb-item.is-current .rec-col-grade.grade-B { color: #fcd34d; }
+.rec-lb-item.is-current .rec-col-grade.grade-C { color: #fdba74; }
+.rec-lb-item.is-current .rec-col-grade.grade-D { color: #fca5a5; }
+.rec-foot-btn.admin {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+}
+.rec-foot-btn.admin.active {
+  border-color: #facc15;
+  background: linear-gradient(95deg, #d97706, #f59e0b);
+  color: #0b0f19;
+  font-weight: 900;
+}
+.rec-lb-row.has-admin-del,
+.rec-lb-row:has(.rec-row-admin-del) {
+  grid-template-columns: 62px 1fr auto 116px auto;
+  padding-right: 10px;
+}
+.rec-row-admin-del {
+  flex-shrink: 0;
+  margin-left: 6px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid #b91c1c;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.28);
+}
+.rec-row-admin-del:hover {
+  background: #b91c1c;
+  color: #ffffff;
+}
+@media (max-width: 820px) {
+  .rec-lb-row.has-admin-del,
+  .rec-lb-row:has(.rec-row-admin-del) {
+    grid-template-columns: 46px 1fr auto 74px auto;
+    padding-right: 6px;
+  }
+}

@@ -20,6 +20,7 @@ try {
 const PROJECT_ID = process.env.GOOGLE_CLOUD_PROJECT || appCfg.projectId || undefined;
 const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || appCfg.firestoreDatabaseId || 'apex-circuit-db';
 const PORT = Number(process.env.PORT) || 8080;
+const ADMIN_PASSCODE = String(process.env.ADMIN_PASSCODE || '4012');
 
 const db = new Firestore({
   projectId: PROJECT_ID,
@@ -28,23 +29,24 @@ const db = new Firestore({
 
 const RECORDS_COL = 'leaderboard_records';
 const PLAYERS_COL = 'players';
-const MAX_BODY_BYTES = 16 * 1024;
+const STUDIO_COL = 'studio_config';
+const STUDIO_DOC = 'live';
+const DEFAULT_MAX_BODY_BYTES = 16 * 1024;
+const STUDIO_MAX_BODY_BYTES = 512 * 1024;
 const PLAYER_ID_RE = /^[a-zA-Z0-9_-]{8,64}$/;
 
-// Canonical allowlists synchronized with js/tracks.js and js/cars.js
+// Canonical 10 competitive circuits synchronized with js/tracks.js (practice tracks excluded)
 const VALID_TRACKS = Object.freeze({
-  apex_gp: 25,
-  sunset_touge: 25,
-  winding_pass: 25,
-  highspeed_ring: 20,
-  drift_pad: 8,
-  proving_ground: 8,
-  seoul_ring: 35,
-  seoul_downtown: 25,
-  pibanryeong_uphill: 25,
-  pibanryeong_downhill: 25,
-  coastal_bay: 25,
-  alpine_rally: 25,
+  apex_gp: Object.freeze({ laps: 2, minSec: 45 }),
+  sunset_touge: Object.freeze({ laps: 2, minSec: 45 }),
+  winding_pass: Object.freeze({ laps: 3, minSec: 65 }),
+  highspeed_ring: Object.freeze({ laps: 2, minSec: 36 }),
+  seoul_ring: Object.freeze({ laps: 1, minSec: 35 }),
+  seoul_downtown: Object.freeze({ laps: 3, minSec: 65 }),
+  pibanryeong_uphill: Object.freeze({ laps: 1, minSec: 25 }),
+  pibanryeong_downhill: Object.freeze({ laps: 1, minSec: 25 }),
+  coastal_bay: Object.freeze({ laps: 2, minSec: 45 }),
+  alpine_rally: Object.freeze({ laps: 2, minSec: 45 }),
 });
 
 const CAR_GROUP_MAP = Object.freeze({
@@ -84,8 +86,9 @@ function checkRateLimit(ip, kind, maxReq, windowMs) {
   }
   arr.push(now);
   if (rateBuckets.size > 5000) {
+    const evictCutoff = now - Math.max(windowMs, 5 * 60 * 1000);
     for (const [k, v] of rateBuckets.entries()) {
-      if (!v.length || v[v.length - 1] <= cutoff) rateBuckets.delete(k);
+      if (!v.length || v[v.length - 1] <= evictCutoff) rateBuckets.delete(k);
     }
   }
   return true;
@@ -93,6 +96,22 @@ function checkRateLimit(ip, kind, maxReq, windowMs) {
 
 function publicPlayerTag(playerId) {
   return crypto.createHash('sha256').update(`apex:${playerId}`).digest('hex').slice(0, 12);
+}
+
+function verifyPasscode(raw) {
+  if (typeof raw !== 'string') return false;
+  const a = crypto.createHash('sha256').update(raw.trim(), 'utf8').digest();
+  const b = crypto.createHash('sha256').update(ADMIN_PASSCODE, 'utf8').digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+function computeCollisionGrade(hits) {
+  const n = Math.max(0, Math.round(Number(hits) || 0));
+  if (n === 0) return 'S';
+  if (n <= 2) return 'A';
+  if (n <= 5) return 'B';
+  if (n <= 9) return 'C';
+  return 'D';
 }
 
 function getClientIp(req) {
@@ -117,13 +136,13 @@ function sendJson(res, statusCode, payload) {
   res.end(JSON.stringify(payload));
 }
 
-function readJsonBody(req) {
+function readJsonBody(req, maxBytes = DEFAULT_MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     let total = 0;
     const chunks = [];
     req.on('data', (chunk) => {
       total += chunk.length;
-      if (total > MAX_BODY_BYTES) {
+      if (total > maxBytes) {
         const err = new Error('payload_too_large');
         err.statusCode = 413;
         req.destroy(err);
@@ -155,6 +174,10 @@ function readJsonBody(req) {
     });
     req.on('error', (err) => reject(err));
   });
+}
+
+function isPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 
 function sanitizeNickname(raw) {
@@ -190,7 +213,7 @@ function sanitizeToken(raw, fallback, maxLen = 24) {
 }
 
 function sanitizeSetup(raw) {
-  const src = raw && typeof raw === 'object' ? raw : {};
+  const src = isPlainObject(raw) ? raw : {};
   return {
     ecu: sanitizeToken(src.ecu, 'stock', 20),
     tire: sanitizeToken(src.tire, 'stock', 20),
@@ -199,15 +222,54 @@ function sanitizeSetup(raw) {
   };
 }
 
+function sanitizeHitCount(raw) {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(999, Math.round(n));
+}
+
+// Strictly sort by total finish time ascending (collisions only affect grade in details)
 function sortRecords(list) {
   return list.sort((a, b) => {
-    const ac = Boolean(a.clean);
-    const bc = Boolean(b.clean);
-    if (ac !== bc) return ac ? -1 : 1;
     const diff = Number(a.lapTime) - Number(b.lapTime);
     if (Math.abs(diff) > 1e-6) return diff;
     return Number(a.updatedAt || 0) - Number(b.updatedAt || 0);
   });
+}
+
+// In-memory cache for live studio config (refreshed on publish/reset or every 15s)
+let studioConfigCache = null;
+let studioConfigCacheAt = 0;
+const STUDIO_CACHE_TTL_MS = 15 * 1000;
+
+async function getStudioConfigPayload(forceFresh = false) {
+  const now = Date.now();
+  if (!forceFresh && studioConfigCache && now - studioConfigCacheAt < STUDIO_CACHE_TTL_MS) {
+    return studioConfigCache;
+  }
+  const snap = await db.collection(STUDIO_COL).doc(STUDIO_DOC).get();
+  if (!snap.exists) {
+    studioConfigCache = {
+      ok: true,
+      version: 0,
+      updatedAt: 0,
+      cars: null,
+      physics: null,
+      sound: null,
+    };
+  } else {
+    const d = snap.data() || {};
+    studioConfigCache = {
+      ok: true,
+      version: Number(d.version || 0),
+      updatedAt: Number(d.updatedAt || 0),
+      cars: isPlainObject(d.cars) ? d.cars : null,
+      physics: isPlainObject(d.physics) ? d.physics : null,
+      sound: isPlainObject(d.sound) ? d.sound : null,
+    };
+  }
+  studioConfigCacheAt = now;
+  return studioConfigCache;
 }
 
 async function handleGetLeaderboard(res, url) {
@@ -215,6 +277,7 @@ async function handleGetLeaderboard(res, url) {
   if (!Object.prototype.hasOwnProperty.call(VALID_TRACKS, trackId)) {
     return sendJson(res, 400, { ok: false, error: 'invalid_track' });
   }
+  const trackSpec = VALID_TRACKS[trackId];
   const groupParam = url.searchParams.get('group') || 'all';
   const group = VALID_GROUPS.has(groupParam) ? groupParam : 'all';
   const rawLimit = Number(url.searchParams.get('limit') || 50);
@@ -238,6 +301,18 @@ async function handleGetLeaderboard(res, url) {
 
   const ranked = docs.map((d, idx) => {
     const isMe = Boolean(playerId && d.playerId === playerId);
+    const wallHits = sanitizeHitCount(d.wallHits);
+    const carHits = sanitizeHitCount(d.carHits);
+    const collisionHits = Number.isFinite(Number(d.collisionHits))
+      ? Math.max(0, Math.round(Number(d.collisionHits)))
+      : wallHits + carHits;
+    const collisionGrade =
+      typeof d.collisionGrade === 'string' && /^[SABCD]$/.test(d.collisionGrade)
+        ? d.collisionGrade
+        : computeCollisionGrade(collisionHits);
+    const targetLaps = Number.isFinite(Number(d.targetLaps)) && Number(d.targetLaps) > 0
+      ? Math.round(Number(d.targetLaps))
+      : trackSpec.laps;
     const entry = {
       rank: idx + 1,
       playerTag: publicPlayerTag(d.playerId || ''),
@@ -247,12 +322,17 @@ async function handleGetLeaderboard(res, url) {
       carId: d.carId,
       carGroup: d.carGroup,
       lapTime: Number(d.lapTime),
+      targetLaps,
+      wallHits,
+      carHits,
+      collisionHits,
+      collisionGrade,
       gapSec: leaderTime !== null ? Number((Number(d.lapTime) - leaderTime).toFixed(3)) : 0,
-      clean: Boolean(d.clean),
+      clean: collisionHits === 0,
       sectors: Array.isArray(d.sectors) ? d.sectors.slice(0, 3) : [null, null, null],
       topSpeedKmh: Number(d.topSpeedKmh || 0),
       platform: d.platform === 'mobile' ? 'mobile' : 'pc',
-      setup: d.setup && typeof d.setup === 'object' ? d.setup : { ecu: 'stock', tire: 'stock', manualGear: false, tcsEnabled: true },
+      setup: isPlainObject(d.setup) ? d.setup : { ecu: 'stock', tire: 'stock', manualGear: false, tcsEnabled: true },
       updatedAt: Number(d.updatedAt || 0),
     };
     if (isMe && !myBest) {
@@ -264,6 +344,7 @@ async function handleGetLeaderboard(res, url) {
   return sendJson(res, 200, {
     ok: true,
     trackId,
+    officialLaps: trackSpec.laps,
     group,
     totalCount: ranked.length,
     entries: ranked.slice(0, limit),
@@ -288,17 +369,28 @@ async function handlePostRecord(req, res) {
   if (!Object.prototype.hasOwnProperty.call(VALID_TRACKS, trackId)) {
     return sendJson(res, 400, { ok: false, error: 'invalid_track' });
   }
+  const trackSpec = VALID_TRACKS[trackId];
+  if (body.targetLaps !== undefined && body.targetLaps !== null) {
+    const reqLaps = Math.round(Number(body.targetLaps));
+    if (reqLaps !== trackSpec.laps) {
+      return sendJson(res, 400, { ok: false, error: 'invalid_target_laps', officialLaps: trackSpec.laps });
+    }
+  }
   const carId = typeof body.carId === 'string' ? body.carId.trim() : '';
   if (!Object.prototype.hasOwnProperty.call(CAR_GROUP_MAP, carId)) {
     return sendJson(res, 400, { ok: false, error: 'invalid_car' });
   }
   const lapTimeRaw = Number(body.lapTime);
-  const minFloor = VALID_TRACKS[trackId];
+  const minFloor = trackSpec.minSec;
   if (!Number.isFinite(lapTimeRaw) || lapTimeRaw < minFloor || lapTimeRaw > 3600) {
     return sendJson(res, 400, { ok: false, error: 'invalid_lap_time', minAllowed: minFloor });
   }
   const lapTime = Number(lapTimeRaw.toFixed(3));
-  const clean = Boolean(body.clean);
+  const wallHits = sanitizeHitCount(body.wallHits);
+  const carHits = sanitizeHitCount(body.carHits);
+  const collisionHits = wallHits + carHits;
+  const collisionGrade = computeCollisionGrade(collisionHits);
+  const clean = collisionHits === 0;
   const carGroup = CAR_GROUP_MAP[carId];
   const platform = sanitizePlatform(body.platform);
   const topSpeedRaw = Number(body.topSpeedKmh);
@@ -316,10 +408,8 @@ async function handlePostRecord(req, res) {
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(docRef);
     const existing = snap.exists ? snap.data() : null;
-    const isBetter =
-      !existing ||
-      (clean && !existing.clean) ||
-      (Boolean(existing.clean) === clean && lapTime < Number(existing.lapTime));
+    // Pure finish time improvement rule
+    const isBetter = !existing || lapTime < Number(existing.lapTime);
 
     if (isBetter) {
       improved = true;
@@ -331,6 +421,11 @@ async function handlePostRecord(req, res) {
         carId,
         carGroup,
         lapTime,
+        targetLaps: trackSpec.laps,
+        wallHits,
+        carHits,
+        collisionHits,
+        collisionGrade,
         clean,
         sectors,
         topSpeedKmh,
@@ -377,6 +472,9 @@ async function handlePostRecord(req, res) {
     improved,
     recordId,
     bestLap: Number(finalRecord.lapTime),
+    targetLaps: Number(finalRecord.targetLaps || trackSpec.laps),
+    collisionHits: Number(finalRecord.collisionHits || 0),
+    collisionGrade: finalRecord.collisionGrade || computeCollisionGrade(finalRecord.collisionHits || 0),
     clean: Boolean(finalRecord.clean),
     rank: rankIdx >= 0 ? rankIdx + 1 : null,
   });
@@ -429,6 +527,143 @@ async function handlePostPlayer(req, res) {
   });
 }
 
+async function handleAdminVerify(req, res) {
+  const body = await readJsonBody(req);
+  if (!verifyPasscode(body.passcode)) {
+    return sendJson(res, 403, { ok: false, error: 'invalid_passcode' });
+  }
+  return sendJson(res, 200, { ok: true });
+}
+
+async function handleAdminDeleteRecord(req, res) {
+  const body = await readJsonBody(req);
+  if (!verifyPasscode(body.passcode)) {
+    return sendJson(res, 403, { ok: false, error: 'invalid_passcode' });
+  }
+  const trackId = typeof body.trackId === 'string' ? body.trackId.trim() : '';
+  const carId = typeof body.carId === 'string' ? body.carId.trim() : '';
+  const playerTag = typeof body.playerTag === 'string' ? body.playerTag.trim() : '';
+  if (!Object.prototype.hasOwnProperty.call(VALID_TRACKS, trackId)) {
+    return sendJson(res, 400, { ok: false, error: 'invalid_track' });
+  }
+  if (!Object.prototype.hasOwnProperty.call(CAR_GROUP_MAP, carId)) {
+    return sendJson(res, 400, { ok: false, error: 'invalid_car' });
+  }
+  if (!/^[a-f0-9]{12}$/.test(playerTag)) {
+    return sendJson(res, 400, { ok: false, error: 'invalid_player_tag' });
+  }
+
+  // Single-field query avoids composite index
+  const snap = await db.collection(RECORDS_COL).where('trackId', '==', trackId).get();
+  const toDelete = [];
+  snap.forEach((doc) => {
+    const d = doc.data();
+    if (d && d.carId === carId && publicPlayerTag(d.playerId || '') === playerTag) {
+      toDelete.push(doc.ref);
+    }
+  });
+  if (toDelete.length > 0) {
+    const batch = db.batch();
+    toDelete.forEach((ref) => batch.delete(ref));
+    await batch.commit();
+  }
+  return sendJson(res, 200, { ok: true, deletedCount: toDelete.length });
+}
+
+async function handleAdminClearTrack(req, res) {
+  const body = await readJsonBody(req);
+  if (!verifyPasscode(body.passcode)) {
+    return sendJson(res, 403, { ok: false, error: 'invalid_passcode' });
+  }
+  const trackId = typeof body.trackId === 'string' ? body.trackId.trim() : '';
+  if (!Object.prototype.hasOwnProperty.call(VALID_TRACKS, trackId)) {
+    return sendJson(res, 400, { ok: false, error: 'invalid_track' });
+  }
+
+  const snap = await db.collection(RECORDS_COL).where('trackId', '==', trackId).get();
+  const refs = [];
+  snap.forEach((doc) => refs.push(doc.ref));
+
+  let deletedCount = 0;
+  for (let i = 0; i < refs.length; i += 400) {
+    const chunk = refs.slice(i, i + 400);
+    const batch = db.batch();
+    chunk.forEach((ref) => batch.delete(ref));
+    await batch.commit();
+    deletedCount += chunk.length;
+  }
+  return sendJson(res, 200, { ok: true, trackId, deletedCount });
+}
+
+async function handleGetStudioConfig(res) {
+  const payload = await getStudioConfigPayload(false);
+  return sendJson(res, 200, payload);
+}
+
+async function handlePostStudioConfig(req, res) {
+  const body = await readJsonBody(req, STUDIO_MAX_BODY_BYTES);
+  if (!verifyPasscode(body.passcode)) {
+    return sendJson(res, 403, { ok: false, error: 'invalid_passcode' });
+  }
+  const cars = isPlainObject(body.cars) && Object.keys(body.cars).length > 0 ? body.cars : null;
+  const physics = isPlainObject(body.physics) && Object.keys(body.physics).length > 0 ? body.physics : null;
+  const sound = isPlainObject(body.sound) && Object.keys(body.sound).length > 0 ? body.sound : null;
+
+  if (!cars && !physics && !sound) {
+    return sendJson(res, 400, { ok: false, error: 'empty_config' });
+  }
+
+  const docRef = db.collection(STUDIO_COL).doc(STUDIO_DOC);
+  const now = Date.now();
+  let nextVersion = 1;
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(docRef);
+    const curVer = snap.exists ? Number((snap.data() || {}).version || 0) : 0;
+    nextVersion = curVer + 1;
+    tx.set(docRef, {
+      version: nextVersion,
+      updatedAt: now,
+      cars,
+      physics,
+      sound,
+    });
+  });
+
+  studioConfigCache = {
+    ok: true,
+    version: nextVersion,
+    updatedAt: now,
+    cars,
+    physics,
+    sound,
+  };
+  studioConfigCacheAt = now;
+
+  return sendJson(res, 200, {
+    ok: true,
+    version: nextVersion,
+    updatedAt: now,
+  });
+}
+
+async function handleResetStudioConfig(req, res) {
+  const body = await readJsonBody(req);
+  if (!verifyPasscode(body.passcode)) {
+    return sendJson(res, 403, { ok: false, error: 'invalid_passcode' });
+  }
+  await db.collection(STUDIO_COL).doc(STUDIO_DOC).delete();
+  studioConfigCache = {
+    ok: true,
+    version: 0,
+    updatedAt: Date.now(),
+    cars: null,
+    physics: null,
+    sound: null,
+  };
+  studioConfigCacheAt = Date.now();
+  return sendJson(res, 200, { ok: true, version: 0 });
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
@@ -469,6 +704,48 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 429, { ok: false, error: 'rate_limited' });
       }
       return await handlePostPlayer(req, res);
+    }
+
+    if (method === 'POST' && url.pathname === '/api/admin/verify') {
+      if (!checkRateLimit(ip, 'admin', 20, 5 * 60 * 1000)) {
+        return sendJson(res, 429, { ok: false, error: 'rate_limited' });
+      }
+      return await handleAdminVerify(req, res);
+    }
+
+    if (method === 'POST' && url.pathname === '/api/admin/delete') {
+      if (!checkRateLimit(ip, 'admin', 20, 5 * 60 * 1000)) {
+        return sendJson(res, 429, { ok: false, error: 'rate_limited' });
+      }
+      return await handleAdminDeleteRecord(req, res);
+    }
+
+    if (method === 'POST' && url.pathname === '/api/admin/clear-track') {
+      if (!checkRateLimit(ip, 'admin', 20, 5 * 60 * 1000)) {
+        return sendJson(res, 429, { ok: false, error: 'rate_limited' });
+      }
+      return await handleAdminClearTrack(req, res);
+    }
+
+    if (method === 'GET' && url.pathname === '/api/studio-config') {
+      if (!checkRateLimit(ip, 'studio_get', 120, 60 * 1000)) {
+        return sendJson(res, 429, { ok: false, error: 'rate_limited' });
+      }
+      return await handleGetStudioConfig(res);
+    }
+
+    if (method === 'POST' && url.pathname === '/api/studio-config') {
+      if (!checkRateLimit(ip, 'admin', 20, 5 * 60 * 1000)) {
+        return sendJson(res, 429, { ok: false, error: 'rate_limited' });
+      }
+      return await handlePostStudioConfig(req, res);
+    }
+
+    if (method === 'POST' && url.pathname === '/api/studio-config/reset') {
+      if (!checkRateLimit(ip, 'admin', 20, 5 * 60 * 1000)) {
+        return sendJson(res, 429, { ok: false, error: 'rate_limited' });
+      }
+      return await handleResetStudioConfig(req, res);
     }
 
     return sendJson(res, 404, { ok: false, error: 'not_found' });

@@ -394,6 +394,25 @@
 
   const LIVE_SOUND_KEY = 'apex_circuit_live_sound_v1';
   let _liveSoundCache = null;
+  const _deepCloneSound = (o) => JSON.parse(JSON.stringify(o || {}));
+  const GIT_SOUND_DEFAULTS = _deepCloneSound(ApexGP.DualSoundConfig || {});
+  ApexGP.GitSoundDefaults = _deepCloneSound(GIT_SOUND_DEFAULTS);
+
+  function _deepMergeSound(base, patch) {
+    const out = _deepCloneSound(base || {});
+    if (!patch || typeof patch !== 'object') return out;
+    Object.keys(patch).forEach((k) => {
+      const pv = patch[k];
+      if (pv === null) {
+        delete out[k];
+      } else if (pv && typeof pv === 'object' && !Array.isArray(pv) && out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) {
+        out[k] = _deepMergeSound(out[k], pv);
+      } else {
+        out[k] = pv;
+      }
+    });
+    return out;
+  }
 
   function loadLiveSoundOverrides() {
     try {
@@ -411,6 +430,17 @@
     return null;
   }
   loadLiveSoundOverrides();
+
+  ApexGP.applyCloudSoundConfig = function applyCloudSoundConfig(cloudDiff) {
+    const merged = cloudDiff && typeof cloudDiff === 'object'
+      ? _deepMergeSound(GIT_SOUND_DEFAULTS, cloudDiff)
+      : _deepCloneSound(GIT_SOUND_DEFAULTS);
+    ApexGP.DualSoundConfig = merged;
+    if (_liveSoundCache) {
+      ApexGP.DualSoundConfig = _deepMergeSound(merged, _liveSoundCache);
+    }
+    return ApexGP.DualSoundConfig;
+  };
 
   function resolveDualProfile(carDef) {
     const id = (carDef && carDef.id) || 'mx5';

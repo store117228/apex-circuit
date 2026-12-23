@@ -163,7 +163,7 @@
         return 'native';
       }
     })(),
-    mode: 'time_attack', // 'time_attack' | 'race' | 'ai_style_battle'
+    mode: 'time_attack', // 'time_attack' | 'race' | 'ai_style_battle' | 'free_drive'
     raceDifficulty: 'intermediate', // 'beginner' | 'intermediate' | 'pro'
     raceGridSize: 4, // 2..8 cars including player
     selectedLaps: (ApexGP.Tracks.get('apex_gp') && ApexGP.Tracks.get('apex_gp').raceLaps) || 2,
@@ -235,6 +235,16 @@
     onSelectTrackAndCar(trackId, carId, autoStart) {
       sound.unlock();
       let needSceneReload = !state.garageLoaded;
+      if (trackId) {
+        const isPrac = !!(ApexGP.Tracks.isPracticeTrack && ApexGP.Tracks.isPracticeTrack(trackId));
+        if (isPrac) {
+          state.mode = 'free_drive';
+          hud.trackCat = 'practice';
+        } else if (autoStart) {
+          state.mode = 'time_attack';
+          hud.trackCat = 'circuit';
+        }
+      }
       if (trackId && state.trackId !== trackId) {
         state.trackId = trackId;
         const tr = ApexGP.Tracks.get(trackId);
@@ -275,7 +285,21 @@
       returnToTitle();
     },
     onSelectTrack(trackId) {
-      if (state.trackId === trackId) return;
+      const isPractice = !!(ApexGP.Tracks.isPracticeTrack && ApexGP.Tracks.isPracticeTrack(trackId));
+      let modeChanged = false;
+      if (isPractice && state.mode !== 'free_drive') {
+        state.mode = 'free_drive';
+        modeChanged = true;
+        hud.showToast('🌀 연습장 선택 · 자율주행 모드로 전환되었습니다', 2.4);
+      }
+      hud.trackCat = isPractice ? 'practice' : 'circuit';
+      if (state.trackId === trackId) {
+        if (modeChanged) {
+          if (state.garageLoaded) hud.renderGarageOptions(state);
+          hud.renderTitleLobby(state);
+        }
+        return;
+      }
       state.trackId = trackId;
       const tr = ApexGP.Tracks.get(trackId);
       state.selectedLaps = tr ? tr.raceLaps || 2 : 2;
@@ -287,7 +311,11 @@
       hud.renderTitleLobby(state);
     },
     onCycleTitleTrack() {
-      const list = (ApexGP.Tracks && ApexGP.Tracks.list) || [];
+      const list = state.mode === 'free_drive'
+        ? ((ApexGP.Tracks && ApexGP.Tracks.list) || [])
+        : ((ApexGP.Tracks && ApexGP.Tracks.getCircuitTracks)
+          ? ApexGP.Tracks.getCircuitTracks()
+          : ((ApexGP.Tracks && ApexGP.Tracks.list) || []));
       if (list.length <= 1) return;
       const curIdx = list.findIndex((t) => t.id === state.trackId);
       const nextTrack = list[(curIdx + 1) % list.length];
@@ -344,6 +372,20 @@
     },
     onSelectMode(mode) {
       state.mode = mode;
+      if (
+        mode !== 'free_drive' &&
+        ApexGP.Tracks &&
+        ApexGP.Tracks.isPracticeTrack &&
+        ApexGP.Tracks.isPracticeTrack(state.trackId)
+      ) {
+        state.trackId = 'apex_gp';
+        const defTr = ApexGP.Tracks.get('apex_gp');
+        state.selectedLaps = defTr ? (defTr.raceLaps || 2) : 2;
+        hud.trackCat = 'circuit';
+        ghost.clearAll();
+        if (state.garageLoaded) loadGarageScene();
+        hud.showToast('🏁 서킷 전용 모드 · APEX GP 서킷으로 전환되었습니다', 2.2);
+      }
       hud.renderGarageOptions(state);
       hud.renderTitleLobby(state);
     },
@@ -521,11 +563,7 @@
     },
     onOpenTimeAttackResult() {
       if (state.mode !== 'time_attack' || state.screen !== 'racing') return;
-      if (state.taSessionLaps > 0 && state.playerPhys && state.playerPhys.bestLap !== null) {
-        showTimeAttackBroadcastResult('manual');
-      } else {
-        openInRaceEscMenu('leaderboard');
-      }
+      openInRaceEscMenu('leaderboard');
     },
     onShowTimeAttackFinish() {
       if (state.mode === 'time_attack' && state.taSessionLaps > 0 && state.playerPhys && state.playerPhys.bestLap !== null) {
@@ -750,7 +788,19 @@
     },
     onMpUpdateSettings(patch) {
       if (!ApexGP.Multiplayer || !ApexGP.Multiplayer.isHost()) return;
-      ApexGP.Multiplayer.updateSettings(patch);
+      let nextPatch = patch ? Object.assign({}, patch) : {};
+      const curRoom = ApexGP.Multiplayer.getRoomState ? ApexGP.Multiplayer.getRoomState() : null;
+      const effMode = nextPatch.mode || (curRoom && curRoom.mode) || 'multi_race';
+      const effTrack = nextPatch.trackId || (curRoom && curRoom.trackId) || state.trackId || 'apex_gp';
+      if (
+        effMode === 'multi_race' &&
+        ApexGP.Tracks &&
+        ApexGP.Tracks.isPracticeTrack &&
+        ApexGP.Tracks.isPracticeTrack(effTrack)
+      ) {
+        nextPatch.trackId = 'apex_gp';
+      }
+      ApexGP.Multiplayer.updateSettings(nextPatch);
     },
     onMpUpdateLocalVehicle({ carId, paintHex }) {
       if (carId) {
@@ -1932,10 +1982,30 @@
       ? ApexGP.Records.getCarTrackRecord(state.track.id, state.carId)
       : null;
     state.savedBestLap = carSavedRec ? carSavedRec.bestLap : null;
-    state.totalLaps = Math.max(
-      1,
-      Number(state.selectedLaps || state.track.raceLaps || TOTAL_RACE_LAPS)
-    );
+    if (
+      state.mode !== 'free_drive' &&
+      !isMultiplayerMode() &&
+      ApexGP.Tracks &&
+      ApexGP.Tracks.isPracticeTrack &&
+      ApexGP.Tracks.isPracticeTrack(state.track.id)
+    ) {
+      state.mode = 'free_drive';
+    }
+    if (state.mode === 'time_attack') {
+      state.totalLaps = Math.max(1, Number(state.track.raceLaps || 2));
+    } else if (state.mode === 'free_drive') {
+      state.totalLaps = 0;
+    } else {
+      state.totalLaps = Math.max(
+        1,
+        Number(state.selectedLaps || state.track.raceLaps || TOTAL_RACE_LAPS)
+      );
+    }
+    state.taSessionLaps = 0;
+    state.taSessionNewCarBest = false;
+    state.taSessionNewTrackBest = false;
+    state.taLastCompletedLap = null;
+    state.taPendingP2PReposition = false;
     state.simSpeed = 1;
     state.styleOptimizer = null;
     state.simReportShown = false;
@@ -2020,8 +2090,9 @@
     const carDef = ApexGP.Cars.get(state.carId);
     const isLapTrigger = trigger === 'lap';
     const comp = latestCompleted || state.taLastCompletedLap || {};
-    const displayLapTime = isLapTrigger && comp.lapTime ? comp.lapTime : (p.bestLap || comp.lapTime || p.totalTime);
-    const bestLapTime = p.bestLap || displayLapTime;
+    const finishTime = isLapTrigger && comp.lapTime ? comp.lapTime : p.totalTime;
+    const bestLapTime = p.bestLap || finishTime;
+    const targetLaps = (comp && comp.targetLaps) || state.totalLaps || (state.track && state.track.raceLaps) || 2;
     const isNewCarBest = isLapTrigger
       ? (latestRecRes ? !!latestRecRes.isNewCarBest : !!comp.isNewBest)
       : !!state.taSessionNewCarBest;
@@ -2047,9 +2118,9 @@
           mode: 'time_attack',
           position: grpRankInfo.rank || 1,
           totalCars: grpRankInfo.total || 1,
-          totalTime: p.totalTime,
+          totalTime: finishTime,
           bestLap: bestLapTime,
-          lastLap: displayLapTime,
+          lastLap: finishTime,
           wallHits,
           carHits,
           optimalDriftSec: optDrift,
@@ -2075,10 +2146,11 @@
       isPointToPoint: !!state.track.isPointToPoint,
       groupRank: grpRankInfo.rank || 1,
       groupTotal: grpRankInfo.total || 1,
-      lapNumber: isLapTrigger ? (comp.lapNumber || state.taSessionLaps) : null,
-      lapsCompleted: state.taSessionLaps,
-      displayTime: displayLapTime,
-      totalTime: p.totalTime,
+      targetLaps,
+      lapNumber: targetLaps,
+      lapsCompleted: targetLaps,
+      displayTime: finishTime,
+      totalTime: finishTime,
       bestLap: bestLapTime,
       topSpeedKmh: topSpd,
       trackBest: finEval ? finEval.trackBest : (latestRecRes && latestRecRes.trackBest),
@@ -2087,7 +2159,7 @@
       isNewCarBest,
       grade: finEval ? finEval.grade : 'A',
       badges: finEval ? finEval.badges : [],
-      canContinue: true,
+      canContinue: false,
       taAutoResult: state.taAutoResult
     });
   }
@@ -2103,7 +2175,7 @@
       carId: state.carId,
       autoCarGroup: true,
       fromDriving: true,
-      canShowTaResult: state.mode === 'time_attack' && state.taSessionLaps > 0 && !!(state.playerPhys && state.playerPhys.bestLap !== null)
+      canShowTaResult: false
     });
   }
 
@@ -2126,17 +2198,6 @@
   }
 
   function handleRaceExitRequest() {
-    if (
-      state.screen === 'racing' &&
-      state.mode === 'time_attack' &&
-      state.taSessionLaps > 0 &&
-      state.playerPhys &&
-      state.playerPhys.bestLap !== null &&
-      state.taLastShownLap < state.taSessionLaps
-    ) {
-      showTimeAttackBroadcastResult('session_end');
-      return;
-    }
     returnToGarage();
   }
 
@@ -2608,6 +2669,10 @@
         state.tcsEnabled ? 'TCS 차체 자세제어: 켜짐 (T)' : 'TCS 차체 자세제어: 꺼짐 (T)'
       );
     } else if (e.code === 'Escape') {
+      if (hud.isAdminPinModalOpen && hud.isAdminPinModalOpen()) {
+        hud.closeAdminPinModal();
+        return;
+      }
       if (hud.isNicknameModalOpen && hud.isNicknameModalOpen()) {
         const closeBtn = document.getElementById('nick-modal-close');
         if (closeBtn && !closeBtn.classList.contains('hidden')) hud.closeNicknameModal();
@@ -2643,9 +2708,6 @@
       if (state.screen === 'racing' || state.screen === 'countdown') {
         // Open unified ESC menu defaulting to [차량 프로필] (works during 3·2·1 countdown too!)
         openInRaceEscMenu('profile');
-      } else if (state.screen === 'finish' && state.mode === 'time_attack') {
-        // On Time Attack finish screen, Esc resumes driving (3-2-1); exiting to garage is mouse-click only!
-        startResumeCountdown();
       }
       // Note: Esc NEVER exits to garage on countdown/finish/racing (mouse-only exit!)
     } else if (e.code === 'KeyC' && state.screen !== 'garage' && state.screen !== 'title') {
@@ -2808,185 +2870,212 @@
 
     if (completed) {
       const isModded = !!(ApexGP.isPhysicsModded && ApexGP.isPhysicsModded(state.carId));
-      if (!isModded) {
-        ghost.commitLap(completed.isNewBest);
-      }
-      const isGlobalBest =
-        !isModded && ApexGP.AI.saveBestLapTime
-          ? ApexGP.AI.saveBestLapTime(state.track.id, completed.lapTime)
-          : false;
-      if (!isModded && ApexGP.AI.saveBestSplitTable && state.playerPhys.bestSplitTable) {
-        ApexGP.AI.saveBestSplitTable(state.track.id, state.playerPhys.bestSplitTable, isGlobalBest);
-      }
-
       const setupSnap = Object.assign({}, state.tuning, {
         manualGear: !!state.playerPhys.manualGear,
         tcsEnabled: !!state.playerPhys.tcsEnabled
       });
-      const recRes = ApexGP.Records
-        ? ApexGP.Records.recordLapCompletion({
-            trackId: state.track.id,
-            carId: state.carId,
-            mode: state.mode,
-            lapTime: completed.lapTime,
-            sectors: completed.sectors,
-            topSpeedKmh: completed.topSpeedKmh,
-            wallHits: completed.wallHits,
-            carHits: completed.carHits,
-            offTrackSec: completed.offTrackSec,
-            recovered: completed.recovered,
-            tuningChanged: completed.tuningChanged,
-            modded: isModded,
-            setup: setupSnap,
-            splitTable: completed.splitTable
-          })
-        : null;
 
-      if (!isModded && ApexGP.Leaderboard && ApexGP.Leaderboard.submitLap) {
-        ApexGP.Leaderboard.submitLap({
-          trackId: state.track.id,
-          carId: state.carId,
-          lapTime: completed.lapTime,
-          clean: !!(recRes && recRes.clean),
-          modded: false,
-          sectors: completed.sectors,
-          topSpeedKmh: completed.topSpeedKmh,
-          setup: setupSnap
-        }).then((lbRes) => {
-          if (lbRes && lbRes.ok && lbRes.improved && lbRes.rank) {
-            hud.showToast(`🌐 글로벌 랭킹 #${lbRes.rank} 갱신!`, 2.6);
-          }
-        });
-      }
-
-      if (recRes && recRes.carBest !== null) {
-        state.savedBestLap = recRes.carBest;
-      } else if (isGlobalBest) {
-        state.savedBestLap = completed.lapTime;
-      }
-
-      const isNewCarBest = recRes ? !!recRes.isNewCarBest : !!completed.isNewBest;
-      const isNewTrackBest = recRes ? !!recRes.isNewTrackBest : !!isGlobalBest;
-      const isSingleRaceFinish = state.mode === 'race' && completed.lapNumber >= state.totalLaps;
-      const isMultiRaceFinish = state.mode === 'multi_race' && completed.lapNumber >= state.totalLaps;
-      const isRaceFinish = isSingleRaceFinish || isMultiRaceFinish;
-      sound.playLapChime(isNewCarBest || completed.isNewBest, isRaceFinish);
-      hud.showLapBanner({
-        lapNumber: completed.lapNumber,
-        totalLaps: state.mode === 'race' || state.mode === 'multi_race' ? state.totalLaps : null,
-        lapTime: completed.lapTime,
-        isNewBest: isNewCarBest || completed.isNewBest,
-        isNewCarBest,
-        isNewTrackBest,
-        bestLap: state.savedBestLap || state.playerPhys.bestLap,
-        prevBest: prevBestLap,
-        isFinish: isRaceFinish
-      });
-
-      if (isMultiRaceFinish) {
-        state.playerPhys.raceFinished = true;
-        state.playerPhys.collisionGhostTimer = 0;
-        state.playerPhys.finishTime = state.playerPhys.totalTime;
-        state.screen = 'finish';
-        sound.silence();
-        if (sound.clearRemoteVehicles) sound.clearRemoteVehicles();
-        if (!state.mpFinishReported && ApexGP.Multiplayer) {
-          state.mpFinishReported = true;
-          ApexGP.Multiplayer.reportRaceFinish({
-            finishTime: state.playerPhys.finishTime,
-            bestLap: state.playerPhys.bestLap,
-            lapsCompleted: completed.lapNumber
-          });
+      if (state.mode === 'time_attack') {
+        if (!isModded) {
+          ghost.commitLap(completed.isNewBest);
         }
-        hud.showMultiplayerFinish(buildMultiplayerFinishReport());
-      } else if (isSingleRaceFinish) {
-        state.playerPhys.raceFinished = true;
-        state.playerPhys.collisionGhostTimer = 0;
-        state.playerPhys.finishTime = state.playerPhys.totalTime;
-        state.screen = 'finish';
-        sound.silence();
-        const pos = computePosition();
-        const carDef = ApexGP.Cars.get(state.carId);
-        const finEval = ApexGP.Records
-          ? ApexGP.Records.recordRaceFinish({
-              trackId: state.track.id,
-              carId: state.carId,
-              mode: 'race',
-              position: pos,
-              totalCars: state.totalCars,
-              totalTime: state.playerPhys.totalTime,
-              bestLap: state.playerPhys.bestLap,
-              lastLap: completed.lapTime,
-              wallHits: state.playerPhys.sessionWallHits || 0,
-              carHits: state.playerPhys.sessionCarHits || 0,
-              optimalDriftSec: state.playerPhys.sessionOptimalDriftSec || 0,
-              maxDriftSec: state.playerPhys.sessionMaxDriftSec || 0,
-              topSpeedKmh: state.playerPhys.sessionMaxSpeedKmh || completed.topSpeedKmh || 0,
-              launchSuccess: !!state.playerPhys.sessionLaunchSuccess,
-              isNewCarBest,
-              isNewTrackBest
-            })
-          : null;
+        const targetLaps = Math.max(1, Number(state.totalLaps || (state.track && state.track.raceLaps) || 2));
+        const isTaFinish = completed.lapNumber >= targetLaps;
 
-        hud.showFinish({
-          mode: 'race',
-          trackId: state.track.id,
-          trackName: state.track.name,
-          carId: state.carId,
-          carName: carDef ? carDef.name : state.carId,
-          position: pos,
-          totalCars: state.totalCars,
-          difficulty: state.raceDifficulty,
-          totalTime: state.playerPhys.totalTime,
-          bestLap: state.playerPhys.bestLap,
-          topSpeedKmh: state.playerPhys.sessionMaxSpeedKmh || completed.topSpeedKmh || 0,
-          trackBest: finEval ? finEval.trackBest : (recRes && recRes.trackBest),
-          carBest: finEval ? finEval.carBest : (recRes && recRes.carBest),
-          isNewTrackBest,
-          isNewCarBest,
-          grade: finEval ? finEval.grade : 'A',
-          badges: finEval ? finEval.badges : []
-        });
-      } else {
-        const carDef = ApexGP.Cars.get(state.carId);
-        const cName = carDef ? carDef.name : '';
-        if (state.mode === 'time_attack') {
-          state.taSessionLaps += 1;
-          if (isNewCarBest) state.taSessionNewCarBest = true;
-          if (isNewTrackBest) state.taSessionNewTrackBest = true;
-          state.taLastCompletedLap = completed;
+        if (!isTaFinish) {
+          sound.playLapChime(completed.isNewBest, false);
+          hud.showLapBanner({
+            lapNumber: completed.lapNumber,
+            totalLaps: targetLaps,
+            lapTime: completed.lapTime,
+            isNewBest: completed.isNewBest,
+            bestLap: state.playerPhys.bestLap,
+            prevBest: prevBestLap,
+            isFinish: false,
+            showResultBtn: false
+          });
+          hud.showToast(
+            `⏱️ LAP ${completed.lapNumber}/${targetLaps} 완료 (${ApexGP.HUD.formatTime(completed.lapTime)}) · 누적 ${ApexGP.HUD.formatTime(state.playerPhys.totalTime)}`,
+            2.6
+          );
           if (state.track.isPointToPoint) {
-            state.taPendingP2PReposition = true;
-          }
-          if (state.taAutoResult || state.track.isPointToPoint) {
-            showTimeAttackBroadcastResult('lap', completed, recRes);
-          } else {
-            hud.showLapBanner({
-              lapNumber: completed.lapNumber,
-              totalLaps: null,
-              lapTime: completed.lapTime,
-              isNewBest: isNewCarBest || completed.isNewBest,
-              isNewCarBest,
-              isNewTrackBest,
-              bestLap: state.savedBestLap || state.playerPhys.bestLap,
-              prevBest: prevBestLap,
-              isFinish: false,
-              showResultBtn: true
-            });
-            const msg = isNewTrackBest
-              ? `👑 서킷 전체 1위 갱신! ${ApexGP.HUD.formatTime(completed.lapTime)}`
-              : isNewCarBest
-                ? `🏆 ${cName} 차량 신기록! ${ApexGP.HUD.formatTime(completed.lapTime)}`
-                : `LAP ${completed.lapNumber}: ${ApexGP.HUD.formatTime(completed.lapTime)}`;
-            hud.showToast(msg, 3.0);
+            state.playerPhys.repositionForNextStage(0.004, 0);
           }
         } else {
-          const msg = isNewTrackBest
-            ? `👑 서킷 전체 1위 갱신! ${ApexGP.HUD.formatTime(completed.lapTime)}`
-            : isNewCarBest
-              ? `🏆 ${cName} 차량 신기록! ${ApexGP.HUD.formatTime(completed.lapTime)}`
-              : `LAP ${completed.lapNumber}: ${ApexGP.HUD.formatTime(completed.lapTime)}`;
-          hud.showToast(msg, 3.0);
+          const finishTime = state.playerPhys.totalTime;
+          const totalWallHits = state.playerPhys.sessionWallHits || 0;
+          const totalCarHits = state.playerPhys.sessionCarHits || 0;
+          const sessionTopSpeed = Math.max(state.playerPhys.sessionMaxSpeedKmh || 0, completed.topSpeedKmh || 0);
+          const recRes = ApexGP.Records
+            ? ApexGP.Records.recordLapCompletion({
+                trackId: state.track.id,
+                carId: state.carId,
+                mode: 'time_attack',
+                lapTime: finishTime,
+                targetLaps,
+                sectors: completed.sectors,
+                topSpeedKmh: sessionTopSpeed,
+                wallHits: totalWallHits,
+                carHits: totalCarHits,
+                offTrackSec: completed.offTrackSec,
+                recovered: completed.recovered,
+                tuningChanged: completed.tuningChanged,
+                modded: isModded,
+                setup: setupSnap,
+                splitTable: completed.splitTable
+              })
+            : null;
+
+          if (!isModded && ApexGP.Leaderboard && ApexGP.Leaderboard.submitLap) {
+            ApexGP.Leaderboard.submitLap({
+              trackId: state.track.id,
+              carId: state.carId,
+              lapTime: finishTime,
+              targetLaps,
+              wallHits: totalWallHits,
+              carHits: totalCarHits,
+              clean: (totalWallHits + totalCarHits) === 0,
+              modded: false,
+              sectors: completed.sectors,
+              topSpeedKmh: sessionTopSpeed,
+              setup: setupSnap
+            }).then((lbRes) => {
+              if (lbRes && lbRes.ok && lbRes.improved && lbRes.rank) {
+                hud.showToast(`🌐 글로벌 랭킹 #${lbRes.rank} 갱신! (${targetLaps}LAP)`, 2.8);
+              }
+            });
+          }
+
+          state.savedBestLap = (recRes && recRes.carBest !== null) ? recRes.carBest : finishTime;
+          const isNewCarBest = recRes ? !!recRes.isNewCarBest : !!completed.isNewBest;
+          const isNewTrackBest = recRes ? !!recRes.isNewTrackBest : false;
+          state.playerPhys.raceFinished = true;
+          state.playerPhys.collisionGhostTimer = 0;
+          state.playerPhys.finishTime = finishTime;
+          state.taSessionLaps = completed.lapNumber;
+          if (isNewCarBest) state.taSessionNewCarBest = true;
+          if (isNewTrackBest) state.taSessionNewTrackBest = true;
+          const finalComp = Object.assign({}, completed, {
+            lapTime: finishTime,
+            targetLaps,
+            wallHits: totalWallHits,
+            carHits: totalCarHits,
+            topSpeedKmh: sessionTopSpeed
+          });
+          state.taLastCompletedLap = finalComp;
+
+          sound.playLapChime(isNewCarBest || isNewTrackBest, true);
+          hud.showLapBanner({
+            lapNumber: completed.lapNumber,
+            totalLaps: targetLaps,
+            lapTime: finishTime,
+            isNewBest: isNewCarBest || isNewTrackBest,
+            isNewCarBest,
+            isNewTrackBest,
+            bestLap: state.savedBestLap,
+            prevBest: prevBestLap,
+            isFinish: true
+          });
+          showTimeAttackBroadcastResult('lap', finalComp, recRes);
+        }
+      } else if (state.mode === 'free_drive') {
+        sound.playLapChime(completed.isNewBest, false);
+        hud.showLapBanner({
+          lapNumber: completed.lapNumber,
+          totalLaps: null,
+          lapTime: completed.lapTime,
+          isNewBest: completed.isNewBest,
+          bestLap: state.playerPhys.bestLap,
+          prevBest: prevBestLap,
+          isFinish: false
+        });
+        hud.showToast(`🌀 자율주행 LAP ${completed.lapNumber}: ${ApexGP.HUD.formatTime(completed.lapTime)}`, 2.6);
+        if (state.track.isPointToPoint) {
+          state.playerPhys.repositionForNextStage(0.004, 0);
+        }
+      } else {
+        const isSingleRaceFinish = state.mode === 'race' && completed.lapNumber >= state.totalLaps;
+        const isMultiRaceFinish = state.mode === 'multi_race' && completed.lapNumber >= state.totalLaps;
+        const isRaceFinish = isSingleRaceFinish || isMultiRaceFinish;
+        sound.playLapChime(completed.isNewBest, isRaceFinish);
+        hud.showLapBanner({
+          lapNumber: completed.lapNumber,
+          totalLaps: state.mode === 'race' || state.mode === 'multi_race' ? state.totalLaps : null,
+          lapTime: completed.lapTime,
+          isNewBest: completed.isNewBest,
+          isNewCarBest: false,
+          isNewTrackBest: false,
+          bestLap: state.playerPhys.bestLap,
+          prevBest: prevBestLap,
+          isFinish: isRaceFinish
+        });
+
+        if (isMultiRaceFinish) {
+          state.playerPhys.raceFinished = true;
+          state.playerPhys.collisionGhostTimer = 0;
+          state.playerPhys.finishTime = state.playerPhys.totalTime;
+          state.screen = 'finish';
+          sound.silence();
+          if (sound.clearRemoteVehicles) sound.clearRemoteVehicles();
+          if (!state.mpFinishReported && ApexGP.Multiplayer) {
+            state.mpFinishReported = true;
+            ApexGP.Multiplayer.reportRaceFinish({
+              finishTime: state.playerPhys.finishTime,
+              bestLap: state.playerPhys.bestLap,
+              lapsCompleted: completed.lapNumber
+            });
+          }
+          hud.showMultiplayerFinish(buildMultiplayerFinishReport());
+        } else if (isSingleRaceFinish) {
+          state.playerPhys.raceFinished = true;
+          state.playerPhys.collisionGhostTimer = 0;
+          state.playerPhys.finishTime = state.playerPhys.totalTime;
+          state.screen = 'finish';
+          sound.silence();
+          const pos = computePosition();
+          const carDef = ApexGP.Cars.get(state.carId);
+          const finEval = ApexGP.Records
+            ? ApexGP.Records.recordRaceFinish({
+                trackId: state.track.id,
+                carId: state.carId,
+                mode: 'race',
+                position: pos,
+                totalCars: state.totalCars,
+                totalTime: state.playerPhys.totalTime,
+                bestLap: state.playerPhys.bestLap,
+                lastLap: completed.lapTime,
+                wallHits: state.playerPhys.sessionWallHits || 0,
+                carHits: state.playerPhys.sessionCarHits || 0,
+                optimalDriftSec: state.playerPhys.sessionOptimalDriftSec || 0,
+                maxDriftSec: state.playerPhys.sessionMaxDriftSec || 0,
+                topSpeedKmh: state.playerPhys.sessionMaxSpeedKmh || completed.topSpeedKmh || 0,
+                launchSuccess: !!state.playerPhys.sessionLaunchSuccess,
+                isNewCarBest: false,
+                isNewTrackBest: false
+              })
+            : null;
+
+          hud.showFinish({
+            mode: 'race',
+            trackId: state.track.id,
+            trackName: state.track.name,
+            carId: state.carId,
+            carName: carDef ? carDef.name : state.carId,
+            position: pos,
+            totalCars: state.totalCars,
+            difficulty: state.raceDifficulty,
+            totalTime: state.playerPhys.totalTime,
+            bestLap: state.playerPhys.bestLap,
+            topSpeedKmh: state.playerPhys.sessionMaxSpeedKmh || completed.topSpeedKmh || 0,
+            trackBest: finEval ? finEval.trackBest : null,
+            carBest: finEval ? finEval.carBest : null,
+            isNewTrackBest: false,
+            isNewCarBest: false,
+            grade: finEval ? finEval.grade : 'A',
+            badges: finEval ? finEval.badges : []
+          });
+        } else {
+          hud.showToast(`LAP ${completed.lapNumber}: ${ApexGP.HUD.formatTime(completed.lapTime)}`, 2.6);
           if (state.track.isPointToPoint) {
             state.playerPhys.repositionForNextStage(0.004, 0);
           }
@@ -3053,7 +3142,42 @@
     }
   }
 
+  function syncCloudStudioConfig(silentToast) {
+    if (!ApexGP.Leaderboard || !ApexGP.Leaderboard.fetchStudioConfig) return;
+    ApexGP.Leaderboard.fetchStudioConfig().then((cfg) => {
+      if (!cfg || !cfg.ok) return;
+      ApexGP.Leaderboard.applyCloudStudioConfig(cfg);
+      const curCar = ApexGP.Cars.get(state.carId);
+      if (curCar) {
+        sound.setCarProfile(curCar);
+        state.paintHex = curCar.defaultColor;
+        if (state.playerPhys) {
+          state.playerPhys.carDef = curCar;
+          state.playerPhys.setTuning(state.tuning);
+          world.setPlayerCar(curCar, state.paintHex);
+          world.syncCarMesh(world.playerCar, state.playerPhys, 0.016, null);
+        }
+      }
+      if (state.screen === 'title') {
+        hud.renderTitleLobby(state);
+      } else if (state.screen === 'garage') {
+        if (state.garageLoaded && state.track && curCar) {
+          world.setPlayerCar(curCar, state.paintHex);
+        }
+        hud.renderGarageOptions(state);
+        hud.syncTuningControls(state.carId, state.tuning, getRuntimeHudMeta());
+      }
+      if (!silentToast && cfg.version > 0) {
+        hud.showToast(`☁️ 서버 밸런스 v${cfg.version} 적용됨`, 2.0);
+      }
+    });
+  }
+
   function applyIncomingStudioSync(kind, optCarId, silent) {
+    if (kind === 'cloud_reload') {
+      syncCloudStudioConfig(false);
+      return;
+    }
     let changed = false;
     if (kind === 'all' || kind === 'cars' || kind === 'apex_circuit_live_cars_v1') {
       if (ApexGP.reloadCarSpecs) ApexGP.reloadCarSpecs();
@@ -3762,9 +3886,14 @@
   if (
     qMode === 'time_attack' ||
     qMode === 'race' ||
-    qMode === 'ai_style_battle'
+    qMode === 'ai_style_battle' ||
+    qMode === 'free_drive'
   ) {
     state.mode = qMode;
+  }
+  if (ApexGP.Tracks && ApexGP.Tracks.isPracticeTrack && ApexGP.Tracks.isPracticeTrack(state.trackId)) {
+    state.mode = 'free_drive';
+    if (hud) hud.trackCat = 'practice';
   }
 
   hud.syncAudioControls(sound.getVolumes());
@@ -3889,6 +4018,7 @@
     }
   });
 
+  syncCloudStudioConfig(true);
   publishGameSyncState('boot');
   requestAnimationFrame(loop);
 })();

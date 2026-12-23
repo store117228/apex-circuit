@@ -1,4 +1,4 @@
-// APEX CIRCUIT · 글로벌 실시간 랭킹 & 드라이버 닉네임 클라이언트 (js/leaderboard-client.js)
+// APEX CIRCUIT · 글로벌 실시간 랭킹 & 드라이버 닉네임 · 관리자 · 클라우드 스튜디오 클라이언트 (js/leaderboard-client.js)
 (function () {
   'use strict';
 
@@ -14,6 +14,15 @@
   function getApiBase() {
     const raw = (window.APEX_LEADERBOARD_API && String(window.APEX_LEADERBOARD_API).trim()) || DEFAULT_API_BASE;
     return raw.replace(/\/+$/, '');
+  }
+
+  function computeCollisionGrade(hits) {
+    const n = Math.max(0, Math.round(Number(hits) || 0));
+    if (n === 0) return 'S';
+    if (n <= 2) return 'A';
+    if (n <= 5) return 'B';
+    if (n <= 9) return 'C';
+    return 'D';
   }
 
   function sanitizeNickname(raw) {
@@ -96,7 +105,7 @@
 
   function postJson(path, body, timeoutMs) {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 6500) : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 7000) : null;
     return fetch(getApiBase() + path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -104,6 +113,23 @@
       signal: ctrl ? ctrl.signal : undefined
     })
       .then((res) => res.json().catch(() => ({ ok: false, error: 'bad_response' })).then((data) => ({ status: res.status, data })))
+      .finally(() => {
+        if (timer) clearTimeout(timer);
+      });
+  }
+
+  function getJson(path, timeoutMs) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 7000) : null;
+    return fetch(getApiBase() + path, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: ctrl ? ctrl.signal : undefined
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
       .finally(() => {
         if (timer) clearTimeout(timer);
       });
@@ -131,6 +157,9 @@
   }
 
   function fetchTrackLeaderboard(trackId, group, forceRefresh) {
+    if (ApexGP.Tracks && ApexGP.Tracks.isPracticeTrack && ApexGP.Tracks.isPracticeTrack(trackId)) {
+      return Promise.resolve({ ok: true, trackId, group: group || 'all', totalCount: 0, entries: [], myBest: null, officialLaps: 0 });
+    }
     const grp = group || 'all';
     const key = `${trackId}|${grp}`;
     const now = Date.now();
@@ -139,22 +168,13 @@
     }
     const pid = encodeURIComponent(getPlayerId());
     const qs = `trackId=${encodeURIComponent(trackId)}&group=${encodeURIComponent(grp)}&limit=50&playerId=${pid}`;
-    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 7000) : null;
-    return fetch(`${getApiBase()}/api/leaderboard?${qs}`, {
-      method: 'GET',
-      cache: 'no-store',
-      signal: ctrl ? ctrl.signal : undefined
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      })
+    return getJson(`/api/leaderboard?${qs}`, 7000)
       .then((data) => {
         if (!data || !data.ok) throw new Error((data && data.error) || 'api_error');
         const payload = {
           ok: true,
           trackId: data.trackId || trackId,
+          officialLaps: Number(data.officialLaps || 0),
           group: data.group || grp,
           totalCount: Number(data.totalCount || 0),
           entries: Array.isArray(data.entries) ? data.entries : [],
@@ -170,10 +190,7 @@
         entries: [],
         totalCount: 0,
         myBest: null
-      }))
-      .finally(() => {
-        if (timer) clearTimeout(timer);
-      });
+      }));
   }
 
   function submitLap(payload) {
@@ -181,18 +198,26 @@
       return Promise.resolve({ ok: false, skipped: true, reason: 'modded' });
     }
     const trackId = payload.trackId;
+    if (ApexGP.Tracks && ApexGP.Tracks.isPracticeTrack && ApexGP.Tracks.isPracticeTrack(trackId)) {
+      return Promise.resolve({ ok: false, skipped: true, reason: 'practice_track' });
+    }
     const carId = payload.carId;
     const lapTime = Number(payload.lapTime);
     if (!trackId || !carId || !isFinite(lapTime) || lapTime <= 0) {
       return Promise.resolve({ ok: false, skipped: true, reason: 'invalid' });
     }
+    const wallHits = Math.max(0, Math.round(Number(payload.wallHits) || 0));
+    const carHits = Math.max(0, Math.round(Number(payload.carHits) || 0));
     const reqBody = {
       playerId: getPlayerId(),
       nickname: getNickname(),
       trackId,
       carId,
       lapTime,
-      clean: !!payload.clean,
+      targetLaps: payload.targetLaps ? Math.round(Number(payload.targetLaps)) : undefined,
+      wallHits,
+      carHits,
+      clean: (wallHits + carHits) === 0,
       modded: false,
       sectors: Array.isArray(payload.sectors) ? payload.sectors : [null, null, null],
       topSpeedKmh: Math.round(payload.topSpeedKmh || 0),
@@ -210,8 +235,86 @@
       .catch((err) => ({ ok: false, error: (err && err.message) || 'network_error' }));
   }
 
+  function verifyAdminPasscode(passcode) {
+    return postJson('/api/admin/verify', { passcode: String(passcode || '') }, 6000)
+      .then(({ data }) => data || { ok: false, error: 'bad_response' })
+      .catch((err) => ({ ok: false, error: (err && err.message) || 'network_error' }));
+  }
+
+  function adminDeleteRecord(passcode, trackId, carId, playerTag) {
+    return postJson('/api/admin/delete', {
+      passcode: String(passcode || ''),
+      trackId,
+      carId,
+      playerTag
+    }, 8000)
+      .then(({ data }) => {
+        if (data && data.ok) invalidateCache(trackId);
+        return data || { ok: false, error: 'bad_response' };
+      })
+      .catch((err) => ({ ok: false, error: (err && err.message) || 'network_error' }));
+  }
+
+  function adminClearTrack(passcode, trackId) {
+    return postJson('/api/admin/clear-track', {
+      passcode: String(passcode || ''),
+      trackId
+    }, 10000)
+      .then(({ data }) => {
+        if (data && data.ok) invalidateCache(trackId);
+        return data || { ok: false, error: 'bad_response' };
+      })
+      .catch((err) => ({ ok: false, error: (err && err.message) || 'network_error' }));
+  }
+
+  function fetchStudioConfig() {
+    return getJson('/api/studio-config', 7000)
+      .then((data) => (data && data.ok ? data : { ok: false, version: 0 }))
+      .catch((err) => ({ ok: false, version: 0, error: (err && err.message) || 'network_error' }));
+  }
+
+  function publishStudioConfig(passcode, payload) {
+    const p = payload || {};
+    return postJson('/api/studio-config', {
+      passcode: String(passcode || ''),
+      cars: p.cars || null,
+      physics: p.physics || null,
+      sound: p.sound || null
+    }, 15000)
+      .then(({ data }) => data || { ok: false, error: 'bad_response' })
+      .catch((err) => ({ ok: false, error: (err && err.message) || 'network_error' }));
+  }
+
+  function resetStudioConfig(passcode) {
+    return postJson('/api/studio-config/reset', {
+      passcode: String(passcode || '')
+    }, 8000)
+      .then(({ data }) => data || { ok: false, error: 'bad_response' })
+      .catch((err) => ({ ok: false, error: (err && err.message) || 'network_error' }));
+  }
+
+  function applyCloudStudioConfig(cfg) {
+    if (!cfg || !cfg.ok) return false;
+    let applied = false;
+    if (ApexGP.applyCloudCarSpecs) {
+      ApexGP.applyCloudCarSpecs(cfg.cars || null);
+      applied = true;
+    }
+    if (ApexGP.applyCloudPhysicsConfig) {
+      ApexGP.applyCloudPhysicsConfig(cfg.physics || null);
+      applied = true;
+    }
+    if (ApexGP.applyCloudSoundConfig) {
+      ApexGP.applyCloudSoundConfig(cfg.sound || null);
+      applied = true;
+    }
+    ApexGP.CloudStudioConfigVersion = Number(cfg.version || 0);
+    return applied;
+  }
+
   ApexGP.Leaderboard = {
     getApiBase,
+    computeCollisionGrade,
     sanitizeNickname,
     getPlayerId,
     getNickname,
@@ -220,6 +323,13 @@
     syncNickElements,
     invalidateCache,
     fetchTrackLeaderboard,
-    submitLap
+    submitLap,
+    verifyAdminPasscode,
+    adminDeleteRecord,
+    adminClearTrack,
+    fetchStudioConfig,
+    publishStudioConfig,
+    resetStudioConfig,
+    applyCloudStudioConfig
   };
 })();

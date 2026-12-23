@@ -1537,12 +1537,16 @@
     });
   }
 
+  const GIT_FILE_CAR_SPECS = deepClone(FILE_CAR_SPECS);
+  let cloudCarOverrides = null;
+
   function mergeMaps(baseMap, liveMap) {
     const out = deepClone(baseMap || {});
     if (liveMap && typeof liveMap === 'object') {
       Object.keys(liveMap).forEach((cid) => {
         const prev = out[cid] || {};
         const next = deepClone(liveMap[cid]);
+        if (!next || typeof next !== 'object') return;
         const mergedStyle = Object.assign({}, prev.style || {}, next.style || {});
         out[cid] = Object.assign({}, prev, next);
         if (Object.keys(mergedStyle).length > 0) out[cid].style = mergedStyle;
@@ -1555,10 +1559,17 @@
     captureDefaults();
     let liveMap = null;
     try { const raw = localStorage.getItem(LIVE_CARS_KEY); if (raw) liveMap = JSON.parse(raw); } catch (e) {}
-    const merged = mergeMaps(FILE_CAR_SPECS, liveMap);
+    const officialBase = cloudCarOverrides ? mergeMaps(GIT_FILE_CAR_SPECS, cloudCarOverrides) : deepClone(GIT_FILE_CAR_SPECS);
+    ApexGP.FileCarSpecs = deepClone(officialBase);
+    const merged = mergeMaps(officialBase, liveMap);
     ApexGP.CarSpecConfig = merged;
     applySpecMap(merged);
     return merged;
+  }
+
+  function applyCloudCarSpecs(cloudDiff) {
+    cloudCarOverrides = cloudDiff && typeof cloudDiff === 'object' ? deepClone(cloudDiff) : null;
+    return reloadCarSpecs();
   }
 
   function getCarDefaults(carId) {
@@ -1591,8 +1602,10 @@
   ApexGP.LIVE_CARS_KEY = LIVE_CARS_KEY;
   ApexGP.GEAR_SCHEMA_VER = GEAR_SCHEMA_VER;
   ApexGP.DEFAULT_GEAR_RATIOS = DEFAULT_GEAR_RATIOS.slice();
+  ApexGP.GitCarSpecs = deepClone(GIT_FILE_CAR_SPECS);
   ApexGP.FileCarSpecs = deepClone(FILE_CAR_SPECS);
   ApexGP.reloadCarSpecs = reloadCarSpecs;
+  ApexGP.applyCloudCarSpecs = applyCloudCarSpecs;
   ApexGP.applyCarSpecs = applySpecMap;
   ApexGP.getCarDefaults = getCarDefaults;
   ApexGP.exportAllCurrentSpecs = exportAllCurrentSpecs;
