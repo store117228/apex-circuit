@@ -17,6 +17,7 @@
     const wheelSc = Math.max(0.86, Math.min(1.15, st.wheelScale || 1.0));
     const rideOffY = -(Math.max(-0.08, Math.min(0.10, st.rideHeightDelta || 0)) * 22);
     const isOpenTop = id === 'mx5' || id === 's2k';
+    const isHatch = id === 'a45';
     const halfLen = 54 + Math.max(-6, Math.min(8, (len - 4.35) * 14));
     const rearX = 80 - halfLen;
     const noseX = 80 + halfLen;
@@ -27,13 +28,14 @@
     const winRearX = 80 + cabShift - 20;
     const winFrontX = 80 + cabShift + 16;
     const trunkEndX = rearX + 4;
+    const hatchRoofBackX = rearX + 18;
     const wbL = rearX + 18;
     const wbR = noseX - 18;
     const color = car.defaultColor || paintHex || '#ef4444';
     const wheelRim = st.rimColor || (
       id === 'wrx' || id === 'gt3' || id === 'rx7'
         ? '#d4a73c'
-        : id === 'm4' || id === 'gtr' || id === 'huracan' || id === 'hellcat' || id === 'avante_n'
+        : id === 'm4' || id === 'a45' || id === 'gtr' || id === 'huracan' || id === 'hellcat' || id === 'avante_n'
           ? '#334155'
           : '#cbd5e1'
     );
@@ -52,6 +54,8 @@
     let wingSvg = '';
     if (wing === 'none') {
       wingSvg = '';
+    } else if (wing === 'roof_wing') {
+      wingSvg = `<path d="M ${hatchRoofBackX + 2} ${roofY + 0.8} L ${hatchRoofBackX - 7.5 * wingSc} ${roofY - 2.4 * wingSc} L ${hatchRoofBackX - 6 * wingSc} ${roofY + 1.2} L ${hatchRoofBackX + 1} ${roofY + 2.0} Z" fill="#0f172a" stroke="#94a3b8" stroke-width="0.75"/>`;
     } else if (wing === 'swan' || wing === 'gt') {
       const wLift = (id === 'gt3' ? 2.5 : 0.8) * wingSc;
       const wTop = roofY - wLift;
@@ -87,6 +91,9 @@
       detailSvg += `<path d="M ${rearX + 12} ${beltY} L ${winRearX + 6} ${roofY + 1.4} L ${winRearX + 2} ${beltY} Z" fill="#18181b"/>`;
     } else if (id === 'avante_n') {
       detailSvg += `<line x1="${rearX + 4}" y1="${34.2 + rideOffY}" x2="${noseX - 3}" y2="${34.2 + rideOffY}" stroke="#ef4444" stroke-width="1.8"/>`;
+    } else if (id === 'a45') {
+      detailSvg += `<line x1="${hatchRoofBackX}" y1="${roofY + 0.4}" x2="${winFrontX - 4}" y2="${roofY + 0.4}" stroke="#0f172a" stroke-width="1.5"/>`;
+      detailSvg += `<line x1="${wbL + 9}" y1="${34.2 + rideOffY}" x2="${wbR - 9}" y2="${34.2 + rideOffY}" stroke="#0f172a" stroke-width="1.6"/>`;
     } else if (id === 'gtr') {
       detailSvg += `<line x1="${rearX + 4}" y1="${34.2 + rideOffY}" x2="${noseX - 3}" y2="${34.2 + rideOffY}" stroke="#dc2626" stroke-width="1.4"/>`;
     } else if (id === 'm4') {
@@ -110,6 +117,9 @@
       if (id === 's2k') {
         detailSvg += `<path d="M ${rearX + 10} ${beltY + 0.5} Q ${hoopX - 5} ${beltY - 3.6} ${hoopX + 1} ${beltY - 0.2}" fill="${color}" stroke="#0f172a" stroke-width="0.6"/>`;
       }
+    } else if (isHatch) {
+      bodyPath = `M ${rearX + 2} ${sillY} L ${rearX + 3} ${beltY + 0.5} L ${hatchRoofBackX} ${roofY} L ${winFrontX - 4} ${roofY} L ${winFrontX + 11} ${hoodY} L ${noseX - 4} ${hoodY + 3} Q ${noseX + 2} ${30 + rideOffY} ${noseX - 1} ${sillY} L ${wbR + 10} ${archY} A 10 10 0 0 0 ${wbR - 10} ${archY} L ${wbL + 10} ${archY} A 10 10 0 0 0 ${wbL - 10} ${archY} Z`;
+      glassPath = `M ${rearX + 8} ${beltY - 1.2} L ${hatchRoofBackX + 2} ${roofY + 1.8} L ${winFrontX - 4} ${roofY + 1.8} L ${winFrontX + 8} ${hoodY - 0.6} Z`;
     } else {
       bodyPath = `M ${rearX + 2} ${sillY} L ${trunkEndX} ${beltY + 1} L ${winRearX - 4} ${beltY} L ${winRearX + 5} ${roofY} L ${winFrontX - 4} ${roofY} L ${winFrontX + 11} ${hoodY} L ${noseX - 4} ${hoodY + 3} Q ${noseX + 2} ${30 + rideOffY} ${noseX - 1} ${sillY} L ${wbR + 10} ${archY} A 10 10 0 0 0 ${wbR - 10} ${archY} L ${wbL + 10} ${archY} A 10 10 0 0 0 ${wbL - 10} ${archY} Z`;
       glassPath = `M ${winRearX - 1} ${beltY - 0.8} L ${winRearX + 6} ${roofY + 1.8} L ${winFrontX - 4} ${roofY + 1.8} L ${winFrontX + 8} ${hoodY - 0.6} Z`;

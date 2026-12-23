@@ -59,6 +59,7 @@ const CAR_GROUP_MAP = Object.freeze({
   exige: 'performance',
   boss_v8: 'performance',
   m4: 'performance',
+  a45: 'performance',
   gt3: 'extreme',
   gtr: 'extreme',
   huracan: 'extreme',

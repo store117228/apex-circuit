@@ -1032,17 +1032,17 @@
     const ctx = c.getContext('2d');
 
     const PLATE_MODELS = {
-      gtr: 'NISSAN GT-R', m4: 'BMW M4 GT', gt3: '911 GT3 RS', huracan: 'V10 CORSA',
+      gtr: 'NISSAN GT-R', m4: 'BMW M4 GT', a45: 'AMG A45 S', gt3: '911 GT3 RS', huracan: 'V10 CORSA',
       hellcat: 'HELLFIRE V8', boss_v8: 'BOSS 5.0 V8', rx7: 'MAZDA RX-7', exige: 'LOTUS EXIGE',
       avante_n: 'AVANTE N', wrx: 'WRX STI', s2k: 'HONDA S2000', gt86: 'TOYOTA GT86', mx5: 'MAZDA MX-5'
     };
     const KR_PLATES = {
-      gtr: '35우 0350', m4: '82무 4000', gt3: '91포 0911', huracan: '10라 6450',
+      gtr: '35우 0350', m4: '82무 4000', a45: '45어 0421', gt3: '91포 0911', huracan: '10라 6450',
       hellcat: '88하 0750', boss_v8: '50머 0302', rx7: '07로 1300', exige: '35로 0390',
       avante_n: '28아 0280', wrx: '55스 0298', s2k: '20혼 9000', gt86: '86도 0086', mx5: '05마 0225'
     };
     const EU_PLATES = {
-      gtr: ['JP', 'R35 · NSM'], m4: ['D', 'M · GT 826'], gt3: ['D', 'S · GT 911'], huracan: ['I', 'BO · V10'],
+      gtr: ['JP', 'R35 · NSM'], m4: ['D', 'M · GT 826'], a45: ['D', 'LB · A45S'], gt3: ['D', 'S · GT 911'], huracan: ['I', 'BO · V10'],
       hellcat: ['US', 'SRT · 750'], boss_v8: ['US', 'BOS · 302'], rx7: ['JP', 'FD3 · 13B'], exige: ['GB', 'LT · V6S'],
       avante_n: ['KR', 'N · 280T'], wrx: ['JP', 'STI · 555'], s2k: ['JP', 'AP1 · 9K'], gt86: ['JP', 'ZN6 · 86'], mx5: ['JP', 'ND2 · MX5']
     };
@@ -1567,7 +1567,7 @@
       ? new THREE.Color(style.rimColor)
       : id === 'gt3' || id === 'rx7' || id === 'wrx'
         ? 0xd4a73c
-        : id === 'm4' || id === 'gtr' || id === 'huracan' || id === 'hellcat' || id === 'avante_n'
+        : id === 'm4' || id === 'a45' || id === 'gtr' || id === 'huracan' || id === 'hellcat' || id === 'avante_n'
           ? 0x262d3a
           : 0xdbe3ee;
     const rimMat = isGhost
@@ -1622,6 +1622,7 @@
     const is911 = id === 'gt3';
     const isMuscle = id === 'hellcat' || id === 'boss_v8';
     const isSedan = id === 'wrx' || id === 'avante_n';
+    const isHatch = id === 'a45';
     const isRoadster = id === 'mx5' || id === 's2k';
 
     let lowerProfile;
@@ -1701,6 +1702,24 @@
         [-halfL * 0.74, deckTopY],
         [-halfL + 0.05, isAvante ? 0.70 : 0.72]
       ];
+    } else if (isHatch) {
+      // W177 A45 S: taut Predator front nose, rising beltline, sleek sloping 5-door hot hatchback
+      hoodTopY = 0.67;
+      deckTopY = 0.77;
+      glassFrontZ = halfL * 0.34;
+      glassRearZ = -halfL * 0.82;
+      roofPeakY = 1.29;
+      lowerProfile = [
+        [-halfL + 0.04, 0.24],
+        [halfL - 0.05, 0.24],
+        [halfL - 0.01, 0.42],
+        [halfL - 0.13, 0.58],
+        [halfL * 0.68, 0.65],
+        [halfL * 0.28, hoodTopY],
+        [-halfL * 0.22, 0.72],
+        [-halfL * 0.84, deckTopY],
+        [-halfL + 0.03, 0.73]
+      ];
     } else if (isRoadster) {
       hoodTopY = 0.63;
       deckTopY = 0.67;
@@ -1750,6 +1769,7 @@
       exige:    { bodyHeight: 1.13, noseSlope: 0.28, cabinBack:  0.02 },
       boss_v8:  { bodyHeight: 1.24, noseSlope: 0.16, cabinBack: -0.28 },
       m4:       { bodyHeight: 1.20, noseSlope: 0.20, cabinBack: -0.32 },
+      a45:      { bodyHeight: 1.29, noseSlope: 0.21, cabinBack: -0.10 },
       gt3:      { bodyHeight: 1.14, noseSlope: 0.30, cabinBack: -0.10 },
       gtr:      { bodyHeight: 1.18, noseSlope: 0.26, cabinBack: -0.22 },
       huracan:  { bodyHeight: 1.08, noseSlope: 0.34, cabinBack:  0.06 },
@@ -1943,6 +1963,7 @@
       hellcat:  { shape: 'rect',  xIn: 0.15, xOut: 0.400, yBot: 0.47, yTop: 0.60, riseOut: 0.000 },
       boss_v8:  { shape: 'rect',  xIn: 0.16, xOut: 0.400, yBot: 0.47, yTop: 0.60, riseOut: 0.010 },
       m4:       { shape: 'wedge', xIn: 0.18, xOut: 0.400, yBot: 0.43, yTop: 0.55, riseOut: 0.018 },
+      a45:      { shape: 'wedge', xIn: 0.185, xOut: 0.405, yBot: 0.44, yTop: 0.545, riseOut: 0.022 },
       wrx:      { shape: 'cat',   xIn: 0.18, xOut: 0.400, yBot: 0.44, yTop: 0.57, riseOut: 0.018 },
       gtr:      { shape: 'wedge', xIn: 0.18, xOut: 0.400, yBot: 0.43, yTop: 0.56, riseOut: 0.024 },
       rx7:      { shape: 'cat',   xIn: 0.18, xOut: 0.395, yBot: 0.41, yTop: 0.53, riseOut: 0.016 },
@@ -1980,6 +2001,7 @@
       hellcat:  { full: false, shape: 'muscle', xIn: 0.115, xOut: 0.425, halfH: 0.074, yOff: -0.108 },
       boss_v8:  { full: false, shape: 'muscle', xIn: 0.140, xOut: 0.420, halfH: 0.080, yOff: -0.108 },
       m4:       { full: false, shape: 'blade',  xIn: 0.145, xOut: 0.420, halfH: 0.072, yOff: -0.108 },
+      a45:      { full: false, shape: 'blade',  xIn: 0.145, xOut: 0.425, halfH: 0.068, yOff: -0.105 },
       rx7:      { full: true,  shape: 'bar',    xIn: 0.000, xOut: 0.420, halfH: 0.066, yOff: -0.106 },
       exige:    { full: false, shape: 'oval',   xIn: 0.155, xOut: 0.415, halfH: 0.068, yOff: -0.098 },
       avante_n: { full: true,  shape: 'hbar',   xIn: 0.000, xOut: 0.425, halfH: 0.072, yOff: -0.108 },
@@ -2028,7 +2050,7 @@
     };
 
     const isWidebodyCar = id === 'gt3' || id === 'exige' || id === 'huracan' || id === 'gtr' || id === 'hellcat';
-    const isSportFlareCar = id === 'm4' || id === 'wrx';
+    const isSportFlareCar = id === 'm4' || id === 'wrx' || id === 'a45';
 
     // Precompute Front/Rear Axle Z, Wheel Track & Independent Front/Rear Fender Volume Deltas (used by native 2D wheel-arch cutouts + PASS 1 + Section 3 fenders!)
     const frontZ = Math.max(glassFrontZ + 0.32, Math.min(frontNoseZ - 0.54, len * 0.31 + dashToAxleDelta * 0.62));
@@ -2431,10 +2453,10 @@
     const cabinRearCurveDelta = Math.max(0.0, Math.min(0.16, typeof style.cabinRearCurve === 'number' && isFinite(style.cabinRearCurve) ? style.cabinRearCurve : 0.0));
     const cabinRoofSlopeDelta = Math.max(-0.16, Math.min(0.16, typeof style.cabinRoofSlope === 'number' && isFinite(style.cabinRoofSlope) ? style.cabinRoofSlope : 0.0));
 
-    const baseRoofFrontFrac = isMidWedge ? 0.36 : is911 ? 0.31 : isSedan ? 0.31 : 0.34;
-    const baseRoofRearFrac = is911 ? 0.62 : isSedan ? 0.74 : isMidWedge ? 0.68 : 0.67;
+    const baseRoofFrontFrac = isMidWedge ? 0.36 : is911 ? 0.31 : isSedan ? 0.31 : isHatch ? 0.30 : 0.34;
+    const baseRoofRearFrac = is911 ? 0.62 : isHatch ? 0.80 : isSedan ? 0.74 : isMidWedge ? 0.68 : 0.67;
     const rawFrontFrac = (is4Seat ? Math.max(0.26, baseRoofFrontFrac - 0.03) : baseRoofFrontFrac) + cabinFrontAngleDelta * 0.62;
-    const rawRearFrac = (is4Seat ? Math.min(0.80, baseRoofRearFrac + 0.05) : Math.max(0.58, baseRoofRearFrac - 0.02)) - cabinRearAngleDelta * 0.62;
+    const rawRearFrac = (isHatch ? Math.min(0.84, baseRoofRearFrac) : is4Seat ? Math.min(0.80, baseRoofRearFrac + 0.05) : Math.max(0.58, baseRoofRearFrac - 0.02)) - cabinRearAngleDelta * 0.62;
     let effRoofFrontFrac = Math.max(0.08, Math.min(0.62, rawFrontFrac));
     let effRoofRearFrac = Math.max(0.38, Math.min(0.94, rawRearFrac));
     if (effRoofRearFrac - effRoofFrontFrac < 0.14) {
@@ -2648,7 +2670,7 @@
     const botHalfMid = Math.min(wid * 0.40, sampleGeoHalfW(bodyGeo, roofMidZ, cabinBaseY - 0.02, cabinBaseY + 0.16) - 0.015);
     const botHalfFront = botHalfMid * (isMidWedge ? 0.94 : 0.96);
     const botHalfRear = botHalfMid * (is911 ? 0.94 : isMidWedge ? 0.93 : 0.965);
-    const tumbleRatio = Math.max(0.56, Math.min(0.95, (isMidWedge ? 0.74 : is911 ? 0.76 : isSedan ? 0.83 : 0.78) + cabinTumbleDelta));
+    const tumbleRatio = Math.max(0.56, Math.min(0.95, (isMidWedge ? 0.74 : is911 ? 0.76 : isHatch ? 0.84 : isSedan ? 0.83 : 0.78) + cabinTumbleDelta));
     const topHalfFront = botHalfFront * tumbleRatio;
     const topHalfMid = botHalfMid * (tumbleRatio + 0.008);
     const topHalfRear = botHalfRear * (is911 ? tumbleRatio - 0.015 : tumbleRatio - 0.004);
@@ -2657,9 +2679,9 @@
     const frontHeaderBow = isMidWedge ? 0.050 : 0.040;
     const rearHeaderBow = is911 ? 0.048 : 0.036;
     const rearDeckBow = is911 ? 0.058 : 0.042;
-    const roofCrown = is911 ? 0.036 : isSedan ? 0.028 : 0.032;
+    const roofCrown = is911 ? 0.036 : isHatch ? 0.026 : isSedan ? 0.028 : 0.032;
     const hasDoubleBubble = id === 'm4' || id === 'gt3' || id === 'rx7' || id === 'exige' || id === 'huracan';
-    const tumbleBulge = isSedan ? 0.010 : 0.014;
+    const tumbleBulge = isSedan || isHatch ? 0.010 : 0.014;
 
     const aBaseY = sampleGeoTopY(bodyGeo, glassFrontZ, 0.18) - 0.028;
     const midBeltY = sampleGeoTopY(bodyGeo, roofMidZ, 0.22) - 0.022;
@@ -4164,11 +4186,13 @@
 
       const gKind = kind || (addSlat ? 'center' : 'side');
       const gAsset =
-        gKind === 'kidney_l' || gKind === 'kidney_r'
-          ? ApexGP.FasciaAssets.getKidneyGrille(id, gKind === 'kidney_r' ? 1 : -1)
-          : gKind === 'center'
-            ? ApexGP.FasciaAssets.getCenterGrille(id)
-            : ApexGP.FasciaAssets.getSideIntake(id);
+        gKind === 'panamericana'
+          ? ApexGP.FasciaAssets.getPanamericanaGrille(id)
+          : gKind === 'kidney_l' || gKind === 'kidney_r'
+            ? ApexGP.FasciaAssets.getKidneyGrille(id, gKind === 'kidney_r' ? 1 : -1)
+            : gKind === 'center'
+              ? ApexGP.FasciaAssets.getCenterGrille(id)
+              : ApexGP.FasciaAssets.getSideIntake(id);
       const gMat = new THREE.MeshStandardMaterial({
         map: gAsset.map,
         bumpMap: gAsset.bumpMap || null,
@@ -4288,7 +4312,7 @@
     {
       const grHalfW = wid * (isMidWedge ? 0.22 : isMuscle ? 0.24 : 0.225);
       const grYLo = isMidWedge ? 0.225 : 0.245;
-      const grYHi = Math.min(yBotAdj - (id === 'm4' ? 0.032 : 0.022), isMuscle ? 0.42 : isMidWedge ? 0.345 : 0.385);
+      const grYHi = Math.min(yBotAdj - (id === 'm4' || id === 'a45' ? 0.032 : 0.022), isMuscle ? 0.42 : isMidWedge ? 0.345 : 0.385);
       if (grYHi - grYLo > 0.065) {
         buildCurvedFrontIntake(-grHalfW, grHalfW, grYLo, grYHi, isMuscle ? 0.06 : 0.14, true);
       }
@@ -4522,6 +4546,12 @@
             addSurfDrl([[0.13, 0.62], [0.17, 0.24], [0.46, 0.24], [0.50, 0.52]], 0.0046, 0.0042, hlDrlMat, 0.011);
             addSurfDrl([[0.54, 0.54], [0.58, 0.24], [0.87, 0.26], [0.90, 0.66]], 0.0046, 0.0042, hlDrlMat, 0.011);
             addSurfDrl([[0.42, 0.76], [0.64, 0.78]], 0.0040, 0.0036, hlLaserBlueMat, 0.010);
+          } else if (id === 'a45') {
+            // W177 A45 S: dual compact LED projectors + angular boomerang eyebrow DRL + crisp lower LED blade
+            addSurfProjector(0.40, 0.50, 0.68, false);
+            addSurfProjector(0.72, 0.50, 0.72, false);
+            addSurfDrl([[0.12, 0.30], [0.16, 0.75], [0.60, 0.78], [0.89, 0.62]], 0.0050, 0.0044, hlDrlMat, 0.011);
+            addSurfDrl([[0.22, 0.25], [0.76, 0.28]], 0.0040, 0.0036, hlDrlMat, 0.011);
           } else if (id === 'gt3') {
             addSurfProjector(0.50, 0.50, 0.90, false);
             addSurfHaloRing(0.50, 0.50, 0.044, 0.0036, hlChromeMat, 1.15, 0.88);
@@ -4821,7 +4851,7 @@
       });
 
       // 5) Motorsport F1-style center rear rain / fog light protruding cleanly through the rear diffuser face
-      if (!isGhost && (id === 'gt3' || id === 'huracan' || id === 'exige' || id === 'gtr' || id === 'avante_n' || id === 'rx7')) {
+      if (!isGhost && (id === 'gt3' || id === 'huracan' || id === 'exige' || id === 'gtr' || id === 'avante_n' || id === 'rx7' || id === 'a45')) {
         const diffTrayRearZ = rearValenceZ - diffD * 0.12;
         const diffArchRearZ = rearValenceZ + 0.015 - 0.06 * Math.min(1.2, diffDScale);
         const diffRearFaceZ = Math.min(diffTrayRearZ, diffArchRearZ);
@@ -4896,9 +4926,10 @@
         bodyTilt.add(emblemRing, emblemCore);
       }
 
-      // Aerodynamic Roof Sharkfin Antenna on modern coupes & sedans
-      if (!isRoadster && (id === 'gtr' || id === 'm4' || id === 'avante_n' || id === 'wrx' || id === 'gt86' || id === 'hellcat')) {
-        const antPt = evalRoofSurface(0.5, 0.14, 0.006);
+      // Aerodynamic Roof Sharkfin Antenna on modern coupes, sedans & hatchbacks
+      if (!isRoadster && (id === 'gtr' || id === 'm4' || id === 'a45' || id === 'avante_n' || id === 'wrx' || id === 'gt86' || id === 'hellcat')) {
+        const antV = id === 'a45' ? 0.24 : 0.14;
+        const antPt = evalRoofSurface(0.5, antV, 0.006);
         const antProf = [
           [-0.085, 0.0],
           [0.075, 0.0],
@@ -5171,6 +5202,13 @@
           addSurfRearTube([[0.14, 0.62], [0.68, 0.64], [0.85, 0.74]], 0.0064, brakeLightMat, -0.010, false);
           if (!isGhost) {
             addSurfRearTube([[0.12, 0.43], [0.46, 0.43]], 0.0048, tlReverseMat, -0.010, false);
+          }
+        } else if (id === 'a45') {
+          // W177 A45 S: twin sharp triangular/boomerang LED signature loops + crisp horizontal reverse strip
+          addSurfRearTube([[0.12, 0.28], [0.54, 0.22], [0.90, 0.48], [0.86, 0.78], [0.36, 0.74]], 0.0068, brakeLightMat, -0.011, true);
+          addSurfRearTube([[0.22, 0.50], [0.52, 0.34], [0.78, 0.54], [0.50, 0.66]], 0.0056, brakeLightMat, -0.010, true);
+          if (!isGhost) {
+            addSurfRearTube([[0.14, 0.46], [0.38, 0.46]], 0.0046, tlReverseMat, -0.010, false);
           }
         } else if (id === 'rx7') {
           [0.095, 0.185, 0.275, 0.725, 0.815, 0.905].forEach((pu, idx) => {
@@ -5574,6 +5612,110 @@
         () => ({ height: 0.020 * wingScale, depth: 0.085 * wingScale, zShift: 0.022 * wingScale, lipThick: 0.008 }),
         carbonMat
       );
+    } else if (wStyle === 'roof_wing' && !isRoadster) {
+      // W177 A45 S AMG Aero Package Roof-Edge Hatchback Wing (Twin Stanchions + Airfoil Blade + Vertical Endplates)
+      const rwBackC = evalRoofSurface(0.5, 0.015, 0);
+      const rwHalfW = Math.min(wid * 0.44, topHalfRear * 1.04) * Math.min(1.16, 0.55 + 0.45 * wingScale);
+      const rwChord = 0.215 * Math.min(1.25, 0.52 + 0.48 * wingScale);
+      const rwLift = Math.max(0.028, 0.048 * wingScale + wingPosY * 0.7);
+      const rwTopY = rwBackC.y + rwLift;
+      const rwBladeZ = rwBackC.z - 0.075 * wingScale + wingPosZ * 0.5;
+      aeroWingKind = 'wing';
+      aeroWingHalfW = rwHalfW;
+      aeroWingY = rwTopY + 0.018;
+      aeroWingZ = rwBladeZ - rwChord * 0.48;
+      aeroWingStrength = 1.08;
+
+      // 1) Twin sculpted gloss-black stanchion pedestals rooted cleanly onto rear roof panel
+      [-1, 1].forEach((side) => {
+        const uMount = side > 0 ? 0.76 : 0.24;
+        const pRear = evalRoofSurface(uMount, 0.02, -0.010);
+        const pFront = evalRoofSurface(uMount, 0.14, -0.010);
+        const mountX = (pRear.x + pFront.x) * 0.5;
+        const mountY = Math.min(pRear.y, pFront.y);
+        const mountZ = (pRear.z + pFront.z) * 0.5;
+        const stProf = [
+          [-0.145, Math.max(0.01, rwTopY - mountY + 0.008)],
+          [0.055,  Math.max(0.01, rwTopY - mountY + 0.006)],
+          [0.145,  0.0],
+          [-0.035, 0.0]
+        ];
+        const stGeo = createBeveledProfileGeo(stProf, 0.042, 0.005, 0.007, 1, { curveSegments: 8, bevelSegments: 2 });
+        const stMesh = new THREE.Mesh(stGeo, glossBlackMat);
+        stMesh.position.set(mountX, mountY, rwBladeZ + 0.075 + Math.max(-0.04, Math.min(0.06, mountZ - rwBladeZ - 0.08)));
+        stMesh.castShadow = !isGhost;
+        bodyTilt.add(stMesh);
+      });
+
+      // 2) Watertight cambered airfoil roof wing blade (angled slightly upward for authentic hot-hatch stance)
+      const rwSegS = 20;
+      const rwRings = [];
+      for (let is = 0; is <= rwSegS; is++) {
+        const s = (is / rwSegS) * 2 - 1;
+        const x = s * rwHalfW;
+        const archY = 0.012 * (1 - s * s);
+        const zSweep = -0.020 * (1 - s * s);
+        const yC = rwTopY + archY;
+        const zC = rwBladeZ + zSweep;
+        const thick = 0.026 * (0.85 + 0.15 * (1 - s * s));
+        const pitchLift = 0.024 * wingScale;
+        rwRings.push([
+          [x, yC - thick * 0.15 - pitchLift * 0.35, zC + rwChord * 0.50],
+          [x, yC + thick * 0.50, zC + rwChord * 0.14],
+          [x, yC + thick * 0.45 + pitchLift, zC - rwChord * 0.48],
+          [x, yC + thick * 0.12 + pitchLift, zC - rwChord * 0.50],
+          [x, yC - thick * 0.42, zC - rwChord * 0.04],
+          [x, yC - thick * 0.40 - pitchLift * 0.30, zC + rwChord * 0.34]
+        ]);
+      }
+      const rwPos = [];
+      const rwPushTri = (a, b, c) => rwPos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      for (let is = 0; is < rwSegS; is++) {
+        for (let k = 0; k < 6; k++) {
+          const kn = (k + 1) % 6;
+          rwPushTri(rwRings[is][k], rwRings[is + 1][k], rwRings[is][kn]);
+          rwPushTri(rwRings[is + 1][k], rwRings[is + 1][kn], rwRings[is][kn]);
+        }
+      }
+      for (let k = 1; k < 5; k++) {
+        rwPushTri(rwRings[0][0], rwRings[0][k], rwRings[0][k + 1]);
+        rwPushTri(rwRings[rwSegS][0], rwRings[rwSegS][k + 1], rwRings[rwSegS][k]);
+      }
+      const rwBladeGeo = new THREE.BufferGeometry();
+      rwBladeGeo.setAttribute('position', new THREE.Float32BufferAttribute(rwPos, 3));
+      rwBladeGeo.computeVertexNormals();
+      const rwBladeMesh = new THREE.Mesh(rwBladeGeo, glossBlackMat);
+      rwBladeMesh.castShadow = !isGhost;
+      bodyTilt.add(rwBladeMesh);
+
+      // Subtle gloss-carbon trailing gurney flip edge
+      if (!isGhost) {
+        const gPts = [];
+        for (let i = 0; i <= 14; i++) {
+          const s = (i / 14) * 2 - 1;
+          const x = s * (rwHalfW - 0.014);
+          const archY = 0.012 * (1 - s * s);
+          const zSweep = -0.020 * (1 - s * s);
+          gPts.push(new THREE.Vector3(x, rwTopY + archY + 0.016 + 0.024 * wingScale, rwBladeZ + zSweep - rwChord * 0.49));
+        }
+        addCurvedTube(gPts, 0.0052, 16, 6, glossCarbonMat);
+      }
+
+      // 3) Twin sculpted vertical AMG aero endplates curving neatly toward the upper hatch shoulder
+      const epProf = [
+        [-rwChord * 0.56, 0.056 * wingScale],
+        [rwChord * 0.38,  0.026 * wingScale],
+        [rwChord * 0.58, -0.048 * wingScale],
+        [-rwChord * 0.36, -0.068 * wingScale]
+      ];
+      const epGeo = createBeveledProfileGeo(epProf, 0.018, 0.004, 0.005, 1, { curveSegments: 6, bevelSegments: 1 });
+      [-1, 1].forEach((side) => {
+        const ep = new THREE.Mesh(epGeo, glossBlackMat);
+        ep.position.set(side * (rwHalfW + 0.004), rwTopY + 0.006, rwBladeZ);
+        ep.rotation.z = side * -0.06;
+        ep.castShadow = !isGhost;
+        bodyTilt.add(ep);
+      });
     } else if (wStyle === 'rally') {
       // V26.2 Sculpted Subaru WRX STI / Evo Motorsport Rally Wing (Swept Curved Side Stanchions + Airfoil Blade + Twin Vortex Stabilizers!)
       const rWingH = Math.max(0.06, 0.235 * wingScale + wingPosY);
@@ -5851,6 +5993,36 @@
             }
           }
           addCurvedTube(mPts, 0.0052, 8, 6, mMat);
+        });
+      } else if (id === 'a45') {
+        // Mercedes-AMG W177 A45 S: inverted-trapezoid Panamericana vertical-slat grille + twin hood powerdomes + aero flics + night-pack sill trim
+        const pYLo = Math.max(0.400, yBotAdj - 0.015);
+        const pYHi = Math.min(yTopAdj + 0.008, 0.562);
+        buildCurvedFrontIntake(-wid * 0.178, wid * 0.178, pYLo, pYHi, 0.16, false, 'panamericana');
+
+        // Twin subtle W177 A45 S bonnet powerdomes
+        const hStart = Math.max(glassFrontZ + 0.08, frontNoseZ * 0.22);
+        const hEnd = frontNoseZ - 0.26;
+        [-0.17, 0.17].forEach((px) => {
+          addCurvedHoodPanel(px, 0.082, hStart, hEnd, bodyMat, 0.011, 5, 12);
+        });
+
+        // AMG Aero Package gloss-black front bumper corner flics (canards) surface-locked onto cheeks
+        [-1, 1].forEach((side) => {
+          [0.305, 0.365].forEach((fy, fi) => {
+            const fPts = [];
+            for (let k = 0; k <= 4; k++) {
+              const t = k / 4;
+              const fx = side * (wid * (0.385 + t * 0.055));
+              const pt = projectPointOntoFront(fx, fy + t * 0.016);
+              fPts.push(new THREE.Vector3(pt.x + side * (0.004 + fi * 0.001), pt.y, pt.z + 0.010));
+            }
+            addCurvedTube(fPts, 0.0075 - fi * 0.001, 8, 6, glossBlackMat);
+          });
+          // AMG Night Package gloss-black side sill aero blade
+          const sTrim = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.030, skirtLen), glossBlackMat);
+          sTrim.position.set(side * (skirtCenterX + skirtW * 0.48), skirtY, skirtMidZ);
+          bodyTilt.add(sTrim);
         });
       } else if (id === 'gt3') {
         // Porsche 911 GT3 RS Weissach: smooth curved carbon hood + dual NACA cooling ducts + front fender louver gills + rear quarter intake scoops
@@ -7223,9 +7395,9 @@
 
       const st = (phys.carDef && phys.carDef.style) || {};
       const anc = phys._aeroAnchors || {
-        wingKind: st.wingStyle === 'swan' || st.wingStyle === 'gt' || st.wingStyle === 'rally' ? 'wing' : 'lip',
+        wingKind: st.wingStyle === 'swan' || st.wingStyle === 'gt' || st.wingStyle === 'rally' || st.wingStyle === 'roof_wing' ? 'wing' : 'lip',
         wingHalfW: (st.bodyWidth || 1.9) * 0.44,
-        wingY: st.wingStyle === 'swan' || st.wingStyle === 'gt' ? 1.18 : 0.90,
+        wingY: st.wingStyle === 'swan' || st.wingStyle === 'gt' || st.wingStyle === 'roof_wing' ? 1.18 : 0.90,
         wingZ: -(st.bodyLen || 4.4) * 0.46,
         wingStrength: st.wingStyle === 'swan' ? 1.35 : st.wingStyle === 'gt' ? 1.20 : 0.60,
         bodyHalfW: (st.bodyWidth || 1.9) * 0.47,

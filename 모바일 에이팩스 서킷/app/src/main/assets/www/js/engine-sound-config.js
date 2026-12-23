@@ -1,4 +1,4 @@
-// APEX CIRCUIT · 13종 차량 분리형 아이들/레빙 듀얼 사운드 설정
+// APEX CIRCUIT · 14종 차량 분리형 아이들/레빙 듀얼 사운드 설정
 // MX-5 / GT86 / S2K VTEC 3종 아이들 베이스를 실차 엔진 특성에 맞춰 차종별로 세밀 차별화했으며,
 // 각 차종의 레빙(rev) 및 팝콘 커스텀 세팅을 그대로 보존했습니다.
 // 동봉된 sound-tuner.html을 열면 이 파일의 현재 설정을 자동으로 불러와 청취·수정할 수 있습니다.
@@ -393,6 +393,49 @@
                                  "throttleAssist":  0.42
                              }
            },
+    "a45":  {
+                "id":  "a45",
+                "name":  "A45 AMG",
+                "soundType":  "i4_amg",
+                "idleDonor":  "mx5",
+                "idleSoundType":  "i4_amg",
+                "induction":  "turbo",
+                "redline":  7200,
+                "idle":  {
+                             "targetRpm":  800,
+                             "volume":  1.24,
+                             "body":  1.18,
+                             "pitchSemis":  -2,
+                             "warmthHz":  235,
+                             "lopeDepth":  0.12,
+                             "lopeIntervalMs":  340,
+                             "pitchMult":  0.8909
+                         },
+                "rev":  {
+                            "volume":  1.12,
+                            "pitchSemis":  -2,
+                            "drive":  1.48,
+                            "toneOpen":  1.12,
+                            "tipIn":  1.55,
+                            "inductionGain":  0.42,
+                            "popcornStyle":  "turbo_crackle",
+                            "crackleVolume":  1.28,
+                            "crackleFreq":  0.78,
+                            "pitchMult":  0.8909,
+                            "mix":  {
+                                        "core":  0.82,
+                                        "exhaust":  0.88,
+                                        "intake":  0.72,
+                                        "mech":  0.66,
+                                        "space":  0.38
+                                    }
+                        },
+                "crossfade":  {
+                                  "spanRpm":  560,
+                                  "curveMode":  "early_rev",
+                                  "throttleAssist":  0.44
+                              }
+            },
     "gt3":  {
                 "id":  "gt3",
                 "name":  "911 GT3 RS",

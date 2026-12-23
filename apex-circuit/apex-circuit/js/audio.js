@@ -314,6 +314,12 @@
       revOscs:  [{ h: 0.5, type: 'triangle', gain: 0.48, detune: 0 }, { h: 1.0, type: 'sawtooth', gain: 0.72, detune: -5 }, { h: 1.5, type: 'sawtooth', gain: 0.42, detune: 6 }, { h: 2.0, type: 'sawtooth', gain: 0.38, detune: 0 }],
       formants: [{ freq: 96, q: 2.0, gain: 1.14 }, { freq: 385, q: 2.3, gain: 0.80 }, { freq: 1320, q: 2.7, gain: 0.56 }]
     },
+    i4_amg: {
+      fireOrder: 2.0, idleWarmth: 220, idleLope: 0.10, idleInterval: 340, distortion: 37, intakeFreq: 690, mechRatio: 7.2,
+      idleOscs: [{ h: 0.5, type: 'triangle', gain: 0.88 }, { h: 1.0, type: 'triangle', gain: 0.92 }, { h: 1.5, type: 'sawtooth', gain: 0.36 }, { h: 2.0, type: 'sawtooth', gain: 0.38 }],
+      revOscs:  [{ h: 0.5, type: 'triangle', gain: 0.64, detune: -3 }, { h: 1.0, type: 'sawtooth', gain: 0.76, detune: -6 }, { h: 1.5, type: 'sawtooth', gain: 0.48, detune: 6 }, { h: 2.0, type: 'sawtooth', gain: 0.36, detune: 0 }],
+      formants: [{ freq: 86, q: 2.1, gain: 1.28 }, { freq: 320, q: 2.2, gain: 0.88 }, { freq: 1180, q: 2.5, gain: 0.54 }]
+    },
     rotary_t: {
       fireOrder: 3.0, idleWarmth: 315, idleLope: 0.18, idleInterval: 290, distortion: 35, intakeFreq: 1180, mechRatio: 9.2,
       idleOscs: [{ h: 0.5, type: 'triangle', gain: 0.66 }, { h: 1.0, type: 'triangle', gain: 0.92 }, { h: 2.0, type: 'sawtooth', gain: 0.48 }],

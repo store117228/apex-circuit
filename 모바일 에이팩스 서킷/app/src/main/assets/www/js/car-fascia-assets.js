@@ -3,7 +3,7 @@
 
   const ApexGP = (window.ApexGP = window.ApexGP || {});
 
-  // Step 2: Surface-mounted 3D fascia, embossed dark-gray grilles & real-car fog lights enabled for all 13 cars
+  // Step 2: Surface-mounted 3D fascia, embossed dark-gray grilles & real-car fog lights enabled for all 14 cars
   const ASSET_CARS = {
     gtr: true,
     mx5: true,
@@ -15,6 +15,7 @@
     exige: true,
     boss_v8: true,
     m4: true,
+    a45: true,
     gt3: true,
     huracan: true,
     hellcat: true
@@ -106,6 +107,15 @@
       meshColor: '#3a4659',
       hiColor: '#58677e',
       accent: 'center_bar',
+      fogKind: 'none'
+    },
+    a45: {
+      pattern: 'honeycomb',
+      bgColor: '#171c26',
+      shadowColor: '#070a10',
+      meshColor: '#364152',
+      hiColor: '#56647a',
+      accent: 'amg_lower',
       fogKind: 'none'
     },
     avante_n: {
@@ -894,6 +904,173 @@
     };
   }
 
+  function buildAmgPanamericanaGrilleTexture() {
+    const W = 512;
+    const H = 220;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+    const b = document.createElement('canvas');
+    b.width = W;
+    b.height = H;
+    const bctx = b.getContext('2d');
+
+    // Deep recessed dark-metallic cavity behind vertical Panamericana slats
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0.0, '#070a10');
+    bg.addColorStop(0.42, '#161c27');
+    bg.addColorStop(1.0, '#090c13');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+    bctx.fillStyle = '#000000';
+    bctx.fillRect(0, 0, W, H);
+
+    // Subtle dark horizontal backing radiator core
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+    for (let y = 26; y < H - 18; y += 16) {
+      ctx.fillRect(14, y, W - 28, 3);
+    }
+
+    const cxStar = W * 0.5;
+    const cyStar = H * 0.49;
+    const starR = 54;
+
+    // 12 crisp vertical chrome AMG Panamericana slats with specular gradient & shadow
+    const slatCount = 12;
+    const padX = 28;
+    const usableW = W - padX * 2;
+    for (let i = 0; i < slatCount; i++) {
+      const sx = padX + ((i + 0.5) / slatCount) * usableW;
+      const dx = Math.abs(sx - cxStar);
+      const yTop = 10;
+      const yBot = H - 10;
+
+      const drawSeg = (ya, yb) => {
+        if (yb - ya <= 4) return;
+        ctx.fillStyle = '#040609';
+        ctx.fillRect(sx - 4, ya, 11, yb - ya);
+        const sg = ctx.createLinearGradient(sx - 4, 0, sx + 5, 0);
+        sg.addColorStop(0.0, '#334155');
+        sg.addColorStop(0.28, '#e2e8f0');
+        sg.addColorStop(0.55, '#94a3b8');
+        sg.addColorStop(0.88, '#475569');
+        sg.addColorStop(1.0, '#1e293b');
+        ctx.fillStyle = sg;
+        ctx.fillRect(sx - 4, ya, 8.5, yb - ya);
+        bctx.fillStyle = '#b4b4b4';
+        bctx.fillRect(sx - 4, ya, 8.5, yb - ya);
+      };
+
+      if (dx < starR + 4) {
+        const chord = Math.sqrt(Math.max(0, (starR + 5) * (starR + 5) - dx * dx));
+        drawSeg(yTop, cyStar - chord);
+        drawSeg(cyStar + chord, yBot);
+      } else {
+        drawSeg(yTop, yBot);
+      }
+    }
+
+    // Center gloss-black horizontal twin wing bars anchoring the medallion
+    const wingG = ctx.createLinearGradient(0, cyStar - 13, 0, cyStar + 13);
+    wingG.addColorStop(0.0, '#475569');
+    wingG.addColorStop(0.35, '#111621');
+    wingG.addColorStop(1.0, '#07090e');
+    ctx.fillStyle = wingG;
+    ctx.fillRect(cxStar - 110, cyStar - 11, 220, 22);
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.35)';
+    ctx.fillRect(cxStar - 108, cyStar - 10, 216, 2.5);
+    bctx.fillStyle = '#c0c0c0';
+    bctx.fillRect(cxStar - 110, cyStar - 11, 220, 22);
+
+    // Central circular medallion disc + brushed chrome ring + crisp 3-pointed star
+    ctx.fillStyle = '#070a10';
+    ctx.beginPath();
+    ctx.arc(cxStar, cyStar, starR, 0, Math.PI * 2);
+    ctx.fill();
+
+    const ringG = ctx.createLinearGradient(cxStar - starR, cyStar - starR, cxStar + starR, cyStar + starR);
+    ringG.addColorStop(0.0, '#f8fafc');
+    ringG.addColorStop(0.35, '#94a3b8');
+    ringG.addColorStop(0.68, '#475569');
+    ringG.addColorStop(1.0, '#cbd5e1');
+    ctx.strokeStyle = ringG;
+    ctx.lineWidth = 8.5;
+    ctx.beginPath();
+    ctx.arc(cxStar, cyStar, starR - 4, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Geometric 3-pointed star (120-degree rays)
+    const rTip = starR - 11;
+    const rHub = 9.5;
+    const drawRay = (ang) => {
+      const tipX = cxStar + Math.cos(ang) * rTip;
+      const tipY = cyStar + Math.sin(ang) * rTip;
+      const leftX = cxStar + Math.cos(ang - 0.58) * rHub;
+      const leftY = cyStar + Math.sin(ang - 0.58) * rHub;
+      const rightX = cxStar + Math.cos(ang + 0.58) * rHub;
+      const rightY = cyStar + Math.sin(ang + 0.58) * rHub;
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath();
+      ctx.moveTo(cxStar, cyStar);
+      ctx.lineTo(tipX, tipY);
+      ctx.lineTo(leftX, leftY);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#64748b';
+      ctx.beginPath();
+      ctx.moveTo(cxStar, cyStar);
+      ctx.lineTo(tipX, tipY);
+      ctx.lineTo(rightX, rightY);
+      ctx.closePath();
+      ctx.fill();
+    };
+    drawRay(-Math.PI * 0.5);
+    drawRay(Math.PI / 6);
+    drawRay((Math.PI * 5) / 6);
+
+    bctx.fillStyle = '#e0e0e0';
+    bctx.beginPath();
+    bctx.arc(cxStar, cyStar, starR, 0, Math.PI * 2);
+    bctx.fill();
+
+    // Subtle right-side AMG badge plate
+    const bx = W * 0.78;
+    const by = H * 0.34;
+    ctx.fillStyle = '#0f172a';
+    roundedRectPath(ctx, bx - 26, by - 10, 52, 20, 3);
+    ctx.fill();
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(bx - 24, by - 8, 5, 16);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '900 11px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('AMG', bx + 3, by + 0.5);
+
+    // Beveled gloss-black & satin outer Panamericana frame
+    ctx.strokeStyle = '#0a0e15';
+    ctx.lineWidth = 14;
+    roundedRectPath(ctx, 7, 7, W - 14, H - 14, 18);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(203, 213, 225, 0.34)';
+    ctx.lineWidth = 2.5;
+    roundedRectPath(ctx, 13, 13, W - 26, H - 26, 14);
+    ctx.stroke();
+
+    bctx.strokeStyle = '#c8c8c8';
+    bctx.lineWidth = 12;
+    roundedRectPath(bctx, 6, 6, W - 12, H - 12, 18);
+    bctx.stroke();
+
+    return {
+      map: markSharedTex(new THREE.CanvasTexture(c)),
+      bumpMap: markLinearTex(new THREE.CanvasTexture(b))
+    };
+  }
+
   function buildCarCenterGrilleTexture(carId) {
     if (carId === 'gtr') return buildGtrCenterGrilleTexture();
     const theme = CAR_FASCIA_THEMES[carId] || CAR_FASCIA_THEMES.gtr;
@@ -983,6 +1160,22 @@
       ctx.fillRect(W * 0.14 + 22, H * 0.16, 22, 10);
       ctx.fillStyle = '#dc2626';
       ctx.fillRect(W * 0.14 + 44, H * 0.16, 22, 10);
+    } else if (theme.accent === 'amg_lower') {
+      // W177 A45 S gloss-black horizontal AMG A-wing crossbar + crisp silver lower highlight
+      const aY = H * 0.44;
+      const aH = H * 0.16;
+      const ag = ctx.createLinearGradient(0, aY, 0, aY + aH);
+      ag.addColorStop(0.0, '#2a3342');
+      ag.addColorStop(0.32, '#0d1118');
+      ag.addColorStop(1.0, '#05070b');
+      ctx.fillStyle = ag;
+      ctx.fillRect(8, aY, W - 16, aH);
+      ctx.fillStyle = 'rgba(203, 213, 225, 0.34)';
+      ctx.fillRect(10, aY, W - 20, 2.5);
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.24)';
+      ctx.fillRect(10, H * 0.84, W - 20, 4);
+      bctx.fillStyle = '#c8c8c8';
+      bctx.fillRect(8, aY, W - 16, aH);
     }
 
     if (theme.badgeText) {
@@ -1086,6 +1279,19 @@
       ectx.fillStyle = '#bae6fd';
       roundedRectPath(ectx, W * 0.44, H * 0.20, W * 0.12, H * 0.60, 4);
       ectx.fill();
+    } else if (carId === 'a45') {
+      // W177 A45 S: twin crisp horizontal gloss-black AMG aero louvre fins across side bumper duct
+      [0.34, 0.64].forEach((yf) => {
+        const fy = H * yf;
+        ctx.fillStyle = '#0d1118';
+        ctx.fillRect(8, fy - 9, W - 16, 18);
+        ctx.fillStyle = 'rgba(203, 213, 225, 0.36)';
+        ctx.fillRect(8, fy - 9, W - 16, 2.5);
+        ctx.fillStyle = '#1f2735';
+        ctx.fillRect(8, fy + 6, W - 16, 3);
+        bctx.fillStyle = '#c8c8c8';
+        bctx.fillRect(8, fy - 9, W - 16, 18);
+      });
     } else {
       // Sleek horizontal gunmetal aero vane (M4, Avante N, S2K, Exige, Huracan)
       ctx.fillStyle = '#242d3b';
@@ -1258,6 +1464,9 @@
     getKidneyGrille(carId, side) {
       const tag = side > 0 ? 'R' : 'L';
       return getCachedAsset(`${carId}|kidney|${tag}`, () => buildM4KidneyGrilleTexture(side));
+    },
+    getPanamericanaGrille(carId) {
+      return getCachedAsset(`${carId}|panamericana`, () => buildAmgPanamericanaGrilleTexture());
     }
   };
 })();
