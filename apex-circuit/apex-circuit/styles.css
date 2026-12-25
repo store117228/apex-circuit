@@ -7071,8 +7071,8 @@ button.tsc-track:hover {
 
 .mp-modal-card {
   width: 100%;
-  max-width: 820px;
-  max-height: calc(100vh - 32px);
+  max-width: 960px;
+  max-height: calc(100vh - 24px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -7087,7 +7087,7 @@ button.tsc-track:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 18px;
+  padding: 12px 18px;
   border-bottom: 1px solid rgba(148, 163, 184, 0.16);
   background: linear-gradient(90deg, rgba(14, 165, 233, 0.14), rgba(139, 92, 246, 0.12), transparent);
 }
@@ -7131,13 +7131,23 @@ button.tsc-track:hover {
   color: #fde68a;
 }
 
-.mp-entry-view,
-.mp-lobby-view {
-  padding: 18px;
+.mp-entry-view {
+  padding: 16px 18px;
   overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+.mp-lobby-view {
+  padding: 12px 16px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 .mp-entry-view.hidden,
 .mp-lobby-view.hidden {
@@ -7333,12 +7343,13 @@ button.tsc-track:hover {
 
 /* ACTIVE ROOM LOBBY */
 .mp-lobby-topbar {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 11px 14px;
+  padding: 9px 13px;
   border-radius: 12px;
   background: rgba(15, 23, 42, 0.85);
   border: 1px solid rgba(56, 189, 248, 0.28);
@@ -7387,18 +7398,53 @@ button.tsc-track:hover {
 }
 
 .mp-lobby-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   display: grid;
-  grid-template-columns: 1.15fr 1fr;
-  gap: 14px;
+  grid-template-columns: 1.08fr 1.12fr;
+  gap: 12px;
+  align-content: start;
+  padding-right: 2px;
+}
+.mp-lobby-grid::-webkit-scrollbar {
+  width: 6px;
+}
+.mp-lobby-grid::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
 }
 .mp-lobby-section {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 13px;
+  gap: 8px;
+  padding: 10px 12px;
   border-radius: 12px;
   background: rgba(15, 23, 42, 0.62);
   border: 1px solid rgba(148, 163, 184, 0.16);
+  min-width: 0;
+}
+.mp-settings-col {
+  gap: 6px;
+}
+.mp-settings-col .mp-field {
+  gap: 4px;
+}
+.mp-settings-col .mp-select {
+  padding: 7px 10px;
+  font-size: 12.5px;
+}
+.mp-settings-col .mp-pill-btn {
+  padding: 6px 8px;
+  font-size: 11.5px;
+}
+.mp-settings-col .mp-group-row .mp-pill-btn {
+  padding: 6px 4px;
+  font-size: 11px;
+}
+.mp-settings-col .mp-toggle-label {
+  padding: 6px 10px;
+  font-size: 12px;
 }
 .mp-sec-head {
   display: flex;
@@ -7417,7 +7463,7 @@ button.tsc-track:hover {
 .mp-divider {
   height: 1px;
   background: rgba(148, 163, 184, 0.16);
-  margin: 2px 0;
+  margin: 1px 0;
 }
 
 .mp-player-list {
@@ -7429,8 +7475,8 @@ button.tsc-track:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 7px;
+  padding: 9px 10px;
   border-radius: 10px;
   background: rgba(15, 23, 42, 0.9);
   border: 1px solid rgba(148, 163, 184, 0.2);
@@ -7450,12 +7496,13 @@ button.tsc-track:hover {
 .mp-slot-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
+  flex: 1;
 }
 .mp-slot-num {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.08);
   display: inline-flex;
@@ -7466,9 +7513,27 @@ button.tsc-track:hover {
   color: #94a3b8;
   flex-shrink: 0;
 }
+.mp-slot-thumb {
+  width: 48px;
+  height: 22px;
+  border-radius: 6px;
+  background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.14), rgba(8, 13, 26, 0.85));
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  padding: 1px 2px;
+}
+.mp-slot-thumb svg {
+  width: 44px;
+  height: 15px;
+  display: block;
+}
 .mp-paint-swatch {
-  width: 14px;
-  height: 14px;
+  width: 11px;
+  height: 11px;
   border-radius: 4px;
   border: 1px solid rgba(255, 255, 255, 0.55);
   flex-shrink: 0;
@@ -7478,6 +7543,7 @@ button.tsc-track:hover {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  flex: 1;
 }
 .mp-slot-name {
   font-size: 13px;
@@ -7490,11 +7556,14 @@ button.tsc-track:hover {
 .mp-slot-car {
   font-size: 11px;
   color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .mp-slot-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
@@ -7537,15 +7606,395 @@ button.tsc-track:hover {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+/* SELECTED CAR PREVIEW CARD IN MP LOBBY */
+.mp-car-preview-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 10px 8px 13px;
+  border-radius: 11px;
+  background: linear-gradient(145deg, rgba(16, 25, 46, 0.94), rgba(10, 16, 30, 0.96));
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+.mp-car-preview-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--mp-car-accent, #38bdf8);
+  box-shadow: 0 0 12px var(--mp-car-accent, #38bdf8);
+}
+.mp-car-preview-card:hover,
+.mp-car-preview-card:focus-visible {
+  border-color: #38bdf8;
+  background: linear-gradient(145deg, rgba(20, 34, 62, 0.98), rgba(12, 20, 38, 0.98));
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.34), 0 12px 28px rgba(14, 165, 233, 0.2);
+  transform: translateY(-1px);
+}
+.mp-car-preview-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.mp-car-preview-thumb {
+  width: 108px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.18), rgba(7, 11, 22, 0.92));
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 5px;
+}
+.mp-car-preview-thumb svg {
+  width: 98px;
+  height: 30px;
+  display: block;
+}
+.mp-car-preview-head {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mp-car-preview-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mp-car-preview-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.mp-car-preview-name {
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffffff;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mp-car-preview-sub {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mp-car-change-btn {
+  padding: 3px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: linear-gradient(95deg, rgba(14, 165, 233, 0.28), rgba(59, 130, 246, 0.24));
+  color: #e0f2fe;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.mp-car-change-btn:hover {
+  background: linear-gradient(95deg, rgba(14, 165, 233, 0.45), rgba(59, 130, 246, 0.4));
+  border-color: #7dd3fc;
+  color: #ffffff;
+}
+.mp-car-preview-specs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+.mp-spec-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 4px 3px;
+  border-radius: 7px;
+  background: rgba(8, 13, 26, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  min-width: 0;
+  text-align: center;
+}
+.mp-spec-k {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #94a3b8;
+  line-height: 1.1;
+}
+.mp-spec-v {
+  font-size: 10.5px;
+  font-weight: 800;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.mp-car-preview-bars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.mp-stat-bar-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.mp-stat-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+.mp-stat-bar-head strong {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+.mp-stat-bar-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.mp-stat-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+.mp-stat-bar-fill.accel {
+  background: linear-gradient(90deg, #38bdf8, #818cf8);
+}
+.mp-stat-bar-fill.grip {
+  background: linear-gradient(90deg, #0ea5e9, #22c55e);
+}
+.mp-stat-bar-fill.drift {
+  background: linear-gradient(90deg, #f59e0b, #ef4444);
+}
+
+/* MULTIPLAYER VISUAL CAR PICKER MODAL */
+.mp-car-picker-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(2, 6, 16, 0.84);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.mp-car-picker-backdrop.hidden {
+  display: none !important;
+}
+.mp-car-picker-card {
+  width: min(1040px, 95vw);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: linear-gradient(165deg, rgba(13, 19, 36, 0.99), rgba(7, 11, 22, 0.99));
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-top: 3px solid #38bdf8;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.86), 0 0 0 1px rgba(139, 92, 246, 0.2);
+  color: #e2e8f0;
+}
+.mp-car-picker-head {
+  flex-shrink: 0;
+}
+.mp-car-picker-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+  grid-auto-rows: max-content;
+  gap: 11px;
+  padding: 2px 6px 6px 2px;
+  align-content: start;
+  align-items: stretch;
+}
+.mp-car-picker-grid::-webkit-scrollbar {
+  width: 6px;
+}
+.mp-car-picker-grid::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3);
+  border-radius: 999px;
+}
+.mp-pick-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 7px;
+  min-height: max-content;
+  padding: 11px 12px 11px 15px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: #f1f5f9;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+.mp-pick-card > * {
+  flex-shrink: 0;
+}
+.mp-pick-card:hover {
+  background: rgba(24, 37, 64, 0.95);
+  border-color: rgba(56, 189, 248, 0.6);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+  transform: translateY(-2px);
+}
+.mp-pick-card.active {
+  background: linear-gradient(145deg, rgba(220, 38, 38, 0.25) 0%, rgba(249, 115, 22, 0.14) 55%, rgba(15, 23, 42, 0.95) 100%);
+  border-color: #f97316;
+  box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.42), 0 12px 28px rgba(234, 88, 12, 0.24);
+}
+.mp-pick-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+}
+.mp-pick-active-tag {
+  position: absolute;
+  top: 8px;
+  right: 9px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  background: rgba(249, 115, 22, 0.26);
+  border: 1px solid rgba(251, 146, 60, 0.68);
+  color: #fed7aa;
+}
+.mp-pick-thumb {
+  width: 100%;
+  height: 44px;
+  border-radius: 8px;
+  background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.12), rgba(7, 11, 22, 0.72));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mp-pick-thumb svg {
+  width: 132px;
+  height: 40px;
+  display: block;
+}
+.mp-pick-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.mp-pick-name {
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffffff;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mp-pick-sub {
+  font-size: 10.5px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mp-pick-specs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.mp-pick-spec-pill {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(8, 13, 26, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  font-size: 10px;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+.mp-pick-card.active .mp-pick-spec-pill {
+  border-color: rgba(251, 146, 60, 0.35);
+  color: #ffedd5;
+}
+.mp-pick-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 2px;
+}
+.mp-pick-bar-row {
+  display: grid;
+  grid-template-columns: 44px 1fr 22px;
+  align-items: center;
+  gap: 6px;
+}
+.mp-pick-bar-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+.mp-pick-bar-val {
+  font-size: 10px;
+  font-weight: 800;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #e2e8f0;
+  text-align: right;
+}
+
 .mp-paint-picker {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 6px;
 }
 .mp-paint-btn {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
   border: 2px solid rgba(255, 255, 255, 0.22);
   cursor: pointer;
   transition: transform 0.12s, border-color 0.12s, box-shadow 0.12s;
@@ -7560,6 +8009,7 @@ button.tsc-track:hover {
 }
 
 .mp-lobby-foot {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -7579,7 +8029,7 @@ button.tsc-track:hover {
 }
 .mp-ready-btn,
 .mp-start-btn {
-  padding: 10px 18px;
+  padding: 9px 18px;
   font-size: 13.5px;
   font-weight: 900;
   border-radius: 10px;
@@ -7676,11 +8126,36 @@ button.tsc-track:hover {
     padding: 7px 3px;
     font-size: 10.5px;
   }
+  .mp-car-picker-backdrop {
+    padding: 10px;
+  }
+  .mp-car-picker-card {
+    padding: 14px;
+    max-height: 92vh;
+  }
+  .mp-car-picker-grid {
+    grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+    gap: 8px;
+  }
+  .mp-car-preview-specs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 420px) {
   .mp-group-row {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .mp-car-preview-top {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .mp-car-preview-thumb {
+    width: 100%;
+    height: 46px;
+  }
+  .mp-car-picker-grid {
+    grid-template-columns: 1fr;
   }
 }
 

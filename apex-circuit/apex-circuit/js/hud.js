@@ -31,7 +31,10 @@
     const hatchRoofBackX = rearX + 18;
     const wbL = rearX + 18;
     const wbR = noseX - 18;
-    const color = car.defaultColor || paintHex || '#ef4444';
+    const safePaint = (typeof paintHex === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(paintHex.trim()))
+      ? paintHex.trim()
+      : '';
+    const color = safePaint || car.defaultColor || '#ef4444';
     const wheelRim = st.rimColor || (
       id === 'wrx' || id === 'gt3' || id === 'rx7'
         ? '#d4a73c'
@@ -571,6 +574,22 @@
         mpLobbyCollisionChk: document.getElementById('mp-lobby-collision-chk'),
         mpLobbyCollisionLabel: document.getElementById('mp-lobby-collision-label'),
         mpLobbyCarSelect: document.getElementById('mp-lobby-car-select'),
+        mpLobbyCarCard: document.getElementById('mp-lobby-car-card'),
+        mpLobbyCarThumb: document.getElementById('mp-lobby-car-thumb'),
+        mpLobbyCarBadges: document.getElementById('mp-lobby-car-badges'),
+        mpLobbyCarName: document.getElementById('mp-lobby-car-name'),
+        mpLobbyCarSub: document.getElementById('mp-lobby-car-sub'),
+        mpLobbyCarOpenBtn: document.getElementById('mp-lobby-car-open-btn'),
+        mpLobbyCarSpecs: document.getElementById('mp-lobby-car-specs'),
+        mpLobbyCarBars: document.getElementById('mp-lobby-car-bars'),
+        mpCarPickerModal: document.getElementById('mp-car-picker-modal'),
+        mpCarPickerCard: document.querySelector('[data-mp-car-picker-card]'),
+        mpCarPickerTitle: document.getElementById('mp-car-picker-title'),
+        mpCarPickerSub: document.getElementById('mp-car-picker-sub'),
+        mpCarPickerClose: document.getElementById('mp-car-picker-close'),
+        mpCarPickerFilters: document.getElementById('mp-car-picker-filters'),
+        mpCarPickerFilterBtns: document.querySelectorAll('#mp-car-picker-filters [data-mp-pick-group]'),
+        mpCarPickerGrid: document.getElementById('mp-car-picker-grid'),
         mpLobbyPaintSwatches: document.getElementById('mp-lobby-paint-swatches'),
         mpLobbyHint: document.getElementById('mp-lobby-hint'),
         mpReadyToggleBtn: document.getElementById('mp-ready-toggle-btn'),
@@ -2183,12 +2202,80 @@
       wrap.querySelectorAll('[data-mp-paint]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const hex = btn.dataset.mpPaint;
+          btn.blur();
+          this._lastMpActivePaint = hex;
+          const targetCarId =
+            this._lastMpActiveCarId ||
+            (this.el.mpLobbyCarSelect && this.el.mpLobbyCarSelect.value) ||
+            carId;
+          if (targetCarId) {
+            this._renderMpSelectedCarCard(targetCarId, hex);
+            this._renderMpPaintSwatches(hex, targetCarId);
+          }
           if (this.cb.onMpUpdateLocalVehicle) {
             this.cb.onMpUpdateLocalVehicle({ paintHex: hex });
           }
-          btn.blur();
         });
       });
+    }
+
+    _renderMpSelectedCarCard(carId, paintHex) {
+      if (!ApexGP.Cars) return;
+      const car = ApexGP.Cars.get(carId) || (ApexGP.Cars.list && ApexGP.Cars.list[0]);
+      if (!car) return;
+      const tuning = ApexGP.Cars.getTuning ? ApexGP.Cars.getTuning(car.id) : null;
+      const stats = ApexGP.Cars.computeCarStats(car.id, tuning);
+      const safePaint = (typeof paintHex === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(paintHex.trim()))
+        ? paintHex.trim()
+        : (car.defaultColor || '#38bdf8');
+      const grp = (ApexGP.Cars.groups && ApexGP.Cars.groups[car.group]) || { id: 'extreme', shortLabel: 'EXT' };
+      const cpt = (ApexGP.Cars.concepts && ApexGP.Cars.concepts[car.concept]) || { id: 'balance', shortLabel: '밸런스' };
+      const clampPct = (v) => Math.max(0, Math.min(100, Number(v) || 0));
+
+      if (this.el.mpLobbyCarCard) {
+        this.el.mpLobbyCarCard.style.setProperty('--mp-car-accent', safePaint);
+      }
+      if (this.el.mpLobbyCarThumb) {
+        this.el.mpLobbyCarThumb.innerHTML = buildCarThumbSVG(car, safePaint);
+      }
+      if (this.el.mpLobbyCarBadges) {
+        this.el.mpLobbyCarBadges.innerHTML = `
+          <span class="group-badge ${this._escapeHtml(grp.id)}">${this._escapeHtml(grp.shortLabel)}</span>
+          <span class="concept-badge ${this._escapeHtml(cpt.id)}">${this._escapeHtml(cpt.shortLabel)}</span>
+          <span class="card-tag">${this._escapeHtml(formatDriveLabel(car.drivetrain))}</span>
+        `;
+      }
+      if (this.el.mpLobbyCarName) {
+        this.el.mpLobbyCarName.textContent = car.name;
+      }
+      if (this.el.mpLobbyCarSub) {
+        this.el.mpLobbyCarSub.textContent = `${car.drivetrain} · ${stats.transmissionLabel} · ${car.inductionLabel || car.induction}`;
+      }
+      if (this.el.mpLobbyCarSpecs) {
+        this.el.mpLobbyCarSpecs.innerHTML = `
+          <div class="mp-spec-chip"><span class="mp-spec-k">출력</span> <strong class="mp-spec-v">${stats.hp}HP</strong></div>
+          <div class="mp-spec-chip"><span class="mp-spec-k">토크</span> <strong class="mp-spec-v">${stats.torqueNm}Nm</strong></div>
+          <div class="mp-spec-chip"><span class="mp-spec-k">중량</span> <strong class="mp-spec-v">${stats.weightKg.toLocaleString()}kg</strong></div>
+          <div class="mp-spec-chip"><span class="mp-spec-k">최고속</span> <strong class="mp-spec-v">${stats.topSpeedKmh}km/h</strong></div>
+          <div class="mp-spec-chip"><span class="mp-spec-k">0-100</span> <strong class="mp-spec-v">${stats.zeroToHundred}s</strong></div>
+        `;
+      }
+      if (this.el.mpLobbyCarBars) {
+        this.el.mpLobbyCarBars.innerHTML = `
+          <div class="mp-stat-bar-item">
+            <div class="mp-stat-bar-head"><span>가속</span> <strong>${stats.accelScore}</strong></div>
+            <div class="mp-stat-bar-track"><div class="mp-stat-bar-fill accel" style="width:${clampPct(stats.accelScore)}%"></div></div>
+          </div>
+          <div class="mp-stat-bar-item">
+            <div class="mp-stat-bar-head"><span>그립</span> <strong>${stats.gripScore}</strong></div>
+            <div class="mp-stat-bar-track"><div class="mp-stat-bar-fill grip" style="width:${clampPct(stats.gripScore)}%"></div></div>
+          </div>
+          <div class="mp-stat-bar-item">
+            <div class="mp-stat-bar-head"><span>드리프트</span> <strong>${stats.driftScore}</strong></div>
+            <div class="mp-stat-bar-track"><div class="mp-stat-bar-fill drift" style="width:${clampPct(stats.driftScore)}%"></div></div>
+          </div>
+        `;
+      }
     }
 
     bindMultiplayerEvents() {
@@ -2197,6 +2284,10 @@
       this._mpEntryCarGroup = 'all';
       this._mpActiveTab = 'host';
       this._mpBusy = false;
+      this._mpCarPickerFilter = 'all';
+      this._lastMpState = null;
+      this._lastMpActiveCarId = null;
+      this._lastMpActivePaint = null;
 
       this._populateMultiplayerSelects();
       this.getMultiplayerNickname();
@@ -2460,14 +2551,83 @@
         this.el.mpLobbyCarSelect.addEventListener('change', () => {
           const carId = this.el.mpLobbyCarSelect.value;
           const car = ApexGP.Cars && ApexGP.Cars.get(carId);
+          const nextPaint = car ? car.defaultColor : undefined;
+          this._lastMpActiveCarId = carId;
+          if (nextPaint) this._lastMpActivePaint = nextPaint;
+          this._renderMpSelectedCarCard(carId, nextPaint);
           if (this.cb.onMpUpdateLocalVehicle) {
             this.cb.onMpUpdateLocalVehicle({
               carId,
-              paintHex: car ? car.defaultColor : undefined
+              paintHex: nextPaint
             });
           }
         });
       }
+
+      if (this.el.mpLobbyCarCard) {
+        this.el.mpLobbyCarCard.addEventListener('click', () => {
+          this.openMpCarPicker();
+        });
+        this.el.mpLobbyCarCard.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            this.openMpCarPicker();
+          }
+        });
+      }
+
+      if (this.el.mpLobbyCarOpenBtn) {
+        this.el.mpLobbyCarOpenBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.openMpCarPicker();
+          this.el.mpLobbyCarOpenBtn.blur();
+        });
+      }
+
+      if (this.el.mpCarPickerModal) {
+        this.el.mpCarPickerModal.addEventListener('click', (e) => {
+          if (e.target === this.el.mpCarPickerModal) {
+            this.closeMpCarPicker();
+          }
+        });
+      }
+
+      if (this.el.mpCarPickerCard) {
+        this.el.mpCarPickerCard.addEventListener('click', (e) => e.stopPropagation());
+      }
+
+      if (this.el.mpCarPickerClose) {
+        this.el.mpCarPickerClose.addEventListener('click', () => {
+          this.closeMpCarPicker();
+          this.el.mpCarPickerClose.blur();
+        });
+      }
+
+      if (this.el.mpCarPickerFilterBtns) {
+        this.el.mpCarPickerFilterBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const rawRoomGroup = (this._lastMpState && this._lastMpState.carGroup) || 'all';
+            if (rawRoomGroup !== 'all') return;
+            const g = btn.dataset.mpPickGroup;
+            this._mpCarPickerFilter = (g === 'standard' || g === 'performance' || g === 'extreme') ? g : 'all';
+            this.renderMpCarPickerGrid();
+            btn.blur();
+          });
+        });
+      }
+
+      window.addEventListener(
+        'keydown',
+        (e) => {
+          if ((e.key === 'Escape' || e.code === 'Escape') && this.isMpCarPickerOpen()) {
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            this.closeMpCarPicker();
+          }
+        },
+        true
+      );
 
       if (this.el.mpReadyToggleBtn) {
         this.el.mpReadyToggleBtn.addEventListener('click', () => {
@@ -2506,11 +2666,161 @@
     }
 
     closeMultiplayerModal() {
+      this.closeMpCarPicker();
       if (this.el.mpModal) this.el.mpModal.classList.add('hidden');
     }
 
     isMultiplayerModalOpen() {
       return !!(this.el.mpModal && !this.el.mpModal.classList.contains('hidden'));
+    }
+
+    isMpCarPickerOpen() {
+      return !!(this.el.mpCarPickerModal && !this.el.mpCarPickerModal.classList.contains('hidden'));
+    }
+
+    openMpCarPicker() {
+      if (!this.el.mpCarPickerModal) return;
+      const rawRoomGroup = (this._lastMpState && this._lastMpState.carGroup) || 'all';
+      if (rawRoomGroup === 'all') {
+        this._mpCarPickerFilter = 'all';
+      }
+      this.renderMpCarPickerGrid();
+      this.el.mpCarPickerModal.classList.remove('hidden');
+    }
+
+    closeMpCarPicker() {
+      if (this.el.mpCarPickerModal) this.el.mpCarPickerModal.classList.add('hidden');
+    }
+
+    renderMpCarPickerGrid() {
+      const grid = this.el.mpCarPickerGrid;
+      if (!grid || !ApexGP.Cars || !Array.isArray(ApexGP.Cars.list)) return;
+
+      const allCars = ApexGP.Cars.list;
+      const rawRoomGroup = (this._lastMpState && this._lastMpState.carGroup) || 'all';
+      const roomGroup = (rawRoomGroup === 'standard' || rawRoomGroup === 'performance' || rawRoomGroup === 'extreme')
+        ? rawRoomGroup
+        : 'all';
+      const activeCarId = this._lastMpActiveCarId || (this.el.mpLobbyCarSelect && this.el.mpLobbyCarSelect.value) || 'gtr';
+      const activePaint = this._lastMpActivePaint || '';
+      const clampPct = (v) => Math.max(0, Math.min(100, Number(v) || 0));
+
+      let filtered = allCars;
+      if (roomGroup !== 'all') {
+        filtered = allCars.filter((c) => c.group === roomGroup);
+        const grpObj = ApexGP.Cars.groups && ApexGP.Cars.groups[roomGroup];
+        const grpLabel = grpObj ? grpObj.label : roomGroup;
+        if (this.el.mpCarPickerFilters) this.el.mpCarPickerFilters.classList.add('hidden');
+        if (this.el.mpCarPickerTitle) {
+          this.el.mpCarPickerTitle.textContent = `🏎️ 멀티플레이 차량 선택 · 🔒 ${grpLabel} 전용 (${filtered.length}종)`;
+        }
+        if (this.el.mpCarPickerSub) {
+          this.el.mpCarPickerSub.textContent = `🔒 ${grpLabel} 전용 (${filtered.length}종) — 호스트가 설정한 등급 차량만 선택할 수 있습니다`;
+        }
+      } else {
+        const effFilter = (this._mpCarPickerFilter === 'standard' || this._mpCarPickerFilter === 'performance' || this._mpCarPickerFilter === 'extreme')
+          ? this._mpCarPickerFilter
+          : 'all';
+        const counts = {
+          all: allCars.length,
+          standard: allCars.filter((c) => c.group === 'standard').length,
+          performance: allCars.filter((c) => c.group === 'performance').length,
+          extreme: allCars.filter((c) => c.group === 'extreme').length
+        };
+        const labelMap = {
+          all: `전체 (${counts.all})`,
+          standard: `스탠다드 (${counts.standard})`,
+          performance: `퍼포먼스 (${counts.performance})`,
+          extreme: `익스트림 (${counts.extreme})`
+        };
+        if (this.el.mpCarPickerFilters) this.el.mpCarPickerFilters.classList.remove('hidden');
+        if (this.el.mpCarPickerFilterBtns) {
+          this.el.mpCarPickerFilterBtns.forEach((btn) => {
+            const g = btn.dataset.mpPickGroup || 'all';
+            if (labelMap[g]) btn.textContent = labelMap[g];
+            btn.classList.toggle('active', g === effFilter);
+          });
+        }
+        if (this.el.mpCarPickerTitle) {
+          this.el.mpCarPickerTitle.textContent = `🏎️ 멀티플레이 차량 선택 (${allCars.length}종)`;
+        }
+        if (this.el.mpCarPickerSub) {
+          this.el.mpCarPickerSub.textContent = '원하는 차량을 클릭하면 멀티플레이 로비에 즉시 적용됩니다 · 전체 등급 허용';
+        }
+        filtered = effFilter === 'all' ? allCars : allCars.filter((c) => c.group === effFilter);
+      }
+
+      grid.innerHTML = '';
+      filtered.forEach((car) => {
+        const isSelected = car.id === activeCarId;
+        const thumbPaint = (isSelected && activePaint) ? activePaint : car.defaultColor;
+        const accent = (typeof thumbPaint === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(thumbPaint.trim()))
+          ? thumbPaint.trim()
+          : (car.defaultColor || '#38bdf8');
+        const tuning = ApexGP.Cars.getTuning ? ApexGP.Cars.getTuning(car.id) : null;
+        const stats = ApexGP.Cars.computeCarStats(car.id, tuning);
+        const grp = (ApexGP.Cars.groups && ApexGP.Cars.groups[car.group]) || { id: 'extreme', shortLabel: 'EXT' };
+        const cpt = (ApexGP.Cars.concepts && ApexGP.Cars.concepts[car.concept]) || { id: 'balance', shortLabel: '밸런스' };
+        const engLabel = car.cylindersLabel || `${car.cylinders}기통`;
+        const indLabel = car.inductionLabel || car.induction;
+
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'mp-pick-card' + (isSelected ? ' active' : '');
+        item.dataset.mpPickCar = car.id;
+        item.innerHTML = `
+          <div class="mp-pick-bar" style="background:${this._escapeHtml(accent)}"></div>
+          ${isSelected ? '<span class="mp-pick-active-tag">선택됨</span>' : ''}
+          <div class="mp-pick-thumb">${buildCarThumbSVG(car, thumbPaint)}</div>
+          <div class="mp-pick-badges">
+            <span class="group-badge ${this._escapeHtml(grp.id)}">${this._escapeHtml(grp.shortLabel)}</span>
+            <span class="concept-badge ${this._escapeHtml(cpt.id)}">${this._escapeHtml(cpt.shortLabel)}</span>
+            <span class="card-tag">${this._escapeHtml(formatDriveLabel(car.drivetrain))}</span>
+          </div>
+          <div class="mp-pick-name">${this._escapeHtml(car.name)}</div>
+          <div class="mp-pick-sub">${this._escapeHtml(`${engLabel} · ${stats.transmissionLabel} · ${indLabel}`)}</div>
+          <div class="mp-pick-specs">
+            <span class="mp-pick-spec-pill">${stats.hp} HP</span>
+            <span class="mp-pick-spec-pill">${stats.torqueNm} Nm</span>
+            <span class="mp-pick-spec-pill">${stats.weightKg.toLocaleString()} kg</span>
+            <span class="mp-pick-spec-pill">${stats.topSpeedKmh} km/h</span>
+            <span class="mp-pick-spec-pill">0-100 ${stats.zeroToHundred}s</span>
+          </div>
+          <div class="mp-pick-bars">
+            <div class="mp-pick-bar-row">
+              <span class="mp-pick-bar-lbl">가속</span>
+              <div class="mp-stat-bar-track"><div class="mp-stat-bar-fill accel" style="width:${clampPct(stats.accelScore)}%"></div></div>
+              <span class="mp-pick-bar-val">${stats.accelScore}</span>
+            </div>
+            <div class="mp-pick-bar-row">
+              <span class="mp-pick-bar-lbl">그립</span>
+              <div class="mp-stat-bar-track"><div class="mp-stat-bar-fill grip" style="width:${clampPct(stats.gripScore)}%"></div></div>
+              <span class="mp-pick-bar-val">${stats.gripScore}</span>
+            </div>
+            <div class="mp-pick-bar-row">
+              <span class="mp-pick-bar-lbl">드리프트</span>
+              <div class="mp-stat-bar-track"><div class="mp-stat-bar-fill drift" style="width:${clampPct(stats.driftScore)}%"></div></div>
+              <span class="mp-pick-bar-val">${stats.driftScore}</span>
+            </div>
+          </div>
+        `;
+        item.addEventListener('click', () => {
+          const nextPaint = car.defaultColor || '#38bdf8';
+          this._lastMpActiveCarId = car.id;
+          this._lastMpActivePaint = nextPaint;
+          if (this.el.mpLobbyCarSelect) this.el.mpLobbyCarSelect.value = car.id;
+          this._renderMpSelectedCarCard(car.id, nextPaint);
+          this._renderMpPaintSwatches(nextPaint, car.id);
+          if (this.cb.onMpUpdateLocalVehicle) {
+            this.cb.onMpUpdateLocalVehicle({
+              carId: car.id,
+              paintHex: car.defaultColor
+            });
+          }
+          this.closeMpCarPicker();
+        });
+        grid.appendChild(item);
+      });
     }
 
     setMultiplayerBusy(busy, statusText) {
@@ -2554,6 +2864,8 @@
       if (this.el.mpLobbyView) this.el.mpLobbyView.classList.toggle('hidden', !inRoom);
 
       if (!inRoom) {
+        this._lastMpState = null;
+        this.closeMpCarPicker();
         if (this.el.mpConnPill) {
           this.el.mpConnPill.classList.remove('connected', 'busy');
           this.el.mpConnPill.textContent = 'P2P READY';
@@ -2603,10 +2915,12 @@
             const swatch = p.paintHex || (car && car.defaultColor) || '#38bdf8';
             const isLocal = p.id === localId;
             const pingTxt = p.isHost ? 'HOST' : `${Math.max(1, Math.round(p.pingMs || 0))}ms`;
+            const slotThumb = car ? `<span class="mp-slot-thumb">${buildCarThumbSVG(car, swatch)}</span>` : '';
             html += `
               <div class="mp-slot-card${isLocal ? ' is-local' : ''}">
                 <div class="mp-slot-left">
                   <span class="mp-slot-num">${s + 1}</span>
+                  ${slotThumb}
                   <span class="mp-paint-swatch" style="background:${this._escapeHtml(swatch)}"></span>
                   <div class="mp-slot-info">
                     <span class="mp-slot-name">${this._escapeHtml(p.name)}${isLocal ? ' (나)' : ''}</span>
@@ -2714,8 +3028,13 @@
 
       // Local car & paint
       const activeCarId = (localPlayer && localPlayer.carId) || (appState && appState.carId) || 'gtr';
-      const activePaint = (localPlayer && localPlayer.paintHex) || (appState && appState.paintHex) || '#38bdf8';
+      const activeCarObj = ApexGP.Cars && ApexGP.Cars.get(activeCarId);
+      const activePaint = (localPlayer && localPlayer.paintHex) || (appState && appState.paintHex) || (activeCarObj && activeCarObj.defaultColor) || '#38bdf8';
+      this._lastMpState = mpState;
+      this._lastMpActiveCarId = activeCarId;
+      this._lastMpActivePaint = activePaint;
       this._syncMultiplayerCarOptions(this.el.mpLobbyCarSelect, roomCarGroup, activeCarId);
+      this._renderMpSelectedCarCard(activeCarId, activePaint);
       this._renderMpPaintSwatches(activePaint, activeCarId);
 
       // Footer buttons
@@ -2743,6 +3062,10 @@
               ? '준비 완료! 호스트가 세션을 시작할 때까지 기다려 주세요.'
               : '차량과 도색을 선택한 뒤 [준비 완료]를 눌러주세요.';
         }
+      }
+
+      if (this.isMpCarPickerOpen()) {
+        this.renderMpCarPickerGrid();
       }
     }
 
