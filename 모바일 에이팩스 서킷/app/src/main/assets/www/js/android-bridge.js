@@ -447,7 +447,7 @@
       (document.body || raceHud).appendChild(backdrop);
 
       backdrop.addEventListener('click', function (e) {
-        if (e.target === backdrop) {
+        if (e.target === backdrop && Date.now() - (backdrop._openedAt || 0) > 380) {
           closeInRaceMenuPopup();
         }
       });
@@ -493,11 +493,16 @@
     pauseBtn.title = '일시정지 / ESC 메뉴 열기';
     pauseBtn.setAttribute('aria-label', '일시정지 / ESC 메뉴 열기');
     pauseBtn.innerHTML =
-      '<svg class="rm-pause-ico" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">' +
+      '<svg class="rm-pause-ico" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">' +
         '<rect x="6" y="4.5" width="4.2" height="15" rx="1.4"></rect>' +
         '<rect x="13.8" y="4.5" width="4.2" height="15" rx="1.4"></rect>' +
       '</svg>';
-    pauseBtn.addEventListener('click', function () {
+    var lastPauseTap = 0;
+    var triggerPause = function (e) {
+      var now = Date.now();
+      if (e) e.stopPropagation();
+      if (now - lastPauseTap < 320) return;
+      lastPauseTap = now;
       closeInRaceMenuPopup();
       if (window.ApexTouchInput) {
         if (typeof window.ApexTouchInput.releaseAll === 'function') {
@@ -508,7 +513,14 @@
         }
       }
       pauseBtn.blur();
+    };
+    pauseBtn.addEventListener('pointerup', function (e) {
+      if (e.pointerType === 'touch') {
+        e.preventDefault();
+        triggerPause(e);
+      }
     });
+    pauseBtn.addEventListener('click', triggerPause);
 
     // Minimalist top-right Gear icon button to open the centered in-race menu popup
     var moreBtn = document.createElement('button');
@@ -518,10 +530,16 @@
     moreBtn.title = '주행 메뉴 열기';
     moreBtn.setAttribute('aria-label', '주행 메뉴 열기');
     moreBtn.innerHTML = '<span class="rm-gear-ico" aria-hidden="true">⚙️</span>';
-    moreBtn.addEventListener('click', function () {
+    var lastMoreTap = 0;
+    var triggerMore = function (e) {
+      var now = Date.now();
+      if (e) e.stopPropagation();
+      if (now - lastMoreTap < 320) return;
+      lastMoreTap = now;
       var bd = document.getElementById('hud-mobile-menu-backdrop');
       if (!bd) return;
       var nextOpen = bd.classList.contains('hidden');
+      if (nextOpen) bd._openedAt = now;
       bd.classList.toggle('hidden', !nextOpen);
       moreBtn.classList.toggle('active', nextOpen);
       if (nextOpen) {
@@ -530,7 +548,14 @@
       }
       reportStateNow();
       moreBtn.blur();
+    };
+    moreBtn.addEventListener('pointerup', function (e) {
+      if (e.pointerType === 'touch') {
+        e.preventDefault();
+        triggerMore(e);
+      }
     });
+    moreBtn.addEventListener('click', triggerMore);
 
     var escBtn = document.getElementById('hud-esc-btn');
     var camBtn = document.getElementById('hud-btn-cam');

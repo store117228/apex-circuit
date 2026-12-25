@@ -10,9 +10,9 @@
   <meta name="apple-mobile-web-app-title" content="APEX CIRCUIT" />
   <title>APEX CIRCUIT — 3D 트랙 레이싱</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=20261225b" />
-  <link rel="stylesheet" href="mobile-android.css?v=20261225b" />
-  <link rel="stylesheet" href="web-touch-pad.css?v=20261225b" />
+  <link rel="stylesheet" href="styles.css?v=20261225c" />
+  <link rel="stylesheet" href="mobile-android.css?v=20261225c" />
+  <link rel="stylesheet" href="web-touch-pad.css?v=20261225c" />
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
@@ -674,7 +674,7 @@
     </div>
 
     <!-- FRAMELESS DIRECTIONAL DRIFT GAUGE (LEFT DRIFT -> RIGHT SIDE / RIGHT DRIFT -> LEFT SIDE, NO BOX) -->
-    <div id="drift-gauge-wrap" class="drift-gauge-wrap drift-frameless drift-side-left">
+    <div id="drift-gauge-wrap" class="drift-gauge-wrap drift-frameless drift-side-left hud-widget" data-hud-widget="drift_gauge" data-hud-label="드리프트 게이지">
       <canvas id="drift-gauge-canvas" width="176" height="236"></canvas>
     </div>
 
@@ -1523,8 +1523,8 @@
   </div>
 
   <!-- Scripts in strict dependency order (no ES modules so file:// works cleanly) -->
-  <script src="js/android-bridge.js?v=20261225b"></script>
-  <script src="js/web-touch-pad.js?v=20261225b"></script>
+  <script src="js/android-bridge.js?v=20261225c"></script>
+  <script src="js/web-touch-pad.js?v=20261225c"></script>
   <script src="./js/save-sync.js?v=1"></script>
   <script src="./vendor/three.min.js?v=1"></script>
   <script src="./js/tracks.js?v=1"></script>
@@ -1535,13 +1535,13 @@
   <script src="./js/engine-sound-config.js?v=1"></script>
   <script src="./js/audio.js?v=1"></script>
   <script src="./js/car-fascia-assets.js?v=1"></script>
-  <script src="./js/renderer.js?v=20261225b"></script>
+  <script src="./js/renderer.js?v=20261225c"></script>
   <script src="./js/ai.js?v=1"></script>
   <script src="./js/records.js?v=1"></script>
   <script src="./js/leaderboard-client.js?v=1"></script>
   <script src="./vendor/peerjs.min.js?v=1"></script>
   <script src="./js/multiplayer.js?v=1"></script>
-  <script src="./js/hud.js?v=20261225b"></script>
-  <script src="./js/main.js?v=20261225b"></script>
+  <script src="./js/hud.js?v=20261225c"></script>
+  <script src="./js/main.js?v=20261225c"></script>
 </body>
 </html>
