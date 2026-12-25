@@ -1215,7 +1215,7 @@
     state.playerPhys = new ApexGP.Physics.CarPhysics(state.track, carDef, state.tuning);
     state.playerPhys.tcsEnabled = state.tcsEnabled;
     state.playerPhys.manualGear = state.manualGear;
-    world.setPlayerCar(carDef, state.paintHex);
+    world.setPlayerCar(carDef, state.paintHex, true);
     if (world.playerCar && world.playerCar.root) {
       world.playerCar.root.visible = true;
     }
@@ -1307,6 +1307,10 @@
     }
     state.mpRoomState = null;
     cleanupMultiplayerSession(true);
+    const curCar = ApexGP.Cars && ApexGP.Cars.get(state.carId);
+    if (curCar && curCar.defaultColor) {
+      state.paintHex = curCar.defaultColor;
+    }
     if (hud.renderMultiplayerLobby) hud.renderMultiplayerLobby(null, state);
     if (hud.closeMultiplayerModal) hud.closeMultiplayerModal();
     returnToTitle();
@@ -3241,11 +3245,14 @@
       const curCar = ApexGP.Cars.get(state.carId);
       if (curCar) {
         sound.setCarProfile(curCar);
-        state.paintHex = curCar.defaultColor;
+        const keepMpPaint = isMultiplayerMode() || !!(ApexGP.Multiplayer && ApexGP.Multiplayer.isInRoom());
+        if (!keepMpPaint) {
+          state.paintHex = curCar.defaultColor;
+        }
         if (state.playerPhys) {
           state.playerPhys.carDef = curCar;
           state.playerPhys.setTuning(state.tuning);
-          world.setPlayerCar(curCar, state.paintHex);
+          world.setPlayerCar(curCar, state.paintHex, keepMpPaint);
           world.syncCarMesh(world.playerCar, state.playerPhys, 0.016, null);
         }
       }
@@ -3306,13 +3313,17 @@
         state.playerPhys.carDef = curCar;
         state.playerPhys.setTuning(state.tuning);
         if (kind === 'all' || kind === 'cars' || kind === 'apex_circuit_live_cars_v1') {
-          state.paintHex = curCar.defaultColor;
-          world.setPlayerCar(curCar, state.paintHex);
+          const keepMpPaint = isMultiplayerMode() || !!(ApexGP.Multiplayer && ApexGP.Multiplayer.isInRoom());
+          if (!keepMpPaint) {
+            state.paintHex = curCar.defaultColor;
+          }
+          world.setPlayerCar(curCar, state.paintHex, keepMpPaint);
           world.syncCarMesh(world.playerCar, state.playerPhys, 0.016, null);
         }
       } else if (kind === 'all' || kind === 'cars' || kind === 'apex_circuit_live_cars_v1') {
+        const keepMpPaint = isMultiplayerMode() || !!(ApexGP.Multiplayer && ApexGP.Multiplayer.isInRoom());
         const curCar = ApexGP.Cars.get(state.carId);
-        if (curCar) state.paintHex = curCar.defaultColor;
+        if (curCar && !keepMpPaint) state.paintHex = curCar.defaultColor;
       }
       if (state.screen === 'title') {
         hud.renderTitleLobby(state);

@@ -1464,7 +1464,7 @@
     return merged;
   }
 
-  function createCarMesh(carDef, colorHex, isGhost, isAI, lowSpecMode) {
+  function createCarMesh(carDef, colorHex, isGhost, isAI, lowSpecMode, allowCustomPaint) {
     const lowSpec = !!lowSpecMode;
     const aiLowSpec = !isGhost && !!isAI && lowSpec;
     const opaqueLowSpec = !isGhost && lowSpec;
@@ -1482,7 +1482,13 @@
     const len = style.bodyLen;
     const wid = style.bodyWidth;
     const halfL = len * 0.5;
-    const paintColor = new THREE.Color(isGhost ? (colorHex || '#38bdf8') : (carDef.defaultColor || colorHex));
+    const validCustomHex =
+      allowCustomPaint && typeof colorHex === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(colorHex.trim())
+        ? colorHex.trim()
+        : null;
+    const paintColor = new THREE.Color(
+      isGhost ? (colorHex || '#38bdf8') : (validCustomHex || carDef.defaultColor || colorHex || '#38bdf8')
+    );
 
     if (!isGhost) {
       const shadowQuad = new THREE.Mesh(
@@ -7872,7 +7878,11 @@
       if (changed) {
         if (this._lastPlayerCarSpec) {
           const prevVisible = this.playerCar && this.playerCar.root ? this.playerCar.root.visible : true;
-          this.setPlayerCar(this._lastPlayerCarSpec.carDef, this._lastPlayerCarSpec.colorHex);
+          this.setPlayerCar(
+            this._lastPlayerCarSpec.carDef,
+            this._lastPlayerCarSpec.colorHex,
+            this._lastPlayerCarSpec.allowCustomPaint
+          );
           if (this.playerCar && this.playerCar.root) {
             this.playerCar.root.visible = prevVisible;
           }
@@ -9928,13 +9938,14 @@
       }
     }
 
-    setPlayerCar(carDef, colorHex) {
-      this._lastPlayerCarSpec = carDef ? { carDef, colorHex } : null;
+    setPlayerCar(carDef, colorHex, allowCustomPaint) {
+      const useCustomPaint = !!allowCustomPaint;
+      this._lastPlayerCarSpec = carDef ? { carDef, colorHex, allowCustomPaint: useCustomPaint } : null;
       if (this.playerCar) {
         this.scene.remove(this.playerCar.root);
         disposeObject3D(this.playerCar.root);
       }
-      this.playerCar = createCarMesh(carDef, colorHex, false, false, this.lowSpecMode);
+      this.playerCar = createCarMesh(carDef, colorHex, false, false, this.lowSpecMode, useCustomPaint);
       this.scene.add(this.playerCar.root);
 
       if (this.ghostCar) {
@@ -10053,7 +10064,7 @@
       if (!meta.carDef) return null;
 
       if (!existing) {
-        const mesh = createCarMesh(meta.carDef, meta.paintHex, false, true, this.lowSpecMode);
+        const mesh = createCarMesh(meta.carDef, meta.paintHex, false, true, this.lowSpecMode, !meta.isAi);
         mesh.root.userData.remoteId = key;
         if (meta.nameTag) {
           attachNameTag(mesh, meta.nameTag, {
@@ -10102,7 +10113,7 @@
         this.scene.remove(existing.mesh.root);
         disposeObject3D(existing.mesh.root);
 
-        const nextMesh = createCarMesh(meta.carDef, meta.paintHex, false, true, this.lowSpecMode);
+        const nextMesh = createCarMesh(meta.carDef, meta.paintHex, false, true, this.lowSpecMode, !meta.isAi);
         nextMesh.root.userData.remoteId = key;
         nextMesh.root.position.copy(prevPos);
         nextMesh.root.rotation.y = prevRotY;
@@ -10148,7 +10159,7 @@
         this.scene.remove(rec.mesh.root);
         disposeObject3D(rec.mesh.root);
 
-        const nextMesh = createCarMesh(rec.carDef, rec.paintHex, false, true, this.lowSpecMode);
+        const nextMesh = createCarMesh(rec.carDef, rec.paintHex, false, true, this.lowSpecMode, !rec.isAi);
         nextMesh.root.userData.remoteId = key;
         nextMesh.root.position.copy(prevPos);
         nextMesh.root.rotation.y = prevRotY;
