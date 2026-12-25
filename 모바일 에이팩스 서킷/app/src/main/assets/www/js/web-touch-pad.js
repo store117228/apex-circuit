@@ -12,7 +12,7 @@
 (function () {
   'use strict';
 
-  var STORAGE_KEY = 'apex_web_touch_pad_v1';
+  var STORAGE_KEY = 'apex_web_touch_pad_v2';
   var VALID_MODES = { auto: true, always: true, hidden: true };
   var SCALE_MIN = 0.65;
   var SCALE_MAX = 1.45;
@@ -40,10 +40,10 @@
   };
 
   var DEFAULT_PLACEMENTS = {
-    steer: { x: 0.16, y: 0.79, scale: 1.0 },
-    brake: { x: 0.74, y: 0.81, scale: 1.0 },
-    throttle: { x: 0.89, y: 0.77, scale: 1.0 },
-    handbrake: { x: 0.815, y: 0.51, scale: 1.0 }
+    steer: { x: 0.165, y: 0.805, scale: 1.0 },
+    brake: { x: 0.755, y: 0.805, scale: 0.96 },
+    throttle: { x: 0.885, y: 0.790, scale: 1.0 },
+    handbrake: { x: 0.860, y: 0.545, scale: 0.96 }
   };
 
   var CONTROL_IDS = ['steer', 'brake', 'throttle', 'handbrake'];

@@ -9,7 +9,7 @@
       (window.matchMedia && window.matchMedia('(pointer: coarse)').matches))
   );
   const HUD_LAYOUT_STORAGE_KEY = IS_MOBILE_HUD
-    ? 'apex_circuit_hud_layout_mobile_v1'
+    ? 'apex_circuit_hud_layout_mobile_v2'
     : 'apex_circuit_hud_layout_v4';
   const HUD_USER_DEFAULT_KEY = IS_MOBILE_HUD
     ? 'apex_circuit_hud_user_default_mobile_v1'
@@ -17,11 +17,11 @@
   const HUD_MIN_SCALE = IS_MOBILE_HUD ? 0.34 : 0.55;
   const HUD_MAX_SCALE = IS_MOBILE_HUD ? 1.45 : 1.95;
   const MOBILE_DEFAULT_SCALES = {
-    timing: 0.64,
-    navmap: 0.64,
+    timing: 0.70,
+    navmap: 0.62,
     standings: 0.68,
-    unified: 0.48,
-    minimap: 0.58,
+    unified: 0.60,
+    minimap: 0.52,
     lap_banner: 0.68,
     hud_toast: 0.78,
     drift_gauge: 0.68,

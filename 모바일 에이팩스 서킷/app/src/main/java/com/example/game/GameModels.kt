@@ -72,10 +72,10 @@ sealed interface LoadStatus {
 
 object DefaultPadPlacements {
   val defaults: Map<PadControlId, ControlPlacement> = mapOf(
-    PadControlId.STEER to ControlPlacement(xFraction = 0.145f, yFraction = 0.80f, scale = 0.98f),
-    PadControlId.BRAKE to ControlPlacement(xFraction = 0.770f, yFraction = 0.83f, scale = 0.98f),
-    PadControlId.GAS to ControlPlacement(xFraction = 0.905f, yFraction = 0.79f, scale = 1.00f),
-    PadControlId.HANDBRAKE to ControlPlacement(xFraction = 0.885f, yFraction = 0.52f, scale = 0.96f),
+    PadControlId.STEER to ControlPlacement(xFraction = 0.165f, yFraction = 0.805f, scale = 1.00f),
+    PadControlId.BRAKE to ControlPlacement(xFraction = 0.755f, yFraction = 0.805f, scale = 0.96f),
+    PadControlId.GAS to ControlPlacement(xFraction = 0.885f, yFraction = 0.790f, scale = 1.00f),
+    PadControlId.HANDBRAKE to ControlPlacement(xFraction = 0.860f, yFraction = 0.545f, scale = 0.96f),
   )
 }
 

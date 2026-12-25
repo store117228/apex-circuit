@@ -555,26 +555,26 @@ html.apex-mobile .rm-timing-bar:not(.hud-positioned) {
   transform: scale(0.70) !important;
 }
 
-/* Top-Left below Timing: Circular Radar Minimap */
+/* Mid-Left beside Camera/Reset buttons: Circular Radar Minimap */
 html.apex-mobile .navmap-card.rm-radar-map:not(.hud-positioned) {
-  top: 50px !important;
-  left: clamp(8px, env(safe-area-inset-left), 28px) !important;
+  top: 102px !important;
+  left: 24.5% !important;
   right: auto !important;
   bottom: auto !important;
   width: 164px !important;
   height: 164px !important;
   transform-origin: top left !important;
-  transform: scale(0.64) !important;
+  transform: scale(0.62) !important;
 }
 
-/* Optional Course Map next to Radar (away from STEER pad!) */
+/* Top-Right next to Unified Telemetry Bar: Course Map */
 html.apex-mobile #hud-widget-minimap:not(.hud-positioned) {
-  top: 50px !important;
-  left: calc(clamp(8px, env(safe-area-inset-left), 28px) + 112px) !important;
+  top: 6px !important;
+  left: 66.8% !important;
   right: auto !important;
   bottom: auto !important;
   transform-origin: top left !important;
-  transform: scale(0.58) !important;
+  transform: scale(0.52) !important;
 }
 
 /* Top-Right Corner below FPS: Minimalist Gear (⚙️) Icon Button only */
@@ -688,19 +688,19 @@ html.apex-mobile .mobile-quick-btn .mqb-lbl {
   white-space: nowrap !important;
   pointer-events: none !important;
 }
-/* Default positions clear of FPS, Gear, Standings, Timing, Radar, and Touch Pads */
+/* Default positions stacked vertically on the left below Timing bar */
 html.apex-mobile #hud-btn-cam.mobile-quick-btn:not(.hud-positioned) {
-  top: 12px !important;
-  right: 178px !important;
-  left: auto !important;
+  top: 56px !important;
+  left: clamp(20px, env(safe-area-inset-left), 38px) !important;
+  right: auto !important;
   bottom: auto !important;
   transform-origin: top left !important;
   transform: scale(var(--hud-scale, 1)) !important;
 }
 html.apex-mobile #hud-mobile-reset-btn.mobile-quick-btn:not(.hud-positioned) {
-  top: 12px !important;
-  right: 122px !important;
-  left: auto !important;
+  top: 118px !important;
+  left: clamp(20px, env(safe-area-inset-left), 38px) !important;
+  right: auto !important;
   bottom: auto !important;
   transform-origin: top left !important;
   transform: scale(var(--hud-scale, 1)) !important;
@@ -860,10 +860,10 @@ html.apex-mobile .mobile-menu-grid .rm-rail-lbl {
   text-overflow: ellipsis !important;
 }
 
-/* Top-Right below mini-rail: Standings & Lap */
+/* Top-Right below gear icon: Standings & Lap */
 html.apex-mobile .standings-card.rm-standings:not(.hud-positioned) {
-  top: 68px !important;
-  right: 8px !important;
+  top: 72px !important;
+  right: 10px !important;
   left: auto !important;
   bottom: auto !important;
   width: 170px !important;
@@ -885,32 +885,33 @@ html.apex-mobile .rm-restore-btn {
   font-size: 12px !important;
 }
 
-/* Bottom-Center: Unified Telemetry Bar */
+/* Top-Center: Unified Telemetry Bar */
 html.apex-mobile #hud-widget-unified:not(.hud-positioned) {
-  left: 50% !important;
-  bottom: 4px !important;
-  top: auto !important;
+  top: 6px !important;
+  left: 49% !important;
+  bottom: auto !important;
   right: auto !important;
-  transform: translateX(-50%) scale(0.58) !important;
-  transform-origin: bottom center !important;
+  transform: translateX(-50%) scale(0.60) !important;
+  transform-origin: top center !important;
 }
 
-/* Toast & Lap Banner positioned cleanly below top bar */
+/* Toast & Lap Banner positioned cleanly below top-center Unified Bar */
 html.apex-mobile #hud-toast:not(.hud-positioned) {
-  top: 52px !important;
+  top: 106px !important;
   left: 50% !important;
-  transform: translateX(-50%) scale(0.80) !important;
+  transform: translateX(-50%) scale(0.78) !important;
   transform-origin: top center !important;
 }
 html.apex-mobile #lap-banner:not(.hud-positioned) {
-  top: 62px !important;
+  top: 102px !important;
   left: 50% !important;
-  transform: translateX(-50%) scale(0.70) !important;
+  transform: translateX(-50%) scale(0.68) !important;
   transform-origin: top center !important;
 }
 
 /* Drift Gauge & Countdown */
 html.apex-mobile .drift-gauge-wrap:not(.hud-positioned) {
+  left: 16% !important;
   transform: translateY(-50%) scale(0.68) !important;
 }
 html.apex-mobile #race-hud.hud-edit-mode .drift-gauge-wrap.drift-frameless {
