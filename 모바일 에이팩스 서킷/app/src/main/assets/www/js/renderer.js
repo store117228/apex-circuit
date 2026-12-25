@@ -1001,6 +1001,47 @@
     return _smokePuffTex;
   }
 
+  let _iosSmokePuffTex = null;
+  function isIOSWebKitBrowser() {
+    if (typeof navigator === 'undefined') return false;
+    if (typeof window !== 'undefined' && window.ApexAndroidBridge) return false;
+    const ua = navigator.userAgent || '';
+    return /iPhone|iPad|iPod/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/i.test(ua));
+  }
+
+  function getIOSSmokePuffTexture() {
+    if (_iosSmokePuffTex) return _iosSmokePuffTex;
+    const size = 128;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, size, size);
+    // Soft multi-lobe billowing cloud puff (no sharp single circle edge)
+    const lobes = [
+      { x: 64, y: 64, r: 52, a: 0.42 },
+      { x: 46, y: 58, r: 36, a: 0.36 },
+      { x: 82, y: 56, r: 35, a: 0.34 },
+      { x: 58, y: 46, r: 34, a: 0.32 },
+      { x: 72, y: 78, r: 34, a: 0.32 },
+      { x: 48, y: 76, r: 28, a: 0.26 },
+      { x: 80, y: 74, r: 26, a: 0.24 }
+    ];
+    for (let i = 0; i < lobes.length; i++) {
+      const l = lobes[i];
+      const g = ctx.createRadialGradient(l.x, l.y, l.r * 0.08, l.x, l.y, l.r);
+      g.addColorStop(0.0, `rgba(255,255,255,${l.a})`);
+      g.addColorStop(0.45, `rgba(250,252,255,${(l.a * 0.62).toFixed(3)})`);
+      g.addColorStop(0.78, `rgba(244,247,252,${(l.a * 0.20).toFixed(3)})`);
+      g.addColorStop(1.0, 'rgba(244,247,252,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, size, size);
+    }
+    _iosSmokePuffTex = new THREE.CanvasTexture(c);
+    _iosSmokePuffTex._sharedCache = true;
+    return _iosSmokePuffTex;
+  }
+
   let _contactShadowTex = null;
   function getContactShadowTexture() {
     if (_contactShadowTex) return _contactShadowTex;
@@ -6841,18 +6882,21 @@
 
   class SmokeSystem {
     constructor(scene) {
-      this.poolSize = 140;
+      this.isIOSBillboard = isIOSWebKitBrowser();
+      this.poolSize = this.isIOSBillboard ? 220 : 140;
       this.particles = [];
       this.cursor = 0;
       this.spawnAccumMap = new Map();
+      this.lastPosMap = new Map();
       this.lowSpecMode = false;
-      this.spawnInterval = 0.032;
+      this.spawnInterval = this.isIOSBillboard ? 0.018 : 0.032;
       this.activePoolCap = this.poolSize;
 
       const positions = new Float32Array(this.poolSize * 3);
       const colors = new Float32Array(this.poolSize * 3);
       const alphas = new Float32Array(this.poolSize);
       const sizes = new Float32Array(this.poolSize);
+      const rots = this.isIOSBillboard ? new Float32Array(this.poolSize) : null;
 
       for (let i = 0; i < this.poolSize; i++) {
         this.particles.push({
@@ -6868,7 +6912,9 @@
           g: 0.91,
           b: 0.92,
           baseAlpha: 0.38,
-          baseSize: 0.9
+          baseSize: 0.9,
+          rot: 0,
+          rotVel: 0
         });
       }
 
@@ -6876,58 +6922,134 @@
       this.colArr = colors;
       this.alphaArr = alphas;
       this.sizeArr = sizes;
+      this.rotArr = rots;
 
-      this.geo = new THREE.BufferGeometry();
-      this.geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      this.geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
-      this.geo.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
-      this.geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+      if (this.isIOSBillboard) {
+        const baseQuad = new THREE.PlaneGeometry(1, 1);
+        const ig = new THREE.InstancedBufferGeometry();
+        ig.index = baseQuad.index;
+        ig.setAttribute('position', baseQuad.attributes.position);
+        ig.setAttribute('uv', baseQuad.attributes.uv);
+        ig.setAttribute('aOffset', new THREE.InstancedBufferAttribute(positions, 3));
+        ig.setAttribute('aColor', new THREE.InstancedBufferAttribute(colors, 3));
+        ig.setAttribute('aAlpha', new THREE.InstancedBufferAttribute(alphas, 1));
+        ig.setAttribute('aSize', new THREE.InstancedBufferAttribute(sizes, 1));
+        ig.setAttribute('aRot', new THREE.InstancedBufferAttribute(rots, 1));
+        ig.instanceCount = this.poolSize;
+        this.geo = ig;
 
-      this.mat = new THREE.ShaderMaterial({
-        uniforms: {
-          uMap: { value: getSmokePuffTexture() },
-          uScale: { value: 420.0 }
-        },
-        vertexShader: [
-          'attribute vec3 aColor;',
-          'attribute float aAlpha;',
-          'attribute float aSize;',
-          'varying vec3 vColor;',
-          'varying float vAlpha;',
-          'uniform float uScale;',
-          'void main() {',
-          '  vColor = aColor;',
-          '  vAlpha = aAlpha;',
-          '  vec4 mv = modelViewMatrix * vec4(position, 1.0);',
-          '  gl_PointSize = aAlpha > 0.005 ? clamp(aSize * (uScale / max(1.0, -mv.z)), 6.0, 260.0) : 0.0;',
-          '  gl_Position = projectionMatrix * mv;',
-          '}'
-        ].join('\n'),
-        fragmentShader: [
-          'uniform sampler2D uMap;',
-          'varying vec3 vColor;',
-          'varying float vAlpha;',
-          'void main() {',
-          '  vec4 tex = texture2D(uMap, gl_PointCoord);',
-          '  float a = tex.a * vAlpha;',
-          '  if (a < 0.01) discard;',
-          '  gl_FragColor = vec4(vColor * tex.rgb, a);',
-          '}'
-        ].join('\n'),
-        transparent: true,
-        depthWrite: false
-      });
+        this.mat = new THREE.ShaderMaterial({
+          uniforms: {
+            uMap: { value: getIOSSmokePuffTexture() }
+          },
+          vertexShader: [
+            'attribute vec3 aOffset;',
+            'attribute vec3 aColor;',
+            'attribute float aAlpha;',
+            'attribute float aSize;',
+            'attribute float aRot;',
+            'varying vec2 vUv;',
+            'varying vec3 vColor;',
+            'varying float vAlpha;',
+            'void main() {',
+            '  vUv = uv;',
+            '  vColor = aColor;',
+            '  vAlpha = aAlpha;',
+            '  if (aAlpha <= 0.004 || aSize <= 0.001) {',
+            '    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);',
+            '    return;',
+            '  }',
+            '  vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);',
+            '  vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);',
+            '  float c = cos(aRot);',
+            '  float s = sin(aRot);',
+            '  vec2 p = position.xy * aSize;',
+            '  vec2 pRot = vec2(p.x * c - p.y * s, p.x * s + p.y * c);',
+            '  vec3 worldPos = aOffset + camRight * pRot.x + camUp * pRot.y;',
+            '  gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);',
+            '}'
+          ].join('\n'),
+          fragmentShader: [
+            'uniform sampler2D uMap;',
+            'varying vec2 vUv;',
+            'varying vec3 vColor;',
+            'varying float vAlpha;',
+            'void main() {',
+            '  vec4 tex = texture2D(uMap, vUv);',
+            '  float a = tex.a * vAlpha;',
+            '  vec3 col = vColor * tex.rgb;',
+            '  gl_FragColor = vec4(col, a);',
+            '}'
+          ].join('\n'),
+          transparent: true,
+          depthWrite: false,
+          depthTest: true,
+          side: THREE.DoubleSide
+        });
 
-      this.points = new THREE.Points(this.geo, this.mat);
-      this.points.frustumCulled = false;
-      this.points.visible = false;
-      scene.add(this.points);
+        this.points = new THREE.Mesh(this.geo, this.mat);
+        this.points.frustumCulled = false;
+        this.points.renderOrder = 4;
+        this.points.visible = false;
+        scene.add(this.points);
+      } else {
+        this.geo = new THREE.BufferGeometry();
+        this.geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        this.geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+        this.geo.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
+        this.geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+
+        this.mat = new THREE.ShaderMaterial({
+          uniforms: {
+            uMap: { value: getSmokePuffTexture() },
+            uScale: { value: 420.0 }
+          },
+          vertexShader: [
+            'attribute vec3 aColor;',
+            'attribute float aAlpha;',
+            'attribute float aSize;',
+            'varying vec3 vColor;',
+            'varying float vAlpha;',
+            'uniform float uScale;',
+            'void main() {',
+            '  vColor = aColor;',
+            '  vAlpha = aAlpha;',
+            '  vec4 mv = modelViewMatrix * vec4(position, 1.0);',
+            '  gl_PointSize = aAlpha > 0.005 ? clamp(aSize * (uScale / max(1.0, -mv.z)), 6.0, 260.0) : 0.0;',
+            '  gl_Position = projectionMatrix * mv;',
+            '}'
+          ].join('\n'),
+          fragmentShader: [
+            'uniform sampler2D uMap;',
+            'varying vec3 vColor;',
+            'varying float vAlpha;',
+            'void main() {',
+            '  vec4 tex = texture2D(uMap, gl_PointCoord);',
+            '  float a = tex.a * vAlpha;',
+            '  if (a < 0.01) discard;',
+            '  gl_FragColor = vec4(vColor * tex.rgb, a);',
+            '}'
+          ].join('\n'),
+          transparent: true,
+          depthWrite: false
+        });
+
+        this.points = new THREE.Points(this.geo, this.mat);
+        this.points.frustumCulled = false;
+        this.points.visible = false;
+        scene.add(this.points);
+      }
     }
 
     setLowSpecMode(enabled) {
       this.lowSpecMode = !!enabled;
-      this.spawnInterval = this.lowSpecMode ? 0.068 : 0.032;
-      this.activePoolCap = this.lowSpecMode ? 52 : this.poolSize;
+      if (this.isIOSBillboard) {
+        this.spawnInterval = this.lowSpecMode ? 0.040 : 0.018;
+        this.activePoolCap = this.lowSpecMode ? 96 : this.poolSize;
+      } else {
+        this.spawnInterval = this.lowSpecMode ? 0.068 : 0.032;
+        this.activePoolCap = this.lowSpecMode ? 52 : this.poolSize;
+      }
       if (this.cursor >= this.activePoolCap) {
         this.cursor = this.cursor % this.activePoolCap;
       }
@@ -6935,6 +7057,7 @@
         Array.from(this.spawnAccumMap.keys()).forEach((k) => {
           if (typeof k === 'string' && k.indexOf('ai_') === 0) {
             this.spawnAccumMap.delete(k);
+            this.lastPosMap.delete(k);
           }
         });
         let clearedAny = false;
@@ -6959,19 +7082,29 @@
       this.geo.attributes.aAlpha.needsUpdate = true;
       this.points.visible = false;
       this.spawnAccumMap.clear();
+      this.lastPosMap.clear();
     }
 
     emitForCar(dt, phys, rearHalfWidth, rearZ, carId) {
       if (this.lowSpecMode && typeof carId === 'string' && carId.indexOf('ai_') === 0) return;
-      if (phys.airborne || (phys.normalLoad !== undefined && phys.normalLoad < 0.12)) return;
+      if (phys.airborne || (phys.normalLoad !== undefined && phys.normalLoad < 0.12)) {
+        if (this.isIOSBillboard && carId) this.lastPosMap.delete(carId);
+        return;
+      }
       const speed = phys.getSpeedKmh();
       const longSpinSmoke = speed > 2.5 && (phys.longWheelspin || 0) > 0.24;
-      const isOffSurf = phys.surface === 'offtrack' || phys.surface === 'sand' || phys.surface === 'gravel';
-      const emit =
+      const isLooseSurface = phys.surface === 'sand' || phys.surface === 'gravel';
+      const isOffSurf = phys.surface === 'offtrack' || isLooseSurface;
+      const hasTireSlip =
         longSpinSmoke ||
-        (speed > 22 &&
-          (phys.handbrakeBlend > 0.35 || phys.isDrifting || phys.rearSlip > 0.85 || isOffSurf));
-      if (!emit) return;
+        (speed > 22 && (phys.handbrakeBlend > 0.35 || phys.isDrifting || phys.rearSlip > 0.85));
+      const emit = this.isIOSBillboard
+        ? hasTireSlip || (speed > 26 && isLooseSurface) || (speed > 32 && phys.surface === 'offtrack' && phys.rearSlip > 0.45)
+        : hasTireSlip || (speed > 22 && isOffSurf);
+      if (!emit) {
+        if (this.isIOSBillboard && carId) this.lastPosMap.delete(carId);
+        return;
+      }
 
       const key = carId || 'default';
       const accum = (this.spawnAccumMap.get(key) || 0) + dt;
@@ -6985,13 +7118,72 @@
       const cosH = Math.cos(phys.heading);
       const rightX = -cosH;
       const rightZ = sinH;
+      const axleZ = longSpinSmoke && !phys.isDrifting && phys.carDef && phys.carDef.drivetrain === 'FF' ? -rearZ : rearZ;
+      const cap = this.activePoolCap || this.poolSize;
+
+      if (this.isIOSBillboard) {
+        // Pure white smoke on asphalt/kerb; soft light tan only on real sand/gravel rally sections
+        const useDust = isLooseSurface && !hasTireSlip;
+        const useSoftOff = phys.surface === 'offtrack' && !hasTireSlip;
+        const rCol = useDust ? (phys.surface === 'sand' ? 0.90 : 0.84) : (useSoftOff ? 0.88 : 0.96);
+        const gCol = useDust ? (phys.surface === 'sand' ? 0.84 : 0.80) : (useSoftOff ? 0.87 : 0.97);
+        const bCol = useDust ? (phys.surface === 'sand' ? 0.72 : 0.74) : (useSoftOff ? 0.84 : 0.99);
+
+        const baseX = phys.x + sinH * axleZ;
+        const baseY = phys.y + 0.34;
+        const baseZ = phys.z + cosH * axleZ;
+        const prev = this.lastPosMap.get(key);
+        let steps = 1;
+        let dx = 0;
+        let dy = 0;
+        let dz = 0;
+        if (prev) {
+          dx = baseX - prev.x;
+          dy = baseY - prev.y;
+          dz = baseZ - prev.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.05 && dist < 8.0) {
+            steps = Math.min(3, Math.max(1, Math.ceil(dist / 0.85)));
+          }
+        }
+        this.lastPosMap.set(key, { x: baseX, y: baseY, z: baseZ });
+
+        const carryVx = (phys.vLong || 0) * sinH - (phys.vLat || 0) * cosH;
+        const carryVz = (phys.vLong || 0) * cosH + (phys.vLat || 0) * sinH;
+
+        for (let st = 1; st <= steps; st++) {
+          const t = st / steps;
+          const sx = prev && steps > 1 ? prev.x + dx * t : baseX;
+          const sy = prev && steps > 1 ? prev.y + dy * t : baseY;
+          const sz = prev && steps > 1 ? prev.z + dz * t : baseZ;
+          for (let side = -1; side <= 1; side += 2) {
+            const p = this.particles[this.cursor % cap];
+            this.cursor = (this.cursor + 1) % cap;
+            p.x = sx + rightX * rearHalfWidth * side + (Math.random() - 0.5) * 0.24;
+            p.y = sy + Math.random() * 0.14;
+            p.z = sz + rightZ * rearHalfWidth * side + (Math.random() - 0.5) * 0.24;
+            p.vx = carryVx * 0.22 + (Math.random() - 0.5) * 1.1;
+            p.vy = 0.65 + Math.random() * 0.75;
+            p.vz = carryVz * 0.22 + (Math.random() - 0.5) * 1.1;
+            p.maxLife = useDust ? 0.85 : 1.05;
+            p.life = p.maxLife;
+            p.r = rCol;
+            p.g = gCol;
+            p.b = bCol;
+            p.baseAlpha = useDust ? 0.52 : 0.62;
+            p.baseSize = 1.05 + Math.random() * 0.45;
+            p.rot = Math.random() * Math.PI * 2;
+            p.rotVel = (Math.random() - 0.5) * 1.2;
+          }
+        }
+        return;
+      }
+
       const isOff = isOffSurf;
       const rCol = phys.surface === 'sand' ? 0.82 : isOff ? 0.68 : 0.92;
       const gCol = phys.surface === 'sand' ? 0.72 : isOff ? 0.58 : 0.93;
       const bCol = phys.surface === 'sand' ? 0.52 : isOff ? 0.46 : 0.95;
-      const axleZ = longSpinSmoke && !phys.isDrifting && phys.carDef && phys.carDef.drivetrain === 'FF' ? -rearZ : rearZ;
 
-      const cap = this.activePoolCap || this.poolSize;
       for (let side = -1; side <= 1; side += 2) {
         const p = this.particles[this.cursor % cap];
         this.cursor = (this.cursor + 1) % cap;
@@ -7014,6 +7206,7 @@
 
     update(dt) {
       let activeCount = 0;
+      const drag = this.isIOSBillboard ? Math.exp(-dt * 2.1) : 1.0;
       for (let i = 0; i < this.poolSize; i++) {
         const p = this.particles[i];
         if (p.life <= 0) {
@@ -7028,21 +7221,47 @@
         }
         activeCount++;
         const frac = p.life / p.maxLife;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.z += p.vz * dt;
         const pIdx = i * 3;
-        this.posArr[pIdx] = p.x;
-        this.posArr[pIdx + 1] = p.y;
-        this.posArr[pIdx + 2] = p.z;
-        this.colArr[pIdx] = p.r;
-        this.colArr[pIdx + 1] = p.g;
-        this.colArr[pIdx + 2] = p.b;
-        this.sizeArr[i] = p.baseSize * (1.0 + (1.0 - frac) * 2.6);
-        this.alphaArr[i] = frac * p.baseAlpha;
+        if (this.isIOSBillboard) {
+          const age = 1.0 - frac;
+          p.vx *= drag;
+          p.vz *= drag;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.z += p.vz * dt;
+          p.rot += p.rotVel * dt;
+          this.posArr[pIdx] = p.x;
+          this.posArr[pIdx + 1] = p.y;
+          this.posArr[pIdx + 2] = p.z;
+          this.colArr[pIdx] = p.r;
+          this.colArr[pIdx + 1] = p.g;
+          this.colArr[pIdx + 2] = p.b;
+          this.sizeArr[i] = p.baseSize * (1.0 + age * 2.2);
+          const fadeIn = Math.min(1.0, age / 0.12);
+          const fadeOut = Math.pow(frac, 1.25);
+          this.alphaArr[i] = fadeIn * fadeOut * p.baseAlpha;
+          this.rotArr[i] = p.rot;
+        } else {
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.z += p.vz * dt;
+          this.posArr[pIdx] = p.x;
+          this.posArr[pIdx + 1] = p.y;
+          this.posArr[pIdx + 2] = p.z;
+          this.colArr[pIdx] = p.r;
+          this.colArr[pIdx + 1] = p.g;
+          this.colArr[pIdx + 2] = p.b;
+          this.sizeArr[i] = p.baseSize * (1.0 + (1.0 - frac) * 2.6);
+          this.alphaArr[i] = frac * p.baseAlpha;
+        }
       }
       if (activeCount > 0 || this.points.visible) {
-        this.geo.attributes.position.needsUpdate = true;
+        if (this.isIOSBillboard) {
+          this.geo.attributes.aOffset.needsUpdate = true;
+          this.geo.attributes.aRot.needsUpdate = true;
+        } else {
+          this.geo.attributes.position.needsUpdate = true;
+        }
         this.geo.attributes.aColor.needsUpdate = true;
         this.geo.attributes.aSize.needsUpdate = true;
         this.geo.attributes.aAlpha.needsUpdate = true;
