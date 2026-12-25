@@ -577,7 +577,7 @@ html.apex-mobile #hud-widget-minimap:not(.hud-positioned) {
   transform: scale(0.52) !important;
 }
 
-/* Top-Right Corner below FPS: Minimalist Gear (⚙️) Icon Button only */
+/* Top-Right Corner below FPS: Stacked Pause (ESC) + Gear (⚙️) Icon Buttons */
 html.apex-mobile .rm-quick-rail {
   position: absolute !important;
   top: 28px !important;
@@ -585,13 +585,13 @@ html.apex-mobile .rm-quick-rail {
   bottom: auto !important;
   left: auto !important;
   display: flex !important;
-  flex-direction: row !important;
-  align-items: center !important;
-  justify-content: flex-end !important;
+  flex-direction: column !important;
+  align-items: flex-end !important;
+  justify-content: flex-start !important;
   max-height: none !important;
   max-width: none !important;
   overflow: visible !important;
-  gap: 0 !important;
+  gap: 6px !important;
   padding: 0 !important;
   margin: 0 !important;
   background: transparent !important;
@@ -599,6 +599,7 @@ html.apex-mobile .rm-quick-rail {
   box-shadow: none !important;
   z-index: 65 !important;
 }
+html.apex-mobile .rm-quick-rail .rm-rail-btn.rm-rail-mobile-pause,
 html.apex-mobile .rm-quick-rail .rm-rail-btn.rm-rail-mobile-gear {
   width: 34px !important;
   height: 34px !important;
@@ -615,11 +616,16 @@ html.apex-mobile .rm-quick-rail .rm-rail-btn.rm-rail-mobile-gear {
   flex-shrink: 0 !important;
   touch-action: manipulation;
 }
+html.apex-mobile .rm-quick-rail .rm-rail-btn.rm-rail-mobile-pause:active,
 html.apex-mobile .rm-quick-rail .rm-rail-btn.rm-rail-mobile-gear:active,
 html.apex-mobile .rm-quick-rail .rm-rail-btn.rm-rail-mobile-gear.active {
   background: rgba(34, 211, 238, 0.34) !important;
   border-color: #38bdf8 !important;
   color: #ffffff !important;
+}
+html.apex-mobile .rm-quick-rail .rm-pause-ico {
+  display: block !important;
+  pointer-events: none !important;
 }
 html.apex-mobile .rm-quick-rail .rm-gear-ico {
   font-size: 17px !important;
@@ -860,9 +866,9 @@ html.apex-mobile .mobile-menu-grid .rm-rail-lbl {
   text-overflow: ellipsis !important;
 }
 
-/* Top-Right below gear icon: Standings & Lap */
+/* Top-Right below stacked Pause + Gear buttons: Standings & Lap */
 html.apex-mobile .standings-card.rm-standings:not(.hud-positioned) {
-  top: 72px !important;
+  top: 108px !important;
   right: 10px !important;
   left: auto !important;
   bottom: auto !important;

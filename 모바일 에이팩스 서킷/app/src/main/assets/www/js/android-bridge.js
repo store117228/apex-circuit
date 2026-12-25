@@ -485,6 +485,31 @@
     );
     padBtn.classList.add('rm-rail-mobile-pad');
 
+    // Minimalist top-right Pause icon button (same size as Gear, sits directly above it) -> opens unified ESC menu
+    var pauseBtn = document.createElement('button');
+    pauseBtn.type = 'button';
+    pauseBtn.id = 'hud-mobile-pause-btn';
+    pauseBtn.className = 'rm-rail-btn rm-rail-mobile-pause';
+    pauseBtn.title = '일시정지 / ESC 메뉴 열기';
+    pauseBtn.setAttribute('aria-label', '일시정지 / ESC 메뉴 열기');
+    pauseBtn.innerHTML =
+      '<svg class="rm-pause-ico" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">' +
+        '<rect x="6" y="4.5" width="4.2" height="15" rx="1.4"></rect>' +
+        '<rect x="13.8" y="4.5" width="4.2" height="15" rx="1.4"></rect>' +
+      '</svg>';
+    pauseBtn.addEventListener('click', function () {
+      closeInRaceMenuPopup();
+      if (window.ApexTouchInput) {
+        if (typeof window.ApexTouchInput.releaseAll === 'function') {
+          window.ApexTouchInput.releaseAll();
+        }
+        if (typeof window.ApexTouchInput.pressOnce === 'function') {
+          window.ApexTouchInput.pressOnce('Escape');
+        }
+      }
+      pauseBtn.blur();
+    });
+
     // Minimalist top-right Gear icon button to open the centered in-race menu popup
     var moreBtn = document.createElement('button');
     moreBtn.type = 'button';
@@ -674,7 +699,8 @@
       raceHud.appendChild(resetBtn);
     }
 
-    // Keep ONLY the tiny top-right Gear icon button inside #hud-quick-rail
+    // Keep top-right Pause (ESC) directly above Gear icon button inside #hud-quick-rail
+    rail.appendChild(pauseBtn);
     rail.appendChild(moreBtn);
 
     if (window.ApexHudController && typeof window.ApexHudController.refreshHudWidgets === 'function') {
