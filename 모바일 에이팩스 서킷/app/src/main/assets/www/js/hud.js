@@ -219,6 +219,20 @@
     );
   }
 
+  function formatRecordDate(ms, compact) {
+    const n = Number(ms);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    const d = new Date(n);
+    if (isNaN(d.getTime())) return '';
+    const yyyy = d.getFullYear();
+    const yy = String(yyyy).slice(-2);
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return compact ? `${yy}.${mm}.${dd} ${hh}:${mi}` : `${yyyy}.${mm}.${dd} ${hh}:${mi}`;
+  }
+
   class HUDController {
     constructor(callbacks) {
       this.cb = callbacks;
@@ -3514,33 +3528,9 @@
       }
     }
 
-    updateMultiplayerHudBadge(info) {
+    updateMultiplayerHudBadge() {
       if (!this.el.hudMpBadge) return;
-      if (!info || !info.active) {
-        this.el.hudMpBadge.classList.add('hidden');
-        return;
-      }
-      this.el.hudMpBadge.classList.remove('hidden');
-      if (this.el.hudMpRoomText) this.el.hudMpRoomText.textContent = `ROOM ${info.roomCode || '------'}`;
-      if (this.el.hudMpModeText) {
-        const baseMode = info.mode === 'multi_freeroam' ? 'FREE ROAM' : 'MULTI RACE';
-        const gObj = info.carGroup && info.carGroup !== 'all' && ApexGP.Cars && ApexGP.Cars.groups
-          ? ApexGP.Cars.groups[info.carGroup]
-          : null;
-        const clsMode = gObj ? `${baseMode} · ${gObj.shortLabel}` : baseMode;
-        this.el.hudMpModeText.textContent = info.collisionEnabled === false
-          ? `${clsMode} · 👻 고스팅`
-          : clsMode;
-      }
-      if (this.el.hudMpPlayersText) {
-        this.el.hudMpPlayersText.textContent = `${info.playerCount || 1}/${info.maxPlayers || 4}`;
-      }
-      if (this.el.hudMpPingText) {
-        this.el.hudMpPingText.textContent = info.isHost ? 'HOST' : `${Math.max(1, Math.round(info.pingMs || 0))}ms`;
-      }
-      if (this.el.hudMpSummonBtn) {
-        this.el.hudMpSummonBtn.classList.toggle('hidden', !info.isHost);
-      }
+      this.el.hudMpBadge.classList.add('hidden');
     }
 
     drawTrackPreview(canvas, track) {
@@ -4721,6 +4711,10 @@
                   ? Number(r.collisionHits)
                   : ((Number(r.wallHits) || 0) + (Number(r.carHits) || 0));
                 const colGrade = r.collisionGrade || (ApexGP.Records && ApexGP.Records.computeCollisionGrade ? ApexGP.Records.computeCollisionGrade(hits) : 'S');
+                const dateCompact = formatRecordDate(r.updatedAt, true);
+                const dateFull = formatRecordDate(r.updatedAt, false);
+                const dateBadgeHtml = dateCompact ? `<span class="rec-date-tag">${dateCompact}</span>` : '';
+                const dateDetailHtml = dateFull ? `<span>기록일시 <b>${dateFull}</b></span>` : '';
                 const adminDelHtml = adminOn
                   ? `<button type="button" class="rec-row-admin-del" data-glb-admin-del="${this._escapeHtml(r.carId)}" data-glb-admin-tag="${this._escapeHtml(r.playerTag || '')}" data-glb-admin-nick="${this._escapeHtml(r.nickname || 'DRIVER')}">🗑️ 삭제</button>`
                   : '';
@@ -4737,6 +4731,7 @@
                         </div>
                         <div class="rec-car-sub">
                           <span>${car.name} · ${grpLblMap[car.group] || ''} · ${car.drivetrain}</span>
+                          ${dateBadgeHtml}
                         </div>
                       </div>
                       <div class="rec-time-col">
@@ -4748,6 +4743,7 @@
                     </div>
                     <div class="rec-lb-detail">
                       <div class="rec-detail-metrics">
+                        ${dateDetailHtml}
                         <span>충돌 등급 <b class="rec-col-grade grade-${colGrade}">${colGrade} (${hits}회)</b></span>
                         <span>S1 <b>${s1}</b></span>
                         <span>S2 <b>${s2}</b></span>
@@ -4863,6 +4859,10 @@
               ? Number(rec.collisionHits)
               : ((Number(rec.wallHits) || 0) + (Number(rec.carHits) || 0));
             const colGrade = rec.collisionGrade || (ApexGP.Records && ApexGP.Records.computeCollisionGrade ? ApexGP.Records.computeCollisionGrade(hits) : 'S');
+            const dateCompact = formatRecordDate(rec.updatedAt, true);
+            const dateFull = formatRecordDate(rec.updatedAt, false);
+            const dateBadgeHtml = dateCompact ? `<span class="rec-date-tag">${dateCompact}</span>` : '';
+            const dateDetailHtml = dateFull ? `<span>기록일시 <b>${dateFull}</b></span>` : '';
             return `
               <div class="rec-lb-item${isCur ? ' is-current' : ''}${isExp ? ' expanded' : ''}" data-lb-car="${r.carId}">
                 <div class="rec-lb-row" data-lb-toggle="${r.carId}">
@@ -4871,6 +4871,7 @@
                     <div class="rec-car-sub">
                       <span>${grpLblMap[r.car.group] || ''} · ${r.car.drivetrain}</span>
                       <span class="rec-lap-tag">${lapsBadge} LAP</span>
+                      ${dateBadgeHtml}
                     </div>
                     <div class="rec-car-title">${r.car.name}</div>
                   </div>
@@ -4882,6 +4883,7 @@
                 </div>
                 <div class="rec-lb-detail">
                   <div class="rec-detail-metrics">
+                    ${dateDetailHtml}
                     <span>충돌 등급 <b class="rec-col-grade grade-${colGrade}">${colGrade} (${hits}회)</b></span>
                     <span>S1 <b>${s1}</b></span>
                     <span>S2 <b>${s2}</b></span>
