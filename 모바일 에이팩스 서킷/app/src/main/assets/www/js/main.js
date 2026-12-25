@@ -1049,6 +1049,7 @@
     state.taSessionNewCarBest = false;
     state.taSessionNewTrackBest = false;
     state.taLastCompletedLap = null;
+    state.postFinishPlayerAi = null;
     clearAI();
     state.screen = 'title';
     hud.renderTitleLobby(state);
@@ -1210,6 +1211,7 @@
     state.taBestGhostTime = null;
     if (world.clearRemoteCars) world.clearRemoteCars();
     if (sound.clearRemoteVehicles) sound.clearRemoteVehicles();
+    state.postFinishPlayerAi = null;
 
     const carDef = ApexGP.Cars.get(state.carId);
     sound.setCarProfile(carDef);
@@ -2095,6 +2097,7 @@
     state.taSessionNewCarBest = false;
     state.taSessionNewTrackBest = false;
     state.taLastCompletedLap = null;
+    state.postFinishPlayerAi = null;
     state.taPendingP2PReposition = false;
     state.simSpeed = 1;
     state.styleOptimizer = null;
@@ -2869,6 +2872,24 @@
     }
   });
 
+  function createPostFinishAutopilot(phys) {
+    if (!phys || !ApexGP.AI || !ApexGP.AI.AIDriver) return null;
+    const carDef = phys.carDef || (ApexGP.Cars && ApexGP.Cars.get(state.carId));
+    const optStyle =
+      ApexGP.AI.resolveOptimalStyle && state.track
+        ? ApexGP.AI.resolveOptimalStyle(carDef, state.track)
+        : 'grip';
+    const profile = ApexGP.AI.buildRaceProfile
+      ? ApexGP.AI.buildRaceProfile('pro', 0, 1, optStyle)
+      : { paceFactor: 0.92 };
+    return new ApexGP.AI.AIDriver('AUTOPILOT', phys, profile.paceFactor || 0.92, 0, {
+      profile,
+      styleMode: optStyle,
+      requestedStyle: 'optimal',
+      difficultyId: 'pro'
+    });
+  }
+
   function stepFixed(dt) {
     if (state.screen === 'countdown') {
       if (state.resumeCountdown) {
@@ -2881,7 +2902,7 @@
       return;
     }
 
-    if (state.screen !== 'racing') return;
+    if (state.screen !== 'racing' && state.screen !== 'finish') return;
 
     if (state.ghostTimer > 0) {
       state.ghostTimer = Math.max(0, state.ghostTimer - dt);
@@ -2889,13 +2910,13 @@
 
     if (state.mode === 'ai_style_battle' && state.aiDrivers.length > 0) {
       const battleCars = state.aiDrivers.map((a) => a.phys);
-      const isFast = (state.simSpeed || 1) >= 4;
+      const isFast = state.screen !== 'finish' && (state.simSpeed || 1) >= 4;
       let allFinished = true;
       for (let i = 0; i < state.aiDrivers.length; i++) {
         const ai = state.aiDrivers[i];
+        const aiInp = ai.computeInput(battleCars, dt);
+        const aiComp = ai.phys.step(dt, aiInp, true, isFast);
         if (!ai.phys.raceFinished) {
-          const aiInp = ai.computeInput(battleCars, dt);
-          const aiComp = ai.phys.step(dt, aiInp, true, isFast);
           if (aiComp && aiComp.lapNumber >= state.totalLaps) {
             ai.phys.raceFinished = true;
             ai.phys.finishTime = ai.phys.totalTime;
@@ -2905,6 +2926,8 @@
             }
             allFinished = false;
           }
+        } else if (state.track.isPointToPoint && ai.phys.trackInfo && ai.phys.trackInfo.s >= 0.992) {
+          ai.phys.repositionForNextStage(0.004, ai.preferredLane);
         }
       }
       if (state.aiSimCollision && state.ghostTimer <= 0) {
@@ -2915,6 +2938,48 @@
         state.screen = 'finish';
         sound.silence();
         hud.showSimReport(buildSimReport());
+      }
+      return;
+    }
+
+    const postFinishMode = state.screen === 'finish' || !!(state.playerPhys && state.playerPhys.raceFinished);
+    if (postFinishMode) {
+      const allCars = [state.playerPhys].concat(state.aiDrivers.map((a) => a.phys));
+      if (!state.postFinishPlayerAi) {
+        state.postFinishPlayerAi = createPostFinishAutopilot(state.playerPhys);
+      }
+      const autoInp = state.postFinishPlayerAi
+        ? state.postFinishPlayerAi.computeInput(allCars, dt)
+        : { throttle: 0, brake: 0, steer: 0, handbrake: 0 };
+      state.playerPhys.step(dt, autoInp, true);
+      if (state.track.isPointToPoint && state.playerPhys.trackInfo && state.playerPhys.trackInfo.s >= 0.992) {
+        state.playerPhys.repositionForNextStage(0.004, 0);
+      }
+
+      const isMpHostAiFin =
+        isMultiplayerMode() &&
+        ApexGP.Multiplayer &&
+        ApexGP.Multiplayer.isHost() &&
+        state.aiDrivers.length > 0;
+      if ((state.mode === 'race' || isMpHostAiFin) && state.aiDrivers.length > 0) {
+        for (let i = 0; i < state.aiDrivers.length; i++) {
+          const ai = state.aiDrivers[i];
+          const aiInp = ai.computeInput(allCars, dt);
+          const aiCompleted = ai.phys.step(dt, aiInp, true);
+          if (!ai.phys.raceFinished) {
+            if (aiCompleted && state.mode !== 'multi_freeroam' && aiCompleted.lapNumber >= state.totalLaps) {
+              ai.phys.raceFinished = true;
+              ai.phys.finishTime = ai.phys.totalTime;
+            } else if (aiCompleted && state.track.isPointToPoint) {
+              ai.phys.repositionForNextStage(0.004, ai.preferredLane);
+            }
+          } else if (state.track.isPointToPoint && ai.phys.trackInfo && ai.phys.trackInfo.s >= 0.992) {
+            ai.phys.repositionForNextStage(0.004, ai.preferredLane);
+          }
+        }
+        if (!isMpHostAiFin && state.ghostTimer <= 0) {
+          ApexGP.Physics.resolveCarCollisions(allCars);
+        }
       }
       return;
     }
@@ -3177,13 +3242,16 @@
       const allCars = [state.playerPhys].concat(state.aiDrivers.map((a) => a.phys));
       for (let i = 0; i < state.aiDrivers.length; i++) {
         const ai = state.aiDrivers[i];
-        if (ai.phys.raceFinished) continue;
         const aiInp = ai.computeInput(allCars, dt);
         const aiCompleted = ai.phys.step(dt, aiInp, true);
-        if (aiCompleted && state.mode !== 'multi_freeroam' && aiCompleted.lapNumber >= state.totalLaps) {
-          ai.phys.raceFinished = true;
-          ai.phys.finishTime = ai.phys.totalTime;
-        } else if (aiCompleted && state.track.isPointToPoint) {
+        if (!ai.phys.raceFinished) {
+          if (aiCompleted && state.mode !== 'multi_freeroam' && aiCompleted.lapNumber >= state.totalLaps) {
+            ai.phys.raceFinished = true;
+            ai.phys.finishTime = ai.phys.totalTime;
+          } else if (aiCompleted && state.track.isPointToPoint) {
+            ai.phys.repositionForNextStage(0.004, ai.preferredLane);
+          }
+        } else if (state.track.isPointToPoint && ai.phys.trackInfo && ai.phys.trackInfo.s >= 0.992) {
           ai.phys.repositionForNextStage(0.004, ai.preferredLane);
         }
       }
@@ -3667,7 +3735,7 @@
     if (anyOverlayPaused && !mpNow) {
       accumulator = 0;
     }
-    if ((state.screen === 'racing' || state.screen === 'countdown') && (!anyOverlayPaused || mpNow)) {
+    if ((state.screen === 'racing' || state.screen === 'countdown' || state.screen === 'finish') && (!anyOverlayPaused || mpNow)) {
       accumulator += frameDt * speedMult;
       const maxAccum = FIXED_DT * speedMult * 4;
       if (accumulator > maxAccum) accumulator = maxAccum;
@@ -3711,8 +3779,8 @@
       sound.update(state.playerPhys, keepAudio, { fxScale: 0, cameraMode: 0 });
     } else {
       const isBattle = isSpectatorBattleMode() && state.aiDrivers.length > 0;
-      const activeFx = !isBattle && state.screen === 'racing' ? { id: 'player' } : null;
-      const isFast = isBattle && (state.simSpeed || 1) >= 4;
+      const activeFx = !isBattle && (state.screen === 'racing' || state.screen === 'finish') ? { id: 'player' } : null;
+      const isFast = isBattle && state.screen !== 'finish' && (state.simSpeed || 1) >= 4;
       if (!isBattle) {
         world.syncCarMesh(world.playerCar, state.playerPhys, frameDt, activeFx);
       }
@@ -3722,7 +3790,7 @@
           world.aiCars[i],
           state.aiDrivers[i].phys,
           frameDt,
-          state.screen === 'racing' && !isFast ? { id: 'ai_' + i } : null
+          (state.screen === 'racing' || state.screen === 'finish') && !isFast ? { id: 'ai_' + i } : null
         );
       }
 
@@ -3744,7 +3812,7 @@
         const vzW = (p.vLong || 0) * cosH + (p.vLat || 0) * sinH;
         const spdMs = Math.hypot(p.vLong || 0, p.vLat || 0);
 
-        if (state.screen === 'racing' || state.screen === 'countdown') {
+        if (state.screen === 'racing' || state.screen === 'countdown' || state.screen === 'finish') {
           ApexGP.Multiplayer.sendLocalTelemetry({
             seq: ++state.mpLocalTelSeq,
             x: p.x,
