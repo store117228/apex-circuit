@@ -10,6 +10,28 @@
   <meta property="og:description" content="14종 실차 컨셉 물리 · 듀얼 엔진 사운드 · 3D 쇼룸 차고지 & 엔진 스튜디오를 브라우저에서 바로 플레이하세요." />
   <meta property="og:type" content="website" />
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <script>
+    (function () {
+      try {
+        if (window.ApexAndroidBridge) return;
+        var path = window.location.pathname || '';
+        if (path.indexOf('/mobile/') !== -1) return;
+        var search = window.location.search || '';
+        var params = new URLSearchParams(search);
+        if (params.has('view') && params.get('view') === 'pc') return;
+        var ua = navigator.userAgent || '';
+        var isMobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+        var isIPadOS = navigator.maxTouchPoints > 1 && /Macintosh/i.test(ua);
+        var isCoarseSmall =
+          window.matchMedia &&
+          window.matchMedia('(pointer: coarse)').matches &&
+          Math.min(window.screen.width, window.screen.height) <= 900;
+        if (isMobileUA || isIPadOS || isCoarseSmall) {
+          window.location.replace('./mobile/' + search + (window.location.hash || ''));
+        }
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="./styles.css?v=1" />
 </head>
 <body>

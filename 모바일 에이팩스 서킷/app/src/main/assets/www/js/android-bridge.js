@@ -84,7 +84,12 @@
   var lastOverlayTapAt = 0;
 
   function clearFallbackPadEdit() {
-    if (padEditMode && !nativePadEditSynced && (Date.now() - padEditOpenedAt) > 250) {
+    if (
+      padEditMode &&
+      !nativePadEditSynced &&
+      !(window.ApexWebTouchPad && typeof window.ApexWebTouchPad.isEditing === 'function' && window.ApexWebTouchPad.isEditing()) &&
+      (Date.now() - padEditOpenedAt) > 250
+    ) {
       padEditMode = false;
     }
   }
@@ -200,7 +205,10 @@
       nativePadEditSynced = true;
       padEditMode = !!editing;
       if (padEditMode) {
+        padEditOpenedAt = Date.now();
         window.ApexTouchInput.releaseAll();
+      } else {
+        padEditOpenedAt = 0;
       }
       reportStateNow();
     },
@@ -467,6 +475,10 @@
         if (window.ApexAndroidBridge && typeof window.ApexAndroidBridge.openPadEditor === 'function') {
           try {
             window.ApexAndroidBridge.openPadEditor();
+          } catch (e) {}
+        } else if (window.ApexWebTouchPad && typeof window.ApexWebTouchPad.openEditor === 'function') {
+          try {
+            window.ApexWebTouchPad.openEditor();
           } catch (e) {}
         }
       }
