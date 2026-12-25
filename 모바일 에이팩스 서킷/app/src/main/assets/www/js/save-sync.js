@@ -4,6 +4,11 @@
   const ApexGP = (window.ApexGP = window.ApexGP || {});
   const isManagedKey = (k) => typeof k === 'string' && k.indexOf('apex_circuit_') === 0;
   const isHttpOrigin = location.protocol === 'http:' || location.protocol === 'https:';
+  const isLocalServeApi =
+    !window.APEX_MOBILE &&
+    (location.hostname === '127.0.0.1' || location.hostname === 'localhost') &&
+    location.port === '8765';
+  const WEB_SEEDED_FLAG = 'apex_circuit_web_seeded_v1';
 
   const origSetItem = Storage.prototype.setItem;
   const origRemoveItem = Storage.prototype.removeItem;
@@ -35,11 +40,9 @@
     };
   }
 
-  // Boot hydration: skip /api/save probe on Mobile/remote GitHub Pages so load never stalls on 404
-  const isLocalServeApi =
-    !window.APEX_MOBILE &&
-    (location.hostname === '127.0.0.1' || location.hostname === 'localhost') &&
-    location.port === '8765';
+  // Boot hydration:
+  // 1) Local serve.ps1 (127.0.0.1:8765 / localhost:8765): sync via /api/save
+  // 2) Static web hosts (Cloudflare Pages, etc.): skip /api/save (0 404s) and seed once from ./assets/apex_save.json
   if (isHttpOrigin && isLocalServeApi) {
     try {
       const xhr = new XMLHttpRequest();
@@ -74,6 +77,40 @@
     } catch (e) {
       serverOnline = false;
     }
+  } else if (isHttpOrigin) {
+    try {
+      const hasRecords = !!window.localStorage.getItem('apex_circuit_records_v1');
+      const alreadySeeded = !!window.localStorage.getItem(WEB_SEEDED_FLAG);
+      if (!hasRecords && !alreadySeeded) {
+        fetch('./assets/apex_save.json', { cache: 'no-cache' })
+          .then((res) => (res && res.ok ? res.json() : null))
+          .then((parsed) => {
+            if (!parsed || typeof parsed !== 'object') return;
+            const srcKeys = parsed.keys && typeof parsed.keys === 'object' ? parsed.keys : parsed;
+            let seededCount = 0;
+            Object.keys(srcKeys).forEach((k) => {
+              if (isManagedKey(k) && srcKeys[k] !== null && srcKeys[k] !== undefined) {
+                if (window.localStorage.getItem(k) === null) {
+                  const strVal = typeof srcKeys[k] === 'string' ? srcKeys[k] : JSON.stringify(srcKeys[k]);
+                  origSetItem.call(window.localStorage, k, strVal);
+                  seededCount += 1;
+                }
+              }
+            });
+            origSetItem.call(window.localStorage, WEB_SEEDED_FLAG, '1');
+            if (seededCount > 0) {
+              if (ApexGP.Records && typeof ApexGP.Records.load === 'function') {
+                ApexGP.Records.load();
+              }
+              if (typeof ApexGP.reloadCarSpecs === 'function') {
+                ApexGP.reloadCarSpecs();
+              }
+              window.dispatchEvent(new CustomEvent('apex-save-seeded', { detail: { count: seededCount } }));
+            }
+          })
+          .catch(() => {});
+      }
+    } catch (e) {}
   }
 
   async function writeLinkedFileSnapshot() {
@@ -196,6 +233,9 @@
       } else if (linkedFileHandle) {
         statusEl.textContent = `💾 로컬 파일 연결됨 (${linkedFileHandle.name || 'apex_save.json'})`;
         statusEl.style.color = '#86efac';
+      } else if (isHttpOrigin) {
+        statusEl.textContent = '☁️ 브라우저 자동 저장 활성 · 내보내기/불러오기 지원';
+        statusEl.style.color = '#93c5fd';
       } else {
         statusEl.textContent = '⚠️ 로컬 모드 (index.html 직접 열기) · APEX_CIRCUIT_실행.bat 또는 내보내기 사용';
         statusEl.style.color = '#fcd34d';

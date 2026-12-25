@@ -77,39 +77,63 @@ html.apex-mobile .title-shell {
   width: 100% !important;
 }
 html.apex-mobile .title-topbar {
-  padding: 4px 8px !important;
+  padding: 3px 7px !important;
   margin-right: 112px !important; /* clean dedicated top-right slot for 60 FPS · 2316×1080 */
   width: calc(100% - 112px) !important;
   flex-wrap: nowrap !important;
-  gap: 6px !important;
+  gap: 5px !important;
   overflow-x: auto !important;
+  box-sizing: border-box !important;
 }
 html.apex-mobile .title-topbar .version-pill {
   display: none !important;
 }
 html.apex-mobile .title-topbar .title-top-left {
-  gap: 5px !important;
+  gap: 4px !important;
   min-width: 0 !important;
   flex-shrink: 0 !important;
 }
+html.apex-mobile .title-topbar .brand-badge {
+  padding: 2px 5px !important;
+  font-size: 9px !important;
+  letter-spacing: 0.04em !important;
+}
 html.apex-mobile .title-topbar .title-top-name {
-  font-size: 13px !important;
+  font-size: 11.5px !important;
   white-space: nowrap !important;
 }
 html.apex-mobile .title-topbar .title-top-right {
-  gap: 4px !important;
+  gap: 3px !important;
   flex-wrap: nowrap !important;
   align-items: center !important;
   flex-shrink: 0 !important;
+  min-width: 0 !important;
 }
+html.apex-mobile .title-topbar .volume-control {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+html.apex-mobile .title-topbar .title-top-right button,
+html.apex-mobile .title-topbar .driver-pill-btn,
 html.apex-mobile .title-topbar .records-link-btn,
 html.apex-mobile .title-topbar .lowspec-quick-btn,
 html.apex-mobile .title-topbar .options-quick-btn,
 html.apex-mobile .title-topbar .vol-trigger-btn {
-  padding: 4px 7px !important;
-  font-size: 10.5px !important;
+  padding: 3px 5.5px !important;
+  font-size: 9.6px !important;
+  line-height: 1.2 !important;
+  gap: 2.5px !important;
   white-space: nowrap !important;
   flex-shrink: 0 !important;
+  min-height: 24px !important;
+}
+html.apex-mobile .title-topbar .driver-pill-btn [data-driver-nick] {
+  max-width: 82px !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  display: inline-block !important;
+  vertical-align: bottom !important;
 }
 html.apex-mobile .title-main,
 html.apex-mobile .title-main.map-open {
@@ -234,11 +258,43 @@ html.apex-mobile .mp-new-pill {
   padding: 0 4px !important;
   font-size: 8px !important;
 }
+html.apex-mobile #weather-preset-row {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 4px !important;
+  padding: 4px 5px !important;
+  margin: 0 !important;
+  border-radius: 8px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  flex-shrink: 0 !important;
+}
+html.apex-mobile #weather-preset-row .weather-pill-btn {
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+  min-height: 26px !important;
+  padding: 3px 4px !important;
+  font-size: 10px !important;
+  border-radius: 6px !important;
+  line-height: 1.1 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+html.apex-mobile #weather-lock-hint {
+  font-size: 9px !important;
+  line-height: 1.15 !important;
+  margin-top: 1px !important;
+}
+html.apex-mobile .title-launcher {
+  gap: 4px !important;
+}
 html.apex-mobile .title-cta-stack {
   display: grid !important;
   grid-template-columns: 1fr 1fr !important;
   gap: 6px !important;
-  margin-top: 2px !important;
+  margin-top: 0 !important;
 }
 html.apex-mobile .title-start-btn,
 html.apex-mobile .title-quick-btn {

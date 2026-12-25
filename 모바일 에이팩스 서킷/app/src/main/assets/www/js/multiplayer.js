@@ -38,6 +38,7 @@
   const VALID_MODES = new Set(['multi_race', 'multi_freeroam']);
   const VALID_PHASES = new Set(['lobby', 'countdown', 'racing', 'finish']);
   const VALID_CAR_GROUPS = new Set(['all', 'standard', 'performance', 'extreme']);
+  const VALID_WEATHER_PRESETS = new Set(['track', 'clear', 'sunset', 'night', 'rain']);
   const CAR_GROUP_LABELS = {
     all: '전체 허용',
     standard: '스탠다드',
@@ -146,6 +147,10 @@
     return typeof g === 'string' && VALID_CAR_GROUPS.has(g) ? g : 'all';
   }
 
+  function sanitizeWeatherPreset(w) {
+    return typeof w === 'string' && VALID_WEATHER_PRESETS.has(w) ? w : 'track';
+  }
+
   function resolveCarForGroup(carId, carGroup) {
     const grp = sanitizeCarGroup(carGroup);
     const carsApi = typeof window !== 'undefined' && window.ApexGP && window.ApexGP.Cars ? window.ApexGP.Cars : null;
@@ -176,6 +181,7 @@
       trackId: s.trackId,
       totalLaps: s.totalLaps,
       carGroup: sanitizeCarGroup(s.carGroup),
+      weather: sanitizeWeatherPreset(s.weather || (s.settings && s.settings.weather)),
       fillAi: !!s.fillAi,
       collisionEnabled: s.collisionEnabled !== false,
       maxPlayers: s.maxPlayers,
@@ -292,6 +298,7 @@
           const PeerCtor = await loadScript(PEERJS_SOURCES[i]);
           if (typeof PeerCtor === 'function') return PeerCtor;
         } catch (err) {
+          console.warn('[ApexGP.Multiplayer] PeerJS source failed:', PEERJS_SOURCES[i], err && err.message || err);
           lastErr = err;
         }
       }
@@ -313,6 +320,7 @@
       const code = normalizeRoomCode(raw);
       return code.length >= 4 ? code : null;
     } catch (e) {
+      console.warn('[ApexGP.Multiplayer] failed to parse room code from URL:', e && e.message || e);
       return null;
     }
   }
@@ -330,7 +338,7 @@
         return url.toString();
       }
     } catch (e) {
-      // Fallback for non-standard/file URLs
+      console.warn('[ApexGP.Multiplayer] invite URL fallback:', e && e.message || e);
     }
     return code ? '?room=' + encodeURIComponent(code) : '';
   }
@@ -829,12 +837,19 @@
   // ---------------------------------------------------------------------------
   // Transport Helpers
   // ---------------------------------------------------------------------------
+  let lastSendWarnMono = 0;
+
   function safeSend(conn, msg) {
     if (!conn || !conn.open) return false;
     try {
       conn.send(msg);
       return true;
     } catch (err) {
+      const t = nowMono();
+      if (t - lastSendWarnMono > 3000) {
+        lastSendWarnMono = t;
+        console.warn('[ApexGP.Multiplayer] conn.send failed:', msg && msg.type, err && err.message || err);
+      }
       return false;
     }
   }
@@ -1003,7 +1018,7 @@
             message: '방이 가득 찼습니다. (최대 ' + MAX_PLAYERS + '명)'
           });
           setTimeout(() => {
-            try { conn.close(); } catch (e) {}
+            try { conn.close(); } catch (e) { console.warn('[ApexGP.Multiplayer] reject conn.close failed:', e && e.message || e); }
           }, 150);
           return;
         }
@@ -1014,7 +1029,7 @@
             message: '이미 레이스가 진행 중입니다.'
           });
           setTimeout(() => {
-            try { conn.close(); } catch (e) {}
+            try { conn.close(); } catch (e) { console.warn('[ApexGP.Multiplayer] reject conn.close failed:', e && e.message || e); }
           }, 150);
           return;
         }
@@ -1199,7 +1214,7 @@
     pendingReadyPeers.delete(remoteId);
 
     if (entry && entry.conn && entry.conn.open) {
-      try { entry.conn.close(); } catch (e) {}
+      try { entry.conn.close(); } catch (e) { console.warn('[ApexGP.Multiplayer] client conn.close failed:', e && e.message || e); }
     }
 
     if (player) {
@@ -1529,17 +1544,17 @@
     }
 
     for (const [, entry] of hostClients.entries()) {
-      try { entry.conn.close(); } catch (e) {}
+      try { entry.conn.close(); } catch (e) { console.warn('[ApexGP.Multiplayer] cleanup conn.close failed:', e && e.message || e); }
     }
     hostClients.clear();
 
     if (hostConn) {
-      try { hostConn.close(); } catch (e) {}
+      try { hostConn.close(); } catch (e) { console.warn('[ApexGP.Multiplayer] cleanup hostConn.close failed:', e && e.message || e); }
       hostConn = null;
     }
 
     if (peer) {
-      try { peer.destroy(); } catch (e) {}
+      try { peer.destroy(); } catch (e) { console.warn('[ApexGP.Multiplayer] cleanup peer.destroy failed:', e && e.message || e); }
       peer = null;
     }
 
@@ -1588,7 +1603,7 @@
           const timer = setTimeout(() => {
             if (!settled) {
               settled = true;
-              try { p.destroy(); } catch (e) {}
+              try { p.destroy(); } catch (e) { console.warn('[ApexGP.Multiplayer] timeout peer.destroy failed:', e && e.message || e); }
               reject(new Error('시그널링 서버 연결 시간이 초과되었습니다.'));
             }
           }, JOIN_TIMEOUT_MS);
@@ -1604,7 +1619,7 @@
             if (!settled) {
               settled = true;
               clearTimeout(timer);
-              try { p.destroy(); } catch (e) {}
+              try { p.destroy(); } catch (e) { console.warn('[ApexGP.Multiplayer] error peer.destroy failed:', e && e.message || e); }
               reject(err);
             }
           });
@@ -1618,6 +1633,7 @@
         const totalLaps = clamp(Math.round(num(opts.totalLaps, 3)), 1, 10);
         const trackId = typeof opts.trackId === 'string' && opts.trackId ? opts.trackId : 'apex_gp';
         const carGroup = sanitizeCarGroup(opts.carGroup);
+        const weather = sanitizeWeatherPreset(opts.weather || (opts.settings && opts.settings.weather));
         const fillAi = !!opts.fillAi;
         const collisionEnabled = opts.collisionEnabled !== false;
         const hostCarRes = resolveCarForGroup(opts.carId || 'gtr', carGroup);
@@ -1633,6 +1649,7 @@
           trackId: trackId,
           totalLaps: totalLaps,
           carGroup: carGroup,
+          weather: weather,
           fillAi: fillAi,
           collisionEnabled: collisionEnabled,
           maxPlayers: MAX_PLAYERS,
@@ -1666,7 +1683,7 @@
         peer.on('disconnected', () => {
           if (isClosing || !peer || peer.destroyed) return;
           // Attempt automatic signaling server reconnect without dropping WebRTC data channels
-          try { peer.reconnect(); } catch (e) {}
+          try { peer.reconnect(); } catch (e) { console.warn('[ApexGP.Multiplayer] host peer.reconnect failed:', e && e.message || e); }
         });
 
         startHostLoops();
@@ -1791,7 +1808,7 @@
 
       p.on('disconnected', () => {
         if (isClosing || !peer || peer.destroyed) return;
-        try { peer.reconnect(); } catch (e) {}
+        try { peer.reconnect(); } catch (e) { console.warn('[ApexGP.Multiplayer] client peer.reconnect failed:', e && e.message || e); }
       });
     });
   }
@@ -1815,6 +1832,16 @@
       const laps = clamp(Math.round(partial.totalLaps), 1, 10);
       if (lobbyState.totalLaps !== laps) {
         lobbyState.totalLaps = laps;
+        changed = true;
+      }
+    }
+    const rawWeather = typeof partial.weather === 'string'
+      ? partial.weather
+      : (partial.settings && typeof partial.settings.weather === 'string' ? partial.settings.weather : null);
+    if (rawWeather !== null) {
+      const nextWeather = sanitizeWeatherPreset(rawWeather);
+      if (lobbyState.weather !== nextWeather) {
+        lobbyState.weather = nextWeather;
         changed = true;
       }
     }
@@ -2174,6 +2201,7 @@
     getRoomCodeFromUrl: getRoomCodeFromUrl,
     buildInviteUrl: buildInviteUrl,
     normalizeRoomCode: normalizeRoomCode,
+    sanitizeWeatherPreset: sanitizeWeatherPreset,
 
     // Room lifecycle
     createRoom: createRoom,

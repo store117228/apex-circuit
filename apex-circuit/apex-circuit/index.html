@@ -153,6 +153,15 @@
             </button>
           </div>
 
+          <div id="weather-preset-row" class="weather-preset-row" role="group" aria-label="날씨 및 시간대">
+            <button type="button" class="weather-pill-btn active" data-weather-preset="track">기본</button>
+            <button type="button" class="weather-pill-btn" data-weather-preset="clear">맑음</button>
+            <button type="button" class="weather-pill-btn" data-weather-preset="sunset">노을</button>
+            <button type="button" class="weather-pill-btn" data-weather-preset="night">야간</button>
+            <button type="button" class="weather-pill-btn" data-weather-preset="rain">비/Wet</button>
+            <span id="weather-lock-hint" class="weather-lock-hint"></span>
+          </div>
+
           <div class="title-cta-stack">
             <button id="enter-garage-btn" type="button" class="primary-btn title-start-btn">
               <span class="cta-main">▶ 차고지 입장</span>
@@ -707,7 +716,7 @@
     </div>
 
     <!-- FRAMELESS DIRECTIONAL DRIFT GAUGE (LEFT DRIFT -> RIGHT SIDE / RIGHT DRIFT -> LEFT SIDE, NO BOX) -->
-    <div id="drift-gauge-wrap" class="drift-gauge-wrap drift-frameless drift-side-left">
+    <div id="drift-gauge-wrap" class="drift-gauge-wrap drift-frameless drift-side-left hud-widget" data-hud-widget="drift_gauge" data-hud-label="드리프트 게이지">
       <canvas id="drift-gauge-canvas" width="176" height="236"></canvas>
     </div>
 
@@ -1325,6 +1334,17 @@
                 <button type="button" class="mp-pill-btn" data-mp-entry-group="performance">퍼포먼스</button>
                 <button type="button" class="mp-pill-btn" data-mp-entry-group="extreme">익스트림</button>
               </div>
+            </div>
+
+            <div class="mp-field">
+              <label for="mp-host-weather" class="mp-field-label">날씨 · 시간대</label>
+              <select id="mp-host-weather" class="mp-select">
+                <option value="track">기본</option>
+                <option value="clear">맑음</option>
+                <option value="sunset">노을</option>
+                <option value="night">야간</option>
+                <option value="rain">비/Wet</option>
+              </select>
             </div>
 
             <div class="mp-field">

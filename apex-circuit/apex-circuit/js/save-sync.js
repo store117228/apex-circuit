@@ -5,6 +5,7 @@
   const isManagedKey = (k) => typeof k === 'string' && k.indexOf('apex_circuit_') === 0;
   const isHttpOrigin = location.protocol === 'http:' || location.protocol === 'https:';
   const isLocalServeApi =
+    !window.APEX_MOBILE &&
     (location.hostname === '127.0.0.1' || location.hostname === 'localhost') &&
     location.port === '8765';
   const WEB_SEEDED_FLAG = 'apex_circuit_web_seeded_v1';

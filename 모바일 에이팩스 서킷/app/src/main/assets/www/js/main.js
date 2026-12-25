@@ -16,6 +16,26 @@
   const DRIVE_USER_DEFAULT_KEY = 'apex_circuit_drive_user_default_v1';
   const LOW_SPEC_STORAGE_KEY = 'apex_circuit_low_spec_v1';
   const RES_QUALITY_STORAGE_KEY = 'apex_circuit_res_quality_v1';
+  const WEATHER_STORAGE_KEY = 'apex_circuit_weather_v1';
+  const VALID_WEATHER_PRESETS = ['track', 'clear', 'sunset', 'night', 'rain'];
+  const WEATHER_LABELS = {
+    track: '기본',
+    clear: '맑음',
+    sunset: '노을',
+    night: '야간',
+    rain: '비 (Wet)'
+  };
+  function sanitizeWeatherPreset(preset) {
+    return typeof preset === 'string' && VALID_WEATHER_PRESETS.indexOf(preset) >= 0 ? preset : 'track';
+  }
+  function loadStoredWeatherPreset() {
+    try {
+      return sanitizeWeatherPreset(localStorage.getItem(WEATHER_STORAGE_KEY));
+    } catch (e) {
+      console.warn('[ApexGP] failed to load weather preset:', e && e.message || e);
+      return 'track';
+    }
+  }
   const RES_QUALITY_PRESETS = {
     native: { scale: 1.0, pct: 100, label: '네이티브 100%' },
     high: { scale: 0.85, pct: 85, label: '고화질 85%' },
@@ -40,6 +60,7 @@
       const p = JSON.parse(raw);
       return p && typeof p === 'object' ? Object.assign({}, FACTORY_DRIVE_PREFS, p) : null;
     } catch (e) {
+      console.warn('[ApexGP] failed to read drive prefs:', storageKey, e && e.message || e);
       return null;
     }
   }
@@ -101,6 +122,7 @@
         }));
       return clean.length > 0 ? clean : buildSimRosterPreset('extreme4', 'gtr');
     } catch (e) {
+      console.warn('[ApexGP] failed to read AI sim roster:', e && e.message || e);
       return buildSimRosterPreset('extreme4', 'gtr');
     }
   }
@@ -108,7 +130,9 @@
   function saveStoredSimRoster(roster) {
     try {
       localStorage.setItem(AI_SIM_ROSTER_KEY, JSON.stringify(roster || []));
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[ApexGP] failed to save AI sim roster:', e && e.message || e);
+    }
   }
 
   const state = {
@@ -129,6 +153,7 @@
         if (legacy === '0' || legacy === '1') return legacy !== '0';
         return initialDrivePrefs.taAutoResult !== false;
       } catch (e) {
+        console.warn('[ApexGP] failed to read taAutoResult:', e && e.message || e);
         return true;
       }
     })(),
@@ -143,6 +168,7 @@
         const saved = localStorage.getItem('apex_circuit_speed_fx_v1');
         return saved === 'off' || saved === 'subtle' || saved === 'strong' ? saved : 'subtle';
       } catch (e) {
+        console.warn('[ApexGP] failed to read speedFxLevel:', e && e.message || e);
         return 'subtle';
       }
     })(),
@@ -152,6 +178,7 @@
         if (saved === '1' || saved === '0') return saved === '1';
         return !!initialDrivePrefs.lowSpecMode;
       } catch (e) {
+        console.warn('[ApexGP] failed to read lowSpecMode:', e && e.message || e);
         return !!initialDrivePrefs.lowSpecMode;
       }
     })(),
@@ -161,9 +188,11 @@
         if (savedQ && RES_QUALITY_PRESETS[savedQ]) return savedQ;
         return 'native';
       } catch (e) {
+        console.warn('[ApexGP] failed to read resQuality:', e && e.message || e);
         return 'native';
       }
     })(),
+    weatherPreset: loadStoredWeatherPreset(),
     mode: 'time_attack', // 'time_attack' | 'race' | 'ai_style_battle' | 'free_drive'
     raceDifficulty: 'intermediate', // 'beginner' | 'intermediate' | 'pro'
     raceGridSize: 4, // 2..8 cars including player
@@ -175,6 +204,7 @@
       try {
         return localStorage.getItem('apex_circuit_ai_sim_collision_v1') === '1';
       } catch (e) {
+        console.warn('[ApexGP] failed to read aiSimCollision:', e && e.message || e);
         return false;
       }
     })(),
@@ -223,6 +253,144 @@
     };
   }
 
+  function getEffectiveWeather() {
+    if (state.mode === 'time_attack') return 'track';
+    if (state.mode === 'multiplayer' || isMultiplayerMode()) {
+      const mpApi = ApexGP.Multiplayer;
+      const mpState = mpApi
+        ? (typeof mpApi.getRoomState === 'function'
+            ? mpApi.getRoomState()
+            : (typeof mpApi.getState === 'function' ? mpApi.getState() : null))
+        : null;
+      const curMp = mpState || state.mpRoomState;
+      const mpWeather =
+        (curMp && curMp.weather) ||
+        (curMp && curMp.settings && curMp.settings.weather) ||
+        'track';
+      return sanitizeWeatherPreset(mpWeather);
+    }
+    return sanitizeWeatherPreset(state.weatherPreset);
+  }
+
+  function applyEffectiveWeather(silent) {
+    const effWeather = getEffectiveWeather();
+    if (world && typeof world.setWeatherPreset === 'function') {
+      world.setWeatherPreset(effWeather);
+    }
+    if (hud && typeof hud.syncWeatherUI === 'function') {
+      hud.syncWeatherUI(state.weatherPreset, state.mode);
+    }
+    if (!silent && hud && typeof hud.showToast === 'function') {
+      hud.showToast(`날씨/시간대: ${WEATHER_LABELS[effWeather] || effWeather}`, 2.0);
+    }
+    return effWeather;
+  }
+
+  const lastHitSnapshots = new WeakMap();
+
+  function getSparkFocusPhys() {
+    if (isSpectatorBattleMode() && state.aiDrivers.length > 0) {
+      const fIdx = typeof state.spectatorTarget === 'number' ? state.spectatorTarget : 0;
+      return (state.aiDrivers[fIdx] || state.aiDrivers[0]).phys;
+    }
+    return state.playerPhys;
+  }
+
+  function emitWallSparksForPhys(phys, focusPhys) {
+    if (!phys || !world || typeof world.emitSparks !== 'function') return;
+    const wallHits = phys.wallHitCount || phys.wallHits || 0;
+    let snap = lastHitSnapshots.get(phys);
+    if (!snap) {
+      snap = { wallHits: 0, carHits: 0 };
+      lastHitSnapshots.set(phys, snap);
+    }
+    const prevWall = snap.wallHits;
+    snap.wallHits = wallHits;
+    if (wallHits <= prevWall) return;
+    if (focusPhys && phys !== focusPhys) {
+      const dxF = phys.x - focusPhys.x;
+      const dzF = phys.z - focusPhys.z;
+      if (dxF * dxF + dzF * dzF > 140 * 140) return;
+    }
+    const sinH = Math.sin(phys.heading || 0);
+    const cosH = Math.cos(phys.heading || 0);
+    const rx = -cosH;
+    const rz = sinH;
+    const vx = (phys.vLong || 0) * sinH + (phys.vLat || 0) * rx;
+    const vz = (phys.vLong || 0) * cosH + (phys.vLat || 0) * rz;
+    const info = phys.trackInfo;
+    const sideSign = info && typeof info.signedOffset === 'number'
+      ? (info.signedOffset >= 0 ? 1 : -1)
+      : (phys.vLat >= 0 ? 1 : -1);
+    const nX = info && info.right ? info.right.x * sideSign : rx * sideSign;
+    const nZ = info && info.right ? info.right.z * sideSign : rz * sideSign;
+    const contactX = phys.x + nX * (phys.halfWid || 0.95) + sinH * 0.45;
+    const contactZ = phys.z + nZ * (phys.halfWid || 0.95) + cosH * 0.45;
+    const contactY = (phys.y || 0) + 0.42;
+    const intensity = Math.max(0.35, Math.min(1.5, phys.lastImpactMag || 0.7));
+    world.emitSparks(
+      contactX,
+      contactY,
+      contactZ,
+      -vx * 0.25 - nX * 3.5,
+      2.2 + intensity * 1.8,
+      -vz * 0.25 - nZ * 3.5,
+      intensity
+    );
+  }
+
+  function emitCarCollisionSparks(cars, focusPhys) {
+    if (!cars || cars.length < 2 || !world || typeof world.emitSparks !== 'function') return;
+    const hitCars = [];
+    for (let i = 0; i < cars.length; i++) {
+      const p = cars[i];
+      if (!p) continue;
+      const carHits = p.carHitCount || 0;
+      let snap = lastHitSnapshots.get(p);
+      if (!snap) {
+        snap = { wallHits: p.wallHitCount || p.wallHits || 0, carHits: 0 };
+        lastHitSnapshots.set(p, snap);
+      }
+      if (carHits > snap.carHits) {
+        hitCars.push(p);
+      }
+      snap.carHits = carHits;
+    }
+    if (hitCars.length < 2) return;
+    for (let i = 0; i < hitCars.length; i++) {
+      for (let j = i + 1; j < hitCars.length; j++) {
+        const a = hitCars[i];
+        const b = hitCars[j];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        if (dx * dx + dz * dz > 8.5 * 8.5) continue;
+        if (focusPhys && a !== focusPhys && b !== focusPhys) {
+          const mx0 = (a.x + b.x) * 0.5 - focusPhys.x;
+          const mz0 = (a.z + b.z) * 0.5 - focusPhys.z;
+          if (mx0 * mx0 + mz0 * mz0 > 140 * 140) continue;
+        }
+        const sinA = Math.sin(a.heading || 0);
+        const cosA = Math.cos(a.heading || 0);
+        const sinB = Math.sin(b.heading || 0);
+        const cosB = Math.cos(b.heading || 0);
+        const vax = (a.vLong || 0) * sinA + (a.vLat || 0) * -cosA;
+        const vaz = (a.vLong || 0) * cosA + (a.vLat || 0) * sinA;
+        const vbx = (b.vLong || 0) * sinB + (b.vLat || 0) * -cosB;
+        const vbz = (b.vLong || 0) * cosB + (b.vLat || 0) * sinB;
+        const intensity = Math.max(0.4, Math.min(1.5, Math.max(a.lastImpactMag || 0.7, b.lastImpactMag || 0.7)));
+        world.emitSparks(
+          (a.x + b.x) * 0.5,
+          ((a.y || 0) + (b.y || 0)) * 0.5 + 0.55,
+          (a.z + b.z) * 0.5,
+          (vax - vbx) * 0.45,
+          2.6 + intensity * 2.0,
+          (vaz - vbz) * 0.45,
+          intensity
+        );
+      }
+    }
+  }
+
   const hud = new ApexGP.HUD.HUDController({
     onEnterGarage() {
       enterGarage();
@@ -247,6 +415,7 @@
           state.mode = 'time_attack';
           hud.trackCat = 'circuit';
         }
+        applyEffectiveWeather(true);
       }
       if (trackId && state.trackId !== trackId) {
         state.trackId = trackId;
@@ -298,6 +467,7 @@
       hud.trackCat = isPractice ? 'practice' : 'circuit';
       if (state.trackId === trackId) {
         if (modeChanged) {
+          applyEffectiveWeather(true);
           if (state.garageLoaded) hud.renderGarageOptions(state);
           hud.renderTitleLobby(state);
         }
@@ -307,6 +477,7 @@
       const tr = ApexGP.Tracks.get(trackId);
       state.selectedLaps = tr ? tr.raceLaps || 2 : 2;
       ghost.clearAll(); state.taBestGhostTime = null;
+      if (modeChanged) applyEffectiveWeather(true);
       if (state.garageLoaded) {
         loadGarageScene();
         hud.renderGarageOptions(state);
@@ -389,8 +560,28 @@
         if (state.garageLoaded) loadGarageScene();
         hud.showToast('🏁 서킷 전용 모드 · APEX GP 서킷으로 전환되었습니다', 2.2);
       }
+      applyEffectiveWeather(true);
       hud.renderGarageOptions(state);
       hud.renderTitleLobby(state);
+    },
+    onWeatherChange(preset) {
+      const clean = sanitizeWeatherPreset(preset);
+      if (state.mode === 'time_attack') {
+        applyEffectiveWeather(true);
+        hud.showToast('타임어택: 기본 드라이 고정 (공정 랭킹)', 2.2);
+        return;
+      }
+      state.weatherPreset = clean;
+      try {
+        localStorage.setItem(WEATHER_STORAGE_KEY, clean);
+      } catch (e) {
+        console.warn('[ApexGP] failed to save weather preset:', e && e.message || e);
+      }
+      if (isMultiplayerMode() && ApexGP.Multiplayer && ApexGP.Multiplayer.isHost && ApexGP.Multiplayer.isHost()) {
+        ApexGP.Multiplayer.updateSettings({ weather: clean });
+      }
+      applyEffectiveWeather(false);
+      if (hud && hud.renderTitleLobby) hud.renderTitleLobby(state);
     },
     onSelectRaceDifficulty(diff) {
       if (ApexGP.AI && ApexGP.AI.RACE_DIFFICULTIES && ApexGP.AI.RACE_DIFFICULTIES[diff]) {
@@ -520,7 +711,9 @@
         saveActiveDrivePrefs();
         const msg =
           camInfo.id === 'free_cam'
-            ? '카메라: 자유 시점 (드래그: 360° 회전 · 휠: 확대/축소 · 더블클릭: 초기화)'
+            ? window.APEX_MOBILE
+              ? '카메라: 자유 시점 (드래그: 360° 회전 · 두 손가락: 확대/축소 · 더블탭: 초기화)'
+              : '카메라: 자유 시점 (드래그: 360° 회전 · 휠: 확대/축소 · 더블클릭: 초기화)'
             : `카메라: ${camInfo.name}`;
         hud.showToast(msg, camInfo.id === 'free_cam' ? 3.2 : 1.8);
       }
@@ -590,14 +783,18 @@
       try {
         localStorage.setItem(DRIVE_PREFS_KEY, JSON.stringify(snap));
         localStorage.setItem(DRIVE_USER_DEFAULT_KEY, JSON.stringify(snap));
-      } catch (e) {}
+      } catch (e) {
+        console.warn('[ApexGP] failed to save drive defaults:', e && e.message || e);
+      }
     },
     onRestoreDriveDefaults(forceFactory) {
       if (forceFactory) {
         try {
           localStorage.removeItem(DRIVE_PREFS_KEY);
           localStorage.removeItem(DRIVE_USER_DEFAULT_KEY);
-        } catch (e) {}
+        } catch (e) {
+          console.warn('[ApexGP] failed to clear drive defaults:', e && e.message || e);
+        }
         applyDrivePrefsObj(FACTORY_DRIVE_PREFS, true);
       } else {
         const userDef = loadStoredDrivePrefs(DRIVE_USER_DEFAULT_KEY);
@@ -614,7 +811,9 @@
       state.taAutoResult = !!enabled;
       try {
         localStorage.setItem('apex_circuit_ta_auto_result_v1', state.taAutoResult ? '1' : '0');
-      } catch (e) {}
+      } catch (e) {
+        console.warn('[ApexGP] failed to save taAutoResult:', e && e.message || e);
+      }
       saveActiveDrivePrefs();
       hud.showToast(
         state.taAutoResult
@@ -648,7 +847,9 @@
       hud.syncSpeedFxButtons(level);
       try {
         localStorage.setItem('apex_circuit_speed_fx_v1', level);
-      } catch (e) {}
+      } catch (e) {
+        console.warn('[ApexGP] failed to save speedFxLevel:', e && e.message || e);
+      }
       saveActiveDrivePrefs();
       const lblMap = { off: '끄기', subtle: '은은하게', strong: '강하게' };
       if (state.screen !== 'garage' && state.screen !== 'title') {
@@ -715,7 +916,9 @@
       state.aiSimCollision = !!enabled;
       try {
         localStorage.setItem('apex_circuit_ai_sim_collision_v1', state.aiSimCollision ? '1' : '0');
-      } catch (e) {}
+      } catch (e) {
+        console.warn('[ApexGP] failed to save aiSimCollision:', e && e.message || e);
+      }
       hud.syncAiSimCollision(state.aiSimCollision);
       if (!state.aiSimCollision && state.aiDrivers.length > 0) {
         for (let i = 0; i < state.aiDrivers.length; i++) {
@@ -754,6 +957,7 @@
         totalLaps: opts.totalLaps || 3,
         mode: opts.mode || 'multi_race',
         carGroup: opts.carGroup || 'all',
+        weather: sanitizeWeatherPreset(opts.weather || state.weatherPreset),
         fillAi: !!opts.fillAi,
         collisionEnabled: opts.collisionEnabled !== false
       })
@@ -798,7 +1002,9 @@
     onMpUpdateSettings(patch) {
       if (!ApexGP.Multiplayer || !ApexGP.Multiplayer.isHost()) return;
       let nextPatch = patch ? Object.assign({}, patch) : {};
-      const curRoom = ApexGP.Multiplayer.getRoomState ? ApexGP.Multiplayer.getRoomState() : null;
+      const curRoom = typeof ApexGP.Multiplayer.getState === 'function'
+        ? ApexGP.Multiplayer.getState()
+        : (typeof ApexGP.Multiplayer.getRoomState === 'function' ? ApexGP.Multiplayer.getRoomState() : null);
       const effMode = nextPatch.mode || (curRoom && curRoom.mode) || 'multi_race';
       const effTrack = nextPatch.trackId || (curRoom && curRoom.trackId) || state.trackId || 'apex_gp';
       if (
@@ -808,6 +1014,9 @@
         ApexGP.Tracks.isPracticeTrack(effTrack)
       ) {
         nextPatch.trackId = 'apex_gp';
+      }
+      if (typeof nextPatch.weather === 'string') {
+        nextPatch.weather = sanitizeWeatherPreset(nextPatch.weather);
       }
       ApexGP.Multiplayer.updateSettings(nextPatch);
     },
@@ -873,7 +1082,9 @@
   function saveActiveDrivePrefs() {
     try {
       localStorage.setItem(DRIVE_PREFS_KEY, JSON.stringify(collectCurrentDrivePrefs()));
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[ApexGP] failed to save active drive prefs:', e && e.message || e);
+    }
   }
 
   function applyDrivePrefsObj(prefs, persistActive) {
@@ -907,7 +1118,9 @@
         localStorage.setItem('apex_circuit_speed_fx_v1', state.speedFxLevel);
         localStorage.setItem('apex_circuit_ta_auto_result_v1', state.taAutoResult ? '1' : '0');
         localStorage.setItem(LOW_SPEC_STORAGE_KEY, state.lowSpecMode ? '1' : '0');
-      } catch (e) {}
+      } catch (e) {
+        console.warn('[ApexGP] failed to persist drive prefs:', e && e.message || e);
+      }
     }
   }
 
@@ -918,6 +1131,8 @@
     const pct = cfg.pct || Math.round((cfg.scale || 1) * 100);
     return `${st.width}×${st.height} · ${pct}% · DPR ${st.pixelRatio.toFixed(2)} · AF${st.maxAnisotropy}x`;
   }
+
+  let bridgeStatsWarned = false;
 
   function pushRenderStatsToBridge(fpsValue) {
     if (!world || !world.getRenderStats) return;
@@ -938,7 +1153,12 @@
           Math.max(0, Math.round(fpsValue || 0)),
           state.resQuality
         );
-      } catch (e) {}
+      } catch (e) {
+        if (!bridgeStatsWarned) {
+          bridgeStatsWarned = true;
+          console.warn('[ApexGP] AndroidBridge render stats failed:', e && e.message || e);
+        }
+      }
     }
   }
 
@@ -949,7 +1169,9 @@
     if (world && world.setResolutionScale) world.setResolutionScale(cfg.scale);
     try {
       localStorage.setItem(RES_QUALITY_STORAGE_KEY, key);
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[ApexGP] failed to save resQuality:', e && e.message || e);
+    }
     const safeFps = typeof fpsLastShown === 'number' && fpsLastShown > 0 ? fpsLastShown : 0;
     pushRenderStatsToBridge(safeFps);
     if (!silent && state.screen !== 'garage' && state.screen !== 'title') {
@@ -965,7 +1187,11 @@
     if (hud && hud.syncRacingLineButtons) hud.syncRacingLineButtons(on);
     saveActiveDrivePrefs();
     if (!silent && state.screen !== 'garage' && state.screen !== 'title') {
-      hud.showToast(on ? '주행 라인: 표시' : '주행 라인: 숨김');
+      hud.showToast(
+        window.APEX_MOBILE
+          ? (on ? '주행 라인: 표시' : '주행 라인: 숨김')
+          : (on ? '주행 라인: 표시 (L)' : '주행 라인: 숨김 (L)')
+      );
     }
   }
 
@@ -983,7 +1209,9 @@
     }
     try {
       localStorage.setItem(LOW_SPEC_STORAGE_KEY, state.lowSpecMode ? '1' : '0');
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[ApexGP] failed to save lowSpecMode:', e && e.message || e);
+    }
     saveActiveDrivePrefs();
     const safeFps = typeof fpsLastShown === 'number' && fpsLastShown > 0 ? fpsLastShown : 0;
     pushRenderStatsToBridge(safeFps);
@@ -1025,6 +1253,7 @@
       loadGarageScene();
       state.garageLoaded = true;
     }
+    applyEffectiveWeather(true);
     world.setGarageMode(true, state.playerPhys);
     state.screen = 'garage';
     hud.setScreen('garage');
@@ -1052,6 +1281,7 @@
     state.postFinishPlayerAi = null;
     clearAI();
     state.screen = 'title';
+    applyEffectiveWeather(true);
     hud.renderTitleLobby(state);
     hud.setScreen('title');
   }
@@ -1061,7 +1291,7 @@
     state.totalLaps = state.selectedLaps || state.track.raceLaps || TOTAL_RACE_LAPS;
     const garageCarRec = ApexGP.Records && ApexGP.Records.getCarTrackRecord(state.track.id, state.carId);
     state.savedBestLap = garageCarRec ? garageCarRec.bestLap : null;
-    world.loadTrack(state.track);
+    world.loadTrack(state.track, getEffectiveWeather());
     rebuildPlayerVehicle();
     world.setGarageMode(true, state.playerPhys);
     clearAI();
@@ -1202,7 +1432,10 @@
     }
 
     state.track = ApexGP.Tracks.get(state.trackId);
-    world.loadTrack(state.track);
+    world.loadTrack(state.track, getEffectiveWeather());
+    if (hud && typeof hud.syncWeatherUI === 'function') {
+      hud.syncWeatherUI(state.weatherPreset, state.mode);
+    }
     state.garageLoaded = true;
     world.setGarageMode(false);
     world.skidmarks.clear();
@@ -1395,6 +1628,22 @@
       }
     }
     applyCollisionImpulseToPhys(state.playerPhys, ev);
+    if (world && typeof world.emitSparks === 'function' && ((ev.closing || 0) > 0.5 || (ev.dv || 0) > 0.8)) {
+      const p = state.playerPhys;
+      const mag = Math.max(0.35, Math.min(1.5, ev.impactMag || 0.8));
+      const sepLen = Math.hypot(ev.sepX || 0, ev.sepZ || 0) || 1;
+      const dirX = -(ev.sepX || 0) / sepLen;
+      const dirZ = -(ev.sepZ || 0) / sepLen;
+      world.emitSparks(
+        p.x + dirX * (p.halfWid || 0.95),
+        (p.y || 0) + 0.55,
+        p.z + dirZ * (p.halfWid || 0.95),
+        (ev.dvX || 0) * -0.35,
+        2.6 + mag * 2.0,
+        (ev.dvZ || 0) * -0.35,
+        mag
+      );
+    }
   }
 
   function resolveHostMultiplayerCollisions(dt) {
@@ -1713,6 +1962,24 @@
           gTimers[b.id] = Math.max(gTimers[b.id] || 0, ghostDur);
           ApexGP.Multiplayer.sendHostCollisionEvent(b.id, evB);
         }
+
+        if (world && typeof world.emitSparks === 'function' && (closing > 0.5 || maxDv > 0.8)) {
+          const sparkY = ((a.y || 0) + (b.y || 0)) * 0.5 + 0.55;
+          const focusX = state.playerPhys ? state.playerPhys.x : contactPt.x;
+          const focusZ = state.playerPhys ? state.playerPhys.z : contactPt.z;
+          const dSq = (contactPt.x - focusX) * (contactPt.x - focusX) + (contactPt.z - focusZ) * (contactPt.z - focusZ);
+          if (dSq <= 160 * 160) {
+            world.emitSparks(
+              contactPt.x,
+              sparkY,
+              contactPt.z,
+              rvX * 0.35 + (a.vx + b.vx) * 0.15,
+              2.6 + impactMag * 2.0,
+              rvZ * 0.35 + (a.vz + b.vz) * 0.15,
+              impactMag
+            );
+          }
+        }
       }
     }
   }
@@ -1827,6 +2094,11 @@
         }
       }
       if (hud.renderMultiplayerLobby) hud.renderMultiplayerLobby(mpState, state);
+      if (isMultiplayerMode()) {
+        applyEffectiveWeather(true);
+      } else if (hud && typeof hud.syncWeatherUI === 'function') {
+        hud.syncWeatherUI(state.weatherPreset, state.mode);
+      }
       if (mpState && mpState.phase === 'countdown' && !state.mpSessionPrepared) {
         prepareMultiplayerSession(mpState);
       }
@@ -1852,6 +2124,7 @@
       state.goBannerTimer = 0.75;
       // Match solo race: 5.0s start ghosting in multi_race when collisions are ON; freeroam/ghost mode has no countdown timer
       state.ghostTimer = state.mode === 'multi_race' && (!mpState || mpState.collisionEnabled !== false) ? 5.0 : 0;
+      applyEffectiveWeather(true);
       hud.showCountdown('GO!');
     });
 
@@ -1889,6 +2162,7 @@
       clearAI();
       state.screen = 'title';
       hud.setScreen('title');
+      applyEffectiveWeather(true);
       hud.renderTitleLobby(state);
       if (hud.renderMultiplayerLobby) hud.renderMultiplayerLobby(mpState, state);
       if (hud.openMultiplayerModal) hud.openMultiplayerModal();
@@ -1918,6 +2192,7 @@
       const wasActive = state.mpActive || isMultiplayerMode();
       state.mpRoomState = null;
       cleanupMultiplayerSession(true);
+      applyEffectiveWeather(true);
       hud.setMultiplayerBusy(false, '');
       if (hud.renderMultiplayerLobby) hud.renderMultiplayerLobby(null, state);
       if (wasActive && state.screen !== 'title') {
@@ -2083,6 +2358,7 @@
     ) {
       state.mode = 'free_drive';
     }
+    applyEffectiveWeather(true);
     if (state.mode === 'time_attack') {
       state.totalLaps = Math.max(1, Number(state.track.raceLaps || 2));
     } else if (state.mode === 'free_drive') {
@@ -2322,6 +2598,7 @@
     state.playerPhys.resetToGrid(0, 0);
     world.setGarageMode(true, state.playerPhys);
     world.syncCarMesh(world.playerCar, state.playerPhys, 0.016, null);
+    applyEffectiveWeather(true);
     hud.renderGarageOptions(state);
     hud.syncTuningControls(state.carId, state.tuning, getRuntimeHudMeta());
   }
@@ -2719,11 +2996,30 @@
     );
     if (isTyping) return;
 
+    const navKeys =
+      e.code === 'Space' ||
+      e.code === 'ArrowUp' ||
+      e.code === 'ArrowDown' ||
+      e.code === 'ArrowLeft' ||
+      e.code === 'ArrowRight';
+    if (
+      navKeys &&
+      (state.screen === 'racing' || state.screen === 'countdown' || state.screen === 'garage')
+    ) {
+      e.preventDefault();
+      if (
+        e.code === 'Space' &&
+        document.activeElement &&
+        document.activeElement.tagName === 'BUTTON'
+      ) {
+        document.activeElement.blur();
+      }
+    }
+
     keys[e.code] = true;
     sound.unlock();
 
     if (e.code === 'Space') {
-      e.preventDefault();
       if (state.screen === 'garage') {
         if (!e.repeat && !state.garageRevHold && hud.cb && hud.cb.onRevStart) {
           hud.cb.onRevStart();
@@ -2820,7 +3116,7 @@
     } else if (e.code === 'KeyG' && state.screen === 'racing') {
       if (window.APEX_MOBILE) {
         state.manualGear = false;
-        state.playerPhys.manualGear = false;
+        if (state.playerPhys) state.playerPhys.manualGear = false;
         return;
       }
       state.manualGear = !state.playerPhys.manualGear;
@@ -2911,11 +3207,13 @@
     if (state.mode === 'ai_style_battle' && state.aiDrivers.length > 0) {
       const battleCars = state.aiDrivers.map((a) => a.phys);
       const isFast = state.screen !== 'finish' && (state.simSpeed || 1) >= 4;
+      const sparkFocus = isFast ? null : getSparkFocusPhys();
       let allFinished = true;
       for (let i = 0; i < state.aiDrivers.length; i++) {
         const ai = state.aiDrivers[i];
         const aiInp = ai.computeInput(battleCars, dt);
         const aiComp = ai.phys.step(dt, aiInp, true, isFast);
+        if (!isFast) emitWallSparksForPhys(ai.phys, sparkFocus);
         if (!ai.phys.raceFinished) {
           if (aiComp && aiComp.lapNumber >= state.totalLaps) {
             ai.phys.raceFinished = true;
@@ -2932,6 +3230,7 @@
       }
       if (state.aiSimCollision && state.ghostTimer <= 0) {
         ApexGP.Physics.resolveCarCollisions(battleCars);
+        if (!isFast) emitCarCollisionSparks(battleCars, sparkFocus);
       }
       if (allFinished && !state.simReportShown) {
         state.simReportShown = true;
@@ -2952,6 +3251,7 @@
         ? state.postFinishPlayerAi.computeInput(allCars, dt)
         : { throttle: 0, brake: 0, steer: 0, handbrake: 0 };
       state.playerPhys.step(dt, autoInp, true);
+      emitWallSparksForPhys(state.playerPhys, state.playerPhys);
       if (state.track.isPointToPoint && state.playerPhys.trackInfo && state.playerPhys.trackInfo.s >= 0.992) {
         state.playerPhys.repositionForNextStage(0.004, 0);
       }
@@ -2966,6 +3266,7 @@
           const ai = state.aiDrivers[i];
           const aiInp = ai.computeInput(allCars, dt);
           const aiCompleted = ai.phys.step(dt, aiInp, true);
+          emitWallSparksForPhys(ai.phys, state.playerPhys);
           if (!ai.phys.raceFinished) {
             if (aiCompleted && state.mode !== 'multi_freeroam' && aiCompleted.lapNumber >= state.totalLaps) {
               ai.phys.raceFinished = true;
@@ -2979,6 +3280,7 @@
         }
         if (!isMpHostAiFin && state.ghostTimer <= 0) {
           ApexGP.Physics.resolveCarCollisions(allCars);
+          emitCarCollisionSparks(allCars, state.playerPhys);
         }
       }
       return;
@@ -2987,6 +3289,7 @@
     const inp = readInput();
     const prevBestLap = state.playerPhys.bestLap !== null ? state.playerPhys.bestLap : state.savedBestLap;
     const completed = state.playerPhys.step(dt, inp, true);
+    emitWallSparksForPhys(state.playerPhys, state.playerPhys);
 
     if (ApexGP.Records && state.playerPhys) {
       if (state.playerPhys.pendingPerfEvents && state.playerPhys.pendingPerfEvents.length > 0) {
@@ -3244,6 +3547,7 @@
         const ai = state.aiDrivers[i];
         const aiInp = ai.computeInput(allCars, dt);
         const aiCompleted = ai.phys.step(dt, aiInp, true);
+        emitWallSparksForPhys(ai.phys, state.playerPhys);
         if (!ai.phys.raceFinished) {
           if (aiCompleted && state.mode !== 'multi_freeroam' && aiCompleted.lapNumber >= state.totalLaps) {
             ai.phys.raceFinished = true;
@@ -3259,6 +3563,7 @@
         // Handled cleanly in unified resolveHostMultiplayerCollisions() below
       } else if (state.ghostTimer <= 0) {
         ApexGP.Physics.resolveCarCollisions(allCars);
+        emitCarCollisionSparks(allCars, state.playerPhys);
       }
     }
 
@@ -3288,9 +3593,13 @@
     lastHandledSyncStamp = payload.stamp;
     try {
       localStorage.setItem(STUDIO_STATE_KEY, JSON.stringify(payload));
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[ApexGP] failed to persist studio sync state:', e && e.message || e);
+    }
     if (syncChannel) {
-      try { syncChannel.postMessage(payload); } catch (e) {}
+      try { syncChannel.postMessage(payload); } catch (e) {
+        console.warn('[ApexGP] studio BroadcastChannel post failed:', e && e.message || e);
+      }
     }
   }
 
@@ -3415,7 +3724,9 @@
           lastHandledSyncStamp = msg.stamp;
           applyIncomingStudioSync(msg.kind || 'all', msg.selectInGame ? msg.carId : null, !!msg.silent);
         }
-      } catch (err) {}
+      } catch (err) {
+        console.warn('[ApexGP] failed to parse studio sync storage event:', err && err.message || err);
+      }
     }
   });
 
@@ -3438,7 +3749,9 @@
         lastHandledSyncStamp = msg.stamp;
         applyIncomingStudioSync(msg.kind || 'all', msg.selectInGame ? msg.carId : null, !!msg.silent);
       }
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[ApexGP] failed to poll studio sync state:', e && e.message || e);
+    }
   }
   if (!syncChannel) {
     setInterval(pollStudioSync, 1000);
@@ -3523,7 +3836,9 @@
     cameraDragMovedPx = 0;
     canvas.classList.add('orbit-dragging');
     if (cameraDragMode === 'garage' && world.setGarageDragging) world.setGarageDragging(true);
-    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {
+      console.warn('[ApexGP] setPointerCapture skipped:', err && err.message || err);
+    }
   });
 
   window.addEventListener('pointermove', (e) => {
@@ -3667,7 +3982,7 @@
     lastTime = now;
 
     if (state.screen === 'title') {
-      hud.updateSpeedFx(frameDt, null, false, 0);
+      hud.updateSpeedFx(frameDt, null, false, 0, getEffectiveWeather());
       return;
     }
 
@@ -3969,7 +4284,7 @@
         !isFast &&
         !isFreeCamActive() &&
         !(isBattle && state.spectatorTarget === 'overview');
-      hud.updateSpeedFx(frameDt, focusPhys, showSpeedFx, fxScaleNow);
+      hud.updateSpeedFx(frameDt, focusPhys, showSpeedFx, fxScaleNow, getEffectiveWeather());
 
       if (
         state.screen === 'racing' &&
@@ -4100,6 +4415,7 @@
       hud.updateInRace(frameDt, {
         track: state.track,
         mode: state.mode,
+        effectiveWeather: getEffectiveWeather(),
         raceDifficulty: state.raceDifficulty,
         position: state.position,
         totalCars: state.totalCars,
@@ -4167,6 +4483,7 @@
       state.lowSpecMode = _bootLowSpecOverride;
     }
   } catch (e) {
+    console.warn('[ApexGP] failed to read boot graphics settings:', e && e.message || e);
     state.lowSpecMode = _bootLowSpecOverride;
     state.resQuality = _bootResQualityOverride;
   }
@@ -4183,7 +4500,26 @@
   world.setSpeedFxLevel(state.speedFxLevel);
   hud.syncSpeedFxButtons(state.speedFxLevel);
   hud.syncAiSimCollision(state.aiSimCollision);
+  applyEffectiveWeather(true);
   wireMultiplayerEvents();
+
+  window.__apexRenderStats = () =>
+    world && typeof world.getRenderInfo === 'function' ? world.getRenderInfo() : null;
+  window.__apexSetWeather = (preset) => {
+    const clean = sanitizeWeatherPreset(preset);
+    state.weatherPreset = state.mode === 'time_attack' ? 'track' : clean;
+    try {
+      localStorage.setItem(WEATHER_STORAGE_KEY, state.weatherPreset);
+    } catch (e) {
+      console.warn('[ApexGP] failed to save weather preset:', e && e.message || e);
+    }
+    if (isMultiplayerMode() && ApexGP.Multiplayer && ApexGP.Multiplayer.isHost && ApexGP.Multiplayer.isHost()) {
+      ApexGP.Multiplayer.updateSettings({ weather: state.weatherPreset });
+    }
+    applyEffectiveWeather(true);
+    return getEffectiveWeather();
+  };
+
   if (hud.syncDriverNicknameUI) hud.syncDriverNicknameUI();
   const inviteRoomCode = ApexGP.Multiplayer && ApexGP.Multiplayer.getRoomCodeFromUrl
     ? ApexGP.Multiplayer.getRoomCodeFromUrl()
@@ -4212,6 +4548,73 @@
   ) {
     hud.openNicknameModal({ required: true });
   }
+  // Unlock Web Audio cleanly on first pointer interaction (autoplay policy)
+  window.addEventListener('pointerdown', () => {
+    sound.unlock();
+  }, { passive: true });
+
+  // Fullscreen toggle synchronization (Title bar + Race HUD rail)
+  function isDocFullscreen() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+  function syncFullscreenButtons() {
+    const active = isDocFullscreen();
+    document.querySelectorAll('[data-fullscreen-toggle]').forEach((btn) => {
+      btn.classList.toggle('active', active);
+      const lbl = btn.querySelector('[data-fullscreen-lbl]');
+      if (lbl) {
+        lbl.textContent = active ? '창모드' : '전체화면';
+      } else {
+        btn.textContent = active ? '⛶ 창모드' : '⛶ 전체화면';
+      }
+      btn.title = active ? '전체화면 종료' : '전체화면 전환';
+    });
+  }
+  function toggleDocFullscreen() {
+    const docEl = document.documentElement;
+    if (isDocFullscreen()) {
+      const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+      if (typeof exitFn === 'function') {
+        try {
+          const p = exitFn.call(document);
+          if (p && typeof p.catch === 'function') {
+            p.catch((err) => console.warn('[ApexGP] exitFullscreen failed:', err && err.message || err));
+          }
+        } catch (err) {
+          console.warn('[ApexGP] exitFullscreen threw:', err && err.message || err);
+        }
+      }
+    } else {
+      const reqFn = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+      if (typeof reqFn === 'function') {
+        try {
+          const p = reqFn.call(docEl);
+          if (p && typeof p.catch === 'function') {
+            p.catch((err) => console.warn('[ApexGP] requestFullscreen failed:', err && err.message || err));
+          }
+        } catch (err) {
+          console.warn('[ApexGP] requestFullscreen threw:', err && err.message || err);
+        }
+      }
+    }
+  }
+  document.querySelectorAll('[data-fullscreen-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      toggleDocFullscreen();
+      btn.blur();
+    });
+  });
+  document.addEventListener('fullscreenchange', syncFullscreenButtons);
+  document.addEventListener('webkitfullscreenchange', syncFullscreenButtons);
+  syncFullscreenButtons();
+
+  // Refresh title lobby once async static save seed completes on first visit
+  window.addEventListener('apex-save-seeded', () => {
+    if (state.screen === 'title' && hud && hud.renderTitleLobby) {
+      hud.renderTitleLobby(state);
+    }
+  });
+
   syncCloudStudioConfig(true);
   publishGameSyncState('boot');
   requestAnimationFrame(loop);

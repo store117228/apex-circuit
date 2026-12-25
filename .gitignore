@@ -9,3 +9,4 @@ desktop.ini
 .aistudio/
 모바일 에이팩스 서킷/public/
 leaderboard-server/firebase-applet-config.json
+.qa-artifacts/

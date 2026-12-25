@@ -2,8 +2,79 @@
   'use strict';
 
   const ApexGP = (window.ApexGP = window.ApexGP || {});
-  const HUD_LAYOUT_STORAGE_KEY = 'apex_circuit_hud_layout_v4';
-  const HUD_USER_DEFAULT_KEY = 'apex_circuit_hud_user_default_v1';
+  const IS_MOBILE_HUD = !!(
+    typeof window !== 'undefined' &&
+    (window.APEX_MOBILE ||
+      window.ApexAndroidBridge ||
+      (window.matchMedia && window.matchMedia('(pointer: coarse)').matches))
+  );
+  const HUD_LAYOUT_STORAGE_KEY = IS_MOBILE_HUD
+    ? 'apex_circuit_hud_layout_mobile_v2'
+    : 'apex_circuit_hud_layout_v4';
+  const HUD_USER_DEFAULT_KEY = IS_MOBILE_HUD
+    ? 'apex_circuit_hud_user_default_mobile_v1'
+    : 'apex_circuit_hud_user_default_v1';
+  const HUD_MIN_SCALE = IS_MOBILE_HUD ? 0.34 : 0.55;
+  const HUD_MAX_SCALE = IS_MOBILE_HUD ? 1.45 : 1.95;
+  const MOBILE_DEFAULT_SCALES = {
+    timing: 0.70,
+    navmap: 0.62,
+    standings: 0.68,
+    unified: 0.60,
+    minimap: 0.52,
+    lap_banner: 0.68,
+    hud_toast: 0.78,
+    drift_gauge: 0.68,
+    mobile_cam: 1.0,
+    mobile_reset: 1.0
+  };
+  const HUD_WIDGET_LABELS = {
+    timing: '타이밍 바',
+    navmap: '레이더 맵',
+    standings: '순위 / 랩',
+    unified: '통합 계기판',
+    minimap: '전체 코스맵',
+    lap_banner: '랩 완주 팝업',
+    hud_toast: '알림 팝업',
+    drift_gauge: '드리프트 게이지',
+    mobile_cam: '시점 변경',
+    mobile_reset: '트랙 복귀'
+  };
+  const VALID_WEATHER_PRESETS = ['track', 'clear', 'sunset', 'night', 'rain'];
+  const _warnedHudKeys = new Set();
+
+  function warnHudOnce(tag, err) {
+    if (_warnedHudKeys.has(tag)) return;
+    _warnedHudKeys.add(tag);
+    if (typeof console !== 'undefined' && console.warn) {
+      console.warn(`[ApexGP.HUD] ${tag}:`, err && err.message ? err.message : err);
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function safeCssColor(val, fallback) {
+    const fb = fallback || '#38bdf8';
+    if (typeof val !== 'string') return fb;
+    const trimmed = val.trim();
+    if (/^#[0-9a-fA-F]{3,8}$/.test(trimmed)) return trimmed;
+    if (/^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/.test(trimmed)) {
+      return trimmed;
+    }
+    return fb;
+  }
+
+  function normalizeWeatherPreset(preset) {
+    const p = typeof preset === 'string' ? preset.trim().toLowerCase() : '';
+    return VALID_WEATHER_PRESETS.includes(p) ? p : 'track';
+  }
 
   function buildCarThumbSVG(car, paintHex) {
     const id = car.id || 'gtr';
@@ -560,7 +631,11 @@
         mpPaneHost: document.getElementById('mp-pane-host'),
         mpPaneJoin: document.getElementById('mp-pane-join'),
         mpEntryModeBtns: document.querySelectorAll('[data-mp-entry-mode]'),
+        weatherPresetRow: document.getElementById('weather-preset-row'),
+        weatherPresetBtns: document.querySelectorAll('#weather-preset-row [data-weather-preset]'),
+        weatherLockHint: document.getElementById('weather-lock-hint'),
         mpHostTrackSelect: document.getElementById('mp-host-track-select'),
+        mpHostWeather: document.getElementById('mp-host-weather'),
         mpHostLapsField: document.getElementById('mp-host-laps-field'),
         mpEntryLapsBtns: document.querySelectorAll('[data-mp-entry-laps]'),
         mpEntryGroupBtns: document.querySelectorAll('[data-mp-entry-group]'),
@@ -635,6 +710,38 @@
           tier
         });
       }
+      // Pooled crisp peripheral radial speedlines (> 155 km/h, zero per-frame allocations)
+      this._speedFxCrispRays = [];
+      const crispTotal = 28;
+      for (let i = 0; i < crispTotal; i++) {
+        const u = (i + 0.5) / crispTotal;
+        this._speedFxCrispRays.push({
+          angle: -Math.PI * 1.18 + u * (Math.PI * 1.36) + (Math.random() - 0.5) * 0.05,
+          phase: Math.random(),
+          speed: 2.8 + Math.random() * 1.8,
+          len: 0.08 + Math.random() * 0.11,
+          bright: i % 3 === 0 ? 1 : 0,
+          radBias: (Math.random() - 0.5) * 0.06
+        });
+      }
+      // Pooled raindrop lens streaks (subtle 2D glass streaks in 'rain', zero per-frame allocations)
+      this._rainLensStreaks = [];
+      const rainTotal = 28;
+      for (let i = 0; i < rainTotal; i++) {
+        this._rainLensStreaks.push({
+          u: Math.random(),
+          v: Math.random(),
+          speed: 0.95 + Math.random() * 0.85,
+          len: 26 + Math.random() * 34,
+          thick: 0.9 + Math.random() * 0.9,
+          bright: i % 3 === 0 ? 1 : 0
+        });
+      }
+      this._weatherPreset = 'track';
+      this._effectiveWeather = 'track';
+      this._currentMode = 'race';
+      this._mpEntryWeather = 'track';
+      this._standingsRowPool = [];
       this.speedFxActivePrev = false;
       this.lowSpecMode = false;
       this._lowSpecHudAccum = 0;
@@ -715,6 +822,7 @@
         const parsed = JSON.parse(raw);
         return parsed && typeof parsed === 'object' ? parsed : {};
       } catch (e) {
+        warnHudOnce('loadHudLayout', e);
         return {};
       }
     }
@@ -722,31 +830,62 @@
     saveHudLayout() {
       try {
         localStorage.setItem(HUD_LAYOUT_STORAGE_KEY, JSON.stringify(this.hudLayout || {}));
-      } catch (e) {}
+      } catch (e) {
+        warnHudOnce('saveHudLayout', e);
+      }
+    }
+
+    getDefaultWidgetScale(id) {
+      if (IS_MOBILE_HUD && id && MOBILE_DEFAULT_SCALES[id] !== undefined) {
+        return MOBILE_DEFAULT_SCALES[id];
+      }
+      return 1;
     }
 
     clampWidgetRect(el, left, top, scale) {
-      const s = Math.max(0.55, Math.min(1.95, scale || 1));
+      const s = Math.max(HUD_MIN_SCALE, Math.min(HUD_MAX_SCALE, scale || 1));
       const baseW = el.offsetWidth || 180;
       const baseH = el.offsetHeight || 120;
-      const maxScaleW = Math.max(0.6, (window.innerWidth - 16) / Math.max(baseW, 1));
-      const maxScaleH = Math.max(0.6, (window.innerHeight - 16) / Math.max(baseH, 1));
+      const maxScaleW = Math.max(HUD_MIN_SCALE, (window.innerWidth - 12) / Math.max(baseW, 1));
+      const maxScaleH = Math.max(HUD_MIN_SCALE, (window.innerHeight - 12) / Math.max(baseH, 1));
       const effScale = Math.min(s, maxScaleW, maxScaleH);
       const scaledW = baseW * effScale;
       const scaledH = baseH * effScale;
-      const clampedLeft = Math.max(6, Math.min(window.innerWidth - scaledW - 6, left));
-      const clampedTop = Math.max(6, Math.min(window.innerHeight - scaledH - 6, top));
-      return {
+      const clampedLeft = Math.max(4, Math.min(window.innerWidth - scaledW - 4, left));
+      const clampedTop = Math.max(4, Math.min(window.innerHeight - scaledH - 4, top));
+      const res = {
         left: Math.round(clampedLeft),
         top: Math.round(clampedTop),
         scale: Number(effScale.toFixed(3))
       };
+      if (el && el.dataset && el.dataset.hudWidget === 'drift_gauge') {
+        const centerX = clampedLeft + scaledW * 0.5;
+        const side = centerX > window.innerWidth * 0.5 ? 'right' : 'left';
+        const rawInset = side === 'right' ? window.innerWidth - scaledW - clampedLeft : clampedLeft;
+        const maxInset = Math.max(4, window.innerWidth * 0.5 - scaledW * 0.5);
+        res.edgeInset = Math.round(Math.max(4, Math.min(maxInset, rawInset)));
+        res.editSide = side;
+      }
+      return res;
     }
 
     applyWidgetLayout(el, cfg) {
       if (!el || !cfg) return;
       el.classList.add('hud-positioned');
-      el.style.left = `${cfg.left}px`;
+      let effLeft = cfg.left;
+      if (el.dataset && el.dataset.hudWidget === 'drift_gauge' && isFinite(cfg.edgeInset)) {
+        const scaledW = (el.offsetWidth || 176) * (cfg.scale || 1);
+        const side = el.classList.contains('hud-dragging')
+          ? (cfg.editSide || this.lastDriftGaugeSide || 'left')
+          : (this.lastDriftGaugeSide || cfg.editSide || 'left');
+        if (!el.classList.contains('hud-dragging')) {
+          effLeft =
+            side === 'right'
+              ? Math.max(4, Math.min(window.innerWidth - scaledW - 4, Math.round(window.innerWidth - scaledW - cfg.edgeInset)))
+              : Math.max(4, Math.min(window.innerWidth - scaledW - 4, Math.round(cfg.edgeInset)));
+        }
+      }
+      el.style.left = `${effLeft}px`;
       el.style.top = `${cfg.top}px`;
       el.style.right = 'auto';
       el.style.bottom = 'auto';
@@ -755,15 +894,24 @@
     }
 
     applyAllHudLayouts() {
-      if (!this.el.hudWidgets || !this.el.raceHud) return;
+      if (!this.el.raceHud) return;
+      if (this._bindSingleHudWidget) {
+        const nodes = document.querySelectorAll('[data-hud-widget], [data-hud-id]');
+        this.el.hudWidgets = nodes;
+        nodes.forEach((el) => this._bindSingleHudWidget(el));
+      }
+      if (!this.el.hudWidgets) return;
       if (this.el.raceHud.classList.contains('hidden')) return;
 
       this.el.hudWidgets.forEach((el) => {
         if (el.offsetWidth === 0 && el.offsetHeight === 0) return;
-        const id = el.dataset.hudWidget;
+        const id = el.dataset.hudWidget || el.dataset.hudId;
         const saved = id ? this.hudLayout[id] : null;
         if (saved && isFinite(saved.left) && isFinite(saved.top)) {
           const clamped = this.clampWidgetRect(el, saved.left, saved.top, saved.scale || 1);
+          if (id === 'drift_gauge' && isFinite(saved.edgeInset)) {
+            clamped.edgeInset = saved.edgeInset;
+          }
           this.hudLayout[id] = clamped;
           this.applyWidgetLayout(el, clamped);
         }
@@ -777,6 +925,7 @@
         const parsed = JSON.parse(raw);
         return parsed && typeof parsed === 'object' ? parsed : null;
       } catch (e) {
+        warnHudOnce('loadUserDefaultHudLayout', e);
         return null;
       }
     }
@@ -785,7 +934,9 @@
       this.saveHudLayout();
       try {
         localStorage.setItem(HUD_USER_DEFAULT_KEY, JSON.stringify(this.hudLayout || {}));
-      } catch (e) {}
+      } catch (e) {
+        warnHudOnce('saveCurrentAsUserDefault', e);
+      }
       if (this.cb.onSaveDriveDefaults) {
         this.cb.onSaveDriveDefaults();
       }
@@ -825,11 +976,191 @@
       try {
         localStorage.removeItem(HUD_LAYOUT_STORAGE_KEY);
         if (forceFactory) localStorage.removeItem(HUD_USER_DEFAULT_KEY);
-      } catch (e) {}
+      } catch (e) {
+        warnHudOnce('resetHudLayout', e);
+      }
       if (this.cb.onRestoreDriveDefaults) {
         this.cb.onRestoreDriveDefaults(true);
       }
       this.showToast('↺ HUD 위치 · 상세 계측 · 주행 세팅이 순정 기본값으로 초기화되었습니다', 2.8);
+    }
+
+    _ensureMobileHudInspector() {
+      if (!IS_MOBILE_HUD || !this.el.raceHud) return null;
+      if (this._mobileInspectorBar) return this._mobileInspectorBar;
+
+      const bar = document.createElement('div');
+      bar.id = 'mobile-hud-editor-bar';
+      bar.className = 'mobile-hud-editor-bar hidden';
+      bar.innerHTML =
+        '<div class="mhe-head" id="mhe-drag-handle" title="드래그해 편집 바 이동">' +
+          '<span class="mhe-grip" aria-hidden="true">⋮⋮</span>' +
+          '<span class="mhe-badge">HUD</span>' +
+          '<strong id="mhe-widget-name" class="mhe-name">위젯을 탭해 선택</strong>' +
+          '<span id="mhe-scale-val" class="mhe-pct">100%</span>' +
+        '</div>' +
+        '<div class="mhe-scale-row">' +
+          '<button type="button" id="mhe-scale-minus" class="mhe-step-btn" aria-label="크기 축소">−</button>' +
+          '<input type="range" id="mhe-scale-slider" class="mhe-slider" min="34" max="145" step="1" value="60" aria-label="위젯 크기 조절" />' +
+          '<button type="button" id="mhe-scale-plus" class="mhe-step-btn" aria-label="크기 확대">+</button>' +
+        '</div>' +
+        '<div class="mhe-actions">' +
+          '<button type="button" id="mhe-reset-btn" class="mhe-act-btn">↺ 기본</button>' +
+          '<button type="button" id="mhe-save-btn" class="mhe-act-btn primary">💾 저장</button>' +
+          '<button type="button" id="mhe-done-btn" class="mhe-act-btn done">✓ 완료</button>' +
+        '</div>';
+
+      bar.addEventListener('pointerdown', (e) => e.stopPropagation());
+      this.el.raceHud.appendChild(bar);
+
+      // Make the compact HUD editor bar draggable anywhere on screen
+      const dragHandle = bar.querySelector('#mhe-drag-handle');
+      if (dragHandle) {
+        let barDrag = null;
+        dragHandle.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 && e.pointerType === 'mouse') return;
+          e.preventDefault();
+          e.stopPropagation();
+          const rect = bar.getBoundingClientRect();
+          bar.style.left = `${Math.round(rect.left)}px`;
+          bar.style.top = `${Math.round(rect.top)}px`;
+          bar.style.bottom = 'auto';
+          bar.style.transform = 'none';
+          bar.classList.add('mhe-dragging');
+          barDrag = {
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            origLeft: rect.left,
+            origTop: rect.top,
+            w: rect.width,
+            h: rect.height
+          };
+          try {
+            if (dragHandle.setPointerCapture) dragHandle.setPointerCapture(e.pointerId);
+          } catch (err) {}
+        });
+        dragHandle.addEventListener('pointermove', (e) => {
+          if (!barDrag || e.pointerId !== barDrag.pointerId) return;
+          const nextL = Math.max(4, Math.min(window.innerWidth - barDrag.w - 4, barDrag.origLeft + (e.clientX - barDrag.startX)));
+          const nextT = Math.max(4, Math.min(window.innerHeight - barDrag.h - 4, barDrag.origTop + (e.clientY - barDrag.startY)));
+          bar.style.left = `${Math.round(nextL)}px`;
+          bar.style.top = `${Math.round(nextT)}px`;
+        });
+        const endBarDrag = (e) => {
+          if (!barDrag || (e.pointerId !== undefined && e.pointerId !== barDrag.pointerId)) return;
+          bar.classList.remove('mhe-dragging');
+          try {
+            if (dragHandle.hasPointerCapture && dragHandle.hasPointerCapture(barDrag.pointerId)) {
+              dragHandle.releasePointerCapture(barDrag.pointerId);
+            }
+          } catch (err) {}
+          barDrag = null;
+        };
+        dragHandle.addEventListener('pointerup', endBarDrag);
+        dragHandle.addEventListener('pointercancel', endBarDrag);
+      }
+      this._mobileInspectorBar = bar;
+      this._mheNameEl = bar.querySelector('#mhe-widget-name');
+      this._mheValEl = bar.querySelector('#mhe-scale-val');
+      this._mheSliderEl = bar.querySelector('#mhe-scale-slider');
+
+      const applyScaleFromInspector = (nextScale) => {
+        const el = this._selectedHudWidgetEl;
+        if (!el) return;
+        const id = el.dataset.hudWidget;
+        const rect = el.getBoundingClientRect();
+        const curCfg = id && this.hudLayout[id];
+        const baseLeft = curCfg ? curCfg.left : rect.left;
+        const baseTop = curCfg ? curCfg.top : rect.top;
+        const clamped = this.clampWidgetRect(el, baseLeft, baseTop, nextScale);
+        this.applyWidgetLayout(el, clamped);
+        if (id) {
+          this.hudLayout[id] = clamped;
+          this.saveHudLayout();
+        }
+        this._syncMobileHudInspector();
+      };
+
+      if (this._mheSliderEl) {
+        this._mheSliderEl.addEventListener('input', () => {
+          applyScaleFromInspector(Number(this._mheSliderEl.value) / 100);
+        });
+      }
+      const minusBtn = bar.querySelector('#mhe-scale-minus');
+      const plusBtn = bar.querySelector('#mhe-scale-plus');
+      if (minusBtn) {
+        minusBtn.addEventListener('click', () => {
+          const cur = Number(this._mheSliderEl ? this._mheSliderEl.value : 60) / 100;
+          applyScaleFromInspector(cur - 0.05);
+        });
+      }
+      if (plusBtn) {
+        plusBtn.addEventListener('click', () => {
+          const cur = Number(this._mheSliderEl ? this._mheSliderEl.value : 60) / 100;
+          applyScaleFromInspector(cur + 0.05);
+        });
+      }
+      const resetBtn = bar.querySelector('#mhe-reset-btn');
+      if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+          this.resetHudLayout(true);
+          this._syncMobileHudInspector();
+        });
+      }
+      const saveBtn = bar.querySelector('#mhe-save-btn');
+      if (saveBtn) {
+        saveBtn.addEventListener('click', () => {
+          this.saveCurrentAsUserDefault();
+        });
+      }
+      const doneBtn = bar.querySelector('#mhe-done-btn');
+      if (doneBtn) {
+        doneBtn.addEventListener('click', () => {
+          this.toggleHudEditMode(false);
+        });
+      }
+      return bar;
+    }
+
+    _selectHudWidget(el) {
+      if (this.el.hudWidgets) {
+        this.el.hudWidgets.forEach((w) => w.classList.remove('hud-selected'));
+      }
+      this._selectedHudWidgetEl = el || null;
+      if (el) {
+        el.classList.add('hud-selected');
+      }
+      this._syncMobileHudInspector();
+    }
+
+    _syncMobileHudInspector() {
+      if (!IS_MOBILE_HUD) return;
+      const bar = this._ensureMobileHudInspector();
+      if (!bar) return;
+      bar.classList.toggle('hidden', !this.hudEditMode);
+      if (!this.hudEditMode) return;
+
+      const el = this._selectedHudWidgetEl;
+      if (!el) {
+        if (this._mheNameEl) this._mheNameEl.textContent = '위젯을 탭해 선택 · 드래그 이동';
+        if (this._mheValEl) this._mheValEl.textContent = '--%';
+        if (this._mheSliderEl) this._mheSliderEl.disabled = true;
+        return;
+      }
+      const id = el.dataset.hudWidget || el.dataset.hudId;
+      const scale =
+        (id && this.hudLayout[id] && this.hudLayout[id].scale) ||
+        this.getDefaultWidgetScale(id);
+      const pct = Math.round(scale * 100);
+      if (this._mheNameEl) {
+        this._mheNameEl.textContent = HUD_WIDGET_LABELS[id] || el.dataset.hudLabel || id || 'HUD 위젯';
+      }
+      if (this._mheValEl) this._mheValEl.textContent = `${pct}%`;
+      if (this._mheSliderEl) {
+        this._mheSliderEl.disabled = false;
+        this._mheSliderEl.value = String(Math.max(34, Math.min(145, pct)));
+      }
     }
 
     toggleHudEditMode(force, silent) {
@@ -844,23 +1175,48 @@
         if (this.el.lapBanner && this.lapBannerTimer <= 0) {
           if (this.el.lapBannerTag) this.el.lapBannerTag.textContent = 'LAP 1 COMPLETE · 위치 편집';
           if (this.el.lapBannerTime) this.el.lapBannerTime.textContent = '01:02.345';
-          if (this.el.lapBannerSub) this.el.lapBannerSub.textContent = '드래그: 이동 · 휠: 크기 · 💾 저장으로 기본값 보관';
+          if (this.el.lapBannerSub) {
+            this.el.lapBannerSub.textContent = IS_MOBILE_HUD
+              ? '드래그: 이동 · 하단 바/두 손가락 핀치: 크기 조절'
+              : '드래그: 이동 · 휠: 크기 · 💾 저장으로 기본값 보관';
+          }
           if (this.el.lapBannerActions) this.el.lapBannerActions.classList.add('hidden');
           this.el.lapBanner.classList.remove('is-best', 'is-final');
         }
         if (this.el.toast) {
           if (!this.el.toast.textContent || this.el.toast.classList.contains('hidden')) {
-            this.el.toast.textContent = '⏱️ 0-100 · HUD 알림 팝업 (드래그 이동 · 휠 크기 조절)';
+            this.el.toast.textContent = IS_MOBILE_HUD
+              ? '⏱️ 알림 팝업 (드래그 이동 · 슬라이더/핀치 크기)'
+              : '⏱️ 0-100 · HUD 알림 팝업 (드래그 이동 · 휠 크기 조절)';
           }
           this.el.toast.classList.remove('hidden');
         }
         this.applyAllHudLayouts();
+        this.drawDriftGauge(null);
+        if (IS_MOBILE_HUD) {
+          const defaultSel =
+            this._selectedHudWidgetEl ||
+            document.getElementById('hud-widget-unified') ||
+            (this.el.hudWidgets && this.el.hudWidgets[0]);
+          this._selectHudWidget(defaultSel);
+        }
         if (!silent) {
-          this.showToast('HUD 편집 모드: 0-100·알림/랩 팝업 포함 드래그 이동 · 휠 크기 조절 · [💾 저장] 보관', 3.6);
+          this.showToast(
+            IS_MOBILE_HUD
+              ? 'HUD 편집: 위젯을 탭/드래그해 이동하고 하단 슬라이더나 두 손가락으로 크기 조절'
+              : 'HUD 편집 모드: 0-100·알림/랩 팝업 포함 드래그 이동 · 휠 크기 조절 · [💾 저장] 보관',
+            3.6
+          );
         }
       } else {
+        if (IS_MOBILE_HUD) {
+          this._selectHudWidget(null);
+        }
         if (this.el.lapBanner && this.lapBannerTimer <= 0) {
           this.el.lapBanner.classList.add('hidden');
+        }
+        if (this.el.driftGaugeWrap && !this._lastDriftActive) {
+          this.el.driftGaugeWrap.classList.remove('visible');
         }
         this.saveHudLayout();
         if (!silent) {
@@ -892,8 +1248,33 @@
       if (!this.el.hudWidgets || this.el.hudWidgets.length === 0) return;
 
       let activeDrag = null;
+      let activePinch = null;
+      const widgetPointers = new Map();
 
       const onPointerMove = (e) => {
+        if (activePinch && widgetPointers.has(e.pointerId)) {
+          widgetPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          const pts = Array.from(widgetPointers.values());
+          if (pts.length >= 2) {
+            const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+            const ratio = dist / Math.max(12, activePinch.startDist);
+            const nextScale = Math.max(
+              HUD_MIN_SCALE,
+              Math.min(HUD_MAX_SCALE, activePinch.startScale * ratio)
+            );
+            const next = this.clampWidgetRect(
+              activePinch.el,
+              activePinch.startLeft,
+              activePinch.startTop,
+              nextScale
+            );
+            activePinch.latestCfg = next;
+            this.applyWidgetLayout(activePinch.el, next);
+            this._syncMobileHudInspector();
+          }
+          return;
+        }
+
         if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
         const dx = e.clientX - activeDrag.startClientX;
         const dy = e.clientY - activeDrag.startClientY;
@@ -905,11 +1286,11 @@
             activeDrag.baseW * activeDrag.baseW + activeDrag.baseH * activeDrag.baseH
           );
           const deltaScale = ((dx * activeDrag.baseW + dy * activeDrag.baseH) / denom) * 1.25;
-          const targetScale = Math.max(0.6, Math.min(1.9, activeDrag.startScale + deltaScale));
+          const targetScale = Math.max(HUD_MIN_SCALE, Math.min(HUD_MAX_SCALE, activeDrag.startScale + deltaScale));
           const newW = activeDrag.baseW * targetScale;
           const newH = activeDrag.baseH * targetScale;
-          const adjLeft = Math.min(activeDrag.startLeft, window.innerWidth - newW - 8);
-          const adjTop = Math.min(activeDrag.startTop, window.innerHeight - newH - 8);
+          const adjLeft = Math.min(activeDrag.startLeft, window.innerWidth - newW - 6);
+          const adjTop = Math.min(activeDrag.startTop, window.innerHeight - newH - 6);
           next = this.clampWidgetRect(
             activeDrag.el,
             adjLeft,
@@ -930,6 +1311,18 @@
       };
 
       const onPointerEnd = (e) => {
+        if (e.pointerId !== undefined) {
+          widgetPointers.delete(e.pointerId);
+        }
+        if (activePinch && widgetPointers.size < 2) {
+          const pDone = activePinch;
+          activePinch = null;
+          pDone.el.classList.remove('hud-resizing');
+          if (pDone.id && pDone.latestCfg) {
+            this.hudLayout[pDone.id] = pDone.latestCfg;
+            this.saveHudLayout();
+          }
+        }
         if (!activeDrag || (e.pointerId !== undefined && e.pointerId !== activeDrag.pointerId)) {
           return;
         }
@@ -943,6 +1336,10 @@
         } catch (err) {}
 
         if (finished.id && finished.latestCfg) {
+          if (finished.id === 'drift_gauge' && finished.latestCfg.editSide) {
+            this.lastDriftGaugeSide = finished.latestCfg.editSide;
+            this.drawDriftGauge(null);
+          }
           this.hudLayout[finished.id] = finished.latestCfg;
           this.saveHudLayout();
         }
@@ -953,21 +1350,66 @@
       window.addEventListener('pointercancel', onPointerEnd);
       window.addEventListener('resize', () => this.applyAllHudLayouts());
 
-      this.el.hudWidgets.forEach((el) => {
-        const id = el.dataset.hudWidget;
+      this._bindSingleHudWidget = (el) => {
+        if (!el || el._hudWidgetBound) return;
+        const id = el.dataset.hudWidget || el.dataset.hudId;
+        if (!id) return;
+        if (!el.dataset.hudWidget) el.dataset.hudWidget = id;
+        el._hudWidgetBound = true;
+
+        // Suppress normal button clicks while dragging/selecting widgets in HUD Edit Mode
+        el.addEventListener(
+          'click',
+          (e) => {
+            if (this.hudEditMode) {
+              e.preventDefault();
+              e.stopImmediatePropagation();
+            }
+          },
+          true
+        );
+
         el.addEventListener('pointerdown', (e) => {
-          if (e.button !== 0) return;
-          if ((id === 'lap_banner' || id === 'hud_toast') && !this.hudEditMode) return;
+          if (e.button !== 0 && e.pointerType === 'mouse') return;
+          if (IS_MOBILE_HUD && !this.hudEditMode) return;
+          if ((id === 'lap_banner' || id === 'hud_toast' || id === 'drift_gauge') && !this.hudEditMode) return;
           e.preventDefault();
 
-          const isResize = false;
           const rect = el.getBoundingClientRect();
           const baseW = el.offsetWidth || rect.width || 180;
           const baseH = el.offsetHeight || rect.height || 120;
-          const curScale = (id && this.hudLayout[id] && this.hudLayout[id].scale) || 1;
+          const curScale =
+            (id && this.hudLayout[id] && this.hudLayout[id].scale) ||
+            this.getDefaultWidgetScale(id);
           const initialCfg = this.clampWidgetRect(el, rect.left, rect.top, curScale);
           this.applyWidgetLayout(el, initialCfg);
+          if (id) {
+            this.hudLayout[id] = initialCfg;
+          }
 
+          if (IS_MOBILE_HUD) {
+            this._selectHudWidget(el);
+            widgetPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (widgetPointers.size >= 2) {
+              activeDrag = null;
+              const pts = Array.from(widgetPointers.values());
+              const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+              el.classList.remove('hud-dragging');
+              el.classList.add('hud-resizing');
+              activePinch = {
+                id,
+                el,
+                startDist: Math.max(12, dist),
+                startLeft: initialCfg.left,
+                startTop: initialCfg.top,
+                startScale: initialCfg.scale,
+                latestCfg: initialCfg
+              };
+              return;
+            }
+          }
+
+          const isResize = false;
           el.classList.add('hud-dragging');
           if (isResize) el.classList.add('hud-resizing');
 
@@ -1000,9 +1442,11 @@
             const rect = el.getBoundingClientRect();
             const baseW = el.offsetWidth || rect.width || 180;
             const baseH = el.offsetHeight || rect.height || 120;
-            const curScale = (id && this.hudLayout[id] && this.hudLayout[id].scale) || 1;
+            const curScale =
+              (id && this.hudLayout[id] && this.hudLayout[id].scale) ||
+              this.getDefaultWidgetScale(id);
             const step = e.deltaY < 0 ? 0.08 : -0.08;
-            const nextScale = Math.max(0.55, Math.min(1.95, curScale + step));
+            const nextScale = Math.max(HUD_MIN_SCALE, Math.min(HUD_MAX_SCALE, curScale + step));
             const newW = baseW * nextScale;
             const newH = baseH * nextScale;
             const adjLeft = Math.min(rect.left, window.innerWidth - newW - 8);
@@ -1019,9 +1463,17 @@
           },
           { passive: false }
         );
-      });
+      };
 
-      this.applyAllHudLayouts();
+      this.refreshHudWidgets = () => {
+        const nodes = document.querySelectorAll('[data-hud-widget], [data-hud-id]');
+        this.el.hudWidgets = nodes;
+        nodes.forEach((el) => this._bindSingleHudWidget(el));
+        this.applyAllHudLayouts();
+      };
+
+      this.refreshHudWidgets();
+      window.addEventListener('DOMContentLoaded', () => this.refreshHudWidgets());
     }
 
     bindStaticEvents() {
@@ -1408,7 +1860,7 @@
       // ================= RECORDS HALL MODAL CONTROLS (v20.0) =================
       const ADMIN_PIN_SESSION_KEY = 'apex_admin_records_pin_v1';
       this._getAdminPin = () => {
-        try { return (sessionStorage.getItem(ADMIN_PIN_SESSION_KEY) || '').trim(); } catch (e) { return ''; }
+        try { return (sessionStorage.getItem(ADMIN_PIN_SESSION_KEY) || '').trim(); } catch (e) { warnHudOnce('readAdminPin', e); return ''; }
       };
       this.recState = {
         tab: 'leaderboard',
@@ -1480,7 +1932,9 @@
         if (this.el.recFootDriveRow) this.el.recFootDriveRow.classList.toggle('hidden', !inRacePause);
         if (this.el.recResumeBtn) {
           this.el.recResumeBtn.classList.toggle('hidden', !inRacePause);
-          this.el.recResumeBtn.textContent = inMp ? '▶ 주행 계속 (Esc)' : '▶ 주행 재개 (3·2·1 · Esc)';
+          this.el.recResumeBtn.textContent = inMp
+            ? (window.APEX_MOBILE ? '▶ 주행 계속' : '▶ 주행 계속 (Esc)')
+            : (window.APEX_MOBILE ? '▶ 주행 재개 (3·2·1)' : '▶ 주행 재개 (3·2·1 · Esc)');
         }
         if (this.el.recTaResultBtn) this.el.recTaResultBtn.classList.toggle('hidden', !(inRacePause && this.recState.canShowTaResult));
         if (this.el.recMpLobbyBtn) this.el.recMpLobbyBtn.classList.toggle('hidden', !(inRacePause && isMpHost));
@@ -1491,9 +1945,15 @@
             : '🏠 차고로 이동';
         }
         if (this.el.recFootHint) {
-          this.el.recFootHint.textContent = inRacePause
-            ? (inMp ? 'Esc: 주행 계속 · 전원 로비 소환/방 나가기는 버튼 클릭' : 'Esc: 주행 재개 (3·2·1) · 차고 이동은 버튼 클릭')
-            : '기록은 브라우저 및 글로벌 랭킹 서버에 저장됩니다 · Esc 닫기';
+          if (window.APEX_MOBILE) {
+            this.el.recFootHint.textContent = inRacePause
+              ? (inMp ? '뒤로가기 또는 ✕ 버튼으로 주행 계속' : '뒤로가기 또는 ✕ 버튼으로 주행 재개 (3·2·1)')
+              : '기록은 기기 및 글로벌 랭킹 서버에 자동 저장됩니다';
+          } else {
+            this.el.recFootHint.textContent = inRacePause
+              ? (inMp ? 'Esc: 주행 계속 · 전원 로비 소환/방 나가기는 버튼 클릭' : 'Esc: 주행 재개 (3·2·1) · 차고 이동은 버튼 클릭')
+              : '기록은 브라우저 및 글로벌 랭킹 서버에 저장됩니다 · Esc 닫기';
+          }
         }
         this._populateRecordSelects();
         this.renderRecordsModal();
@@ -1664,7 +2124,9 @@
             try {
               localStorage.setItem('apex_circuit_mp_nickname_v1', clean);
               localStorage.setItem('apex_circuit_nick_onboarded_v1', '1');
-            } catch (err) {}
+            } catch (err) {
+              warnHudOnce('saveNickOnboard', err);
+            }
           }
           this.closeNicknameModal();
           this.showToast(`🏁 드라이버 등록: ${clean}`);
@@ -1742,7 +2204,7 @@
       };
       this.isAdminPinModalOpen = () => !!(this.el.adminPinModal && !this.el.adminPinModal.classList.contains('hidden'));
       this._clearAdminMode = () => {
-        try { sessionStorage.removeItem(ADMIN_PIN_SESSION_KEY); } catch (e) {}
+        try { sessionStorage.removeItem(ADMIN_PIN_SESSION_KEY); } catch (e) { warnHudOnce('clearAdminPin', e); }
         this.recState.adminMode = false;
       };
       if (this.el.recAdminBtn) {
@@ -1787,7 +2249,7 @@
           ApexGP.Leaderboard.verifyAdminPasscode(pin).then((res) => {
             if (this.el.adminPinSubmit) this.el.adminPinSubmit.disabled = false;
             if (res && res.ok) {
-              try { sessionStorage.setItem(ADMIN_PIN_SESSION_KEY, pin); } catch (err) {}
+              try { sessionStorage.setItem(ADMIN_PIN_SESSION_KEY, pin); } catch (err) { warnHudOnce('saveAdminPin', err); }
               this.recState.adminMode = true;
               this.recState.lbScope = 'global';
               this.closeAdminPinModal();
@@ -1865,11 +2327,14 @@
       this.activeOptionsTab = 'audio';
       this.setSettingsTab = (tabName) => {
         let target = tabName === 'graphics' || tabName === 'data' ? tabName : 'audio';
-        if (target === 'data' && this.el.optTabBtns) {
-          const dataBtn = Array.from(this.el.optTabBtns).find((b) => b.dataset.optTab === 'data');
-          if (dataBtn && window.getComputedStyle && window.getComputedStyle(dataBtn).display === 'none') {
-            target = 'graphics';
-          }
+        if (target === 'data') {
+          const dataBtn = this.el.optTabBtns
+            ? Array.from(this.el.optTabBtns).find((b) => b.dataset.optTab === 'data')
+            : null;
+          const hiddenOnMobile =
+            IS_MOBILE_HUD ||
+            (dataBtn && window.getComputedStyle && window.getComputedStyle(dataBtn).display === 'none');
+          if (hiddenOnMobile) target = 'graphics';
         }
         this.activeOptionsTab = target;
         if (this.el.volModalCard) {
@@ -1970,6 +2435,18 @@
         this.el.speedFxBtns.forEach((btn) => {
           btn.addEventListener('click', () => {
             if (this.cb.onSelectSpeedFx) this.cb.onSelectSpeedFx(btn.dataset.speedFx);
+            btn.blur();
+          });
+        });
+      }
+      if (this.el.weatherPresetBtns && this.el.weatherPresetBtns.length > 0) {
+        this.el.weatherPresetBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (btn.disabled || this._currentMode === 'time_attack') return;
+            const preset = normalizeWeatherPreset(btn.dataset.weatherPreset);
+            this._weatherPreset = preset;
+            this.syncWeatherUI(preset, this._currentMode);
+            if (this.cb.onWeatherChange) this.cb.onWeatherChange(preset);
             btn.blur();
           });
         });
@@ -2096,12 +2573,30 @@
     }
 
     _escapeHtml(str) {
-      return String(str == null ? '' : str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+      return escapeHtml(str);
+    }
+
+    syncWeatherUI(preset, mode) {
+      const normPreset = normalizeWeatherPreset(preset || this._weatherPreset || 'track');
+      if (mode) this._currentMode = mode;
+      this._weatherPreset = normPreset;
+      const locked = this._currentMode === 'time_attack';
+      const activePreset = locked ? 'track' : normPreset;
+
+      if (this.el.weatherPresetRow) {
+        this.el.weatherPresetRow.classList.toggle('is-locked', locked);
+      }
+      if (this.el.weatherPresetBtns) {
+        this.el.weatherPresetBtns.forEach((btn) => {
+          const val = btn.dataset.weatherPreset;
+          btn.disabled = locked;
+          btn.classList.toggle('active', val === activePreset);
+        });
+      }
+      if (this.el.weatherLockHint) {
+        this.el.weatherLockHint.textContent = locked ? '타임어택: 기본 드라이 고정' : '';
+        this.el.weatherLockHint.classList.toggle('is-locked', locked);
+      }
     }
 
     getMultiplayerNickname() {
@@ -2112,13 +2607,17 @@
       } else {
         try {
           nick = (localStorage.getItem(storageKey) || '').trim().slice(0, 16);
-        } catch (e) {}
+        } catch (e) {
+          warnHudOnce('readMpNickname', e);
+        }
       }
       if (!nick) {
         nick = 'RACER-' + String(Math.floor(1000 + Math.random() * 9000));
         try {
           localStorage.setItem(storageKey, nick);
-        } catch (e) {}
+        } catch (e) {
+          warnHudOnce('writeMpNickname', e);
+        }
       }
       if (this.el.mpNicknameInput && this.el.mpNicknameInput.value !== nick) {
         this.el.mpNicknameInput.value = nick;
@@ -2209,8 +2708,10 @@
       const activeNorm = String(activeHex || '').toLowerCase();
       wrap.innerHTML = unique
         .map(
-          (hex) =>
-            `<button type="button" class="mp-paint-btn${hex === activeNorm ? ' active' : ''}" data-mp-paint="${hex}" style="background:${hex}" title="${hex}"></button>`
+          (hex) => {
+            const safeHex = escapeHtml(safeCssColor(hex, '#38bdf8'));
+            return `<button type="button" class="mp-paint-btn${hex === activeNorm ? ' active' : ''}" data-mp-paint="${safeHex}" style="background:${safeHex}" title="${safeHex}"></button>`;
+          }
         )
         .join('');
       wrap.querySelectorAll('[data-mp-paint]').forEach((btn) => {
@@ -2348,7 +2849,9 @@
           if (v) {
             try {
               localStorage.setItem('apex_circuit_mp_nickname_v1', v);
-            } catch (e) {}
+            } catch (e) {
+              warnHudOnce('saveMpNicknameInput', e);
+            }
           }
         });
       }
@@ -2414,6 +2917,18 @@
         });
       }
 
+      if (this.el.mpHostWeather) {
+        this.el.mpHostWeather.addEventListener('change', () => {
+          const weather = normalizeWeatherPreset(this.el.mpHostWeather.value);
+          this._mpEntryWeather = weather;
+          const inRoom = !!(ApexGP.Multiplayer && ApexGP.Multiplayer.isInRoom());
+          const isHost = !!(ApexGP.Multiplayer && ApexGP.Multiplayer.isHost && ApexGP.Multiplayer.isHost());
+          if (inRoom && isHost && !this.el.mpHostWeather.disabled && this.cb.onMpUpdateSettings) {
+            this.cb.onMpUpdateSettings({ weather });
+          }
+        });
+      }
+
       if (this.el.mpCreateRoomBtn) {
         this.el.mpCreateRoomBtn.addEventListener('click', () => {
           if (this._mpBusy) return;
@@ -2421,6 +2936,9 @@
             name: this.getMultiplayerNickname(),
             mode: this._mpEntryMode,
             trackId: (this.el.mpHostTrackSelect && this.el.mpHostTrackSelect.value) || 'apex_gp',
+            weather: normalizeWeatherPreset(
+              (this.el.mpHostWeather && this.el.mpHostWeather.value) || this._mpEntryWeather || 'track'
+            ),
             totalLaps: this._mpEntryLaps,
             carGroup: this._mpEntryCarGroup || 'all',
             fillAi: !!(this.el.mpHostFillAiChk && this.el.mpHostFillAiChk.checked),
@@ -2880,6 +3398,9 @@
       if (!inRoom) {
         this._lastMpState = null;
         this.closeMpCarPicker();
+        if (this.el.mpHostWeather) {
+          this.el.mpHostWeather.disabled = false;
+        }
         if (this.el.mpConnPill) {
           this.el.mpConnPill.classList.remove('connected', 'busy');
           this.el.mpConnPill.textContent = 'P2P READY';
@@ -2892,6 +3413,9 @@
       const players = Array.isArray(mpState.players) ? mpState.players : [];
       const maxSlots = mpState.maxPlayers || 4;
       const localPlayer = players.find((p) => p.id === localId) || null;
+      const roomWeather = normalizeWeatherPreset(
+        mpState.weather || (mpState.settings && mpState.settings.weather) || 'track'
+      );
 
       if (this.el.mpConnPill) {
         this.el.mpConnPill.classList.remove('busy');
@@ -2926,7 +3450,7 @@
             const grpObj = car && ApexGP.Cars.groups ? ApexGP.Cars.groups[car.group] : null;
             const grpShort = grpObj ? grpObj.shortLabel : '';
             const carLabel = grpShort ? `[${grpShort}] ${carName}` : carName;
-            const swatch = p.paintHex || (car && car.defaultColor) || '#38bdf8';
+            const swatch = safeCssColor(p.paintHex || (car && car.defaultColor), '#38bdf8');
             const isLocal = p.id === localId;
             const pingTxt = p.isHost ? 'HOST' : `${Math.max(1, Math.round(p.pingMs || 0))}ms`;
             const slotThumb = car ? `<span class="mp-slot-thumb">${buildCarThumbSVG(car, swatch)}</span>` : '';
@@ -2935,16 +3459,16 @@
                 <div class="mp-slot-left">
                   <span class="mp-slot-num">${s + 1}</span>
                   ${slotThumb}
-                  <span class="mp-paint-swatch" style="background:${this._escapeHtml(swatch)}"></span>
+                  <span class="mp-paint-swatch" style="background:${escapeHtml(swatch)}"></span>
                   <div class="mp-slot-info">
-                    <span class="mp-slot-name">${this._escapeHtml(p.name)}${isLocal ? ' (나)' : ''}</span>
-                    <span class="mp-slot-car">${this._escapeHtml(carLabel)}</span>
+                    <span class="mp-slot-name">${escapeHtml(p.name)}${isLocal ? ' (나)' : ''}</span>
+                    <span class="mp-slot-car">${escapeHtml(carLabel)}</span>
                   </div>
                 </div>
                 <div class="mp-slot-right">
                   ${p.isHost ? '<span class="mp-badge host">HOST</span>' : ''}
                   <span class="mp-badge ${p.ready ? 'ready' : 'wait'}">${p.ready ? 'READY' : '대기'}</span>
-                  <span class="mp-badge ping">${pingTxt}</span>
+                  <span class="mp-badge ping">${escapeHtml(pingTxt)}</span>
                 </div>
               </div>
             `;
@@ -2984,6 +3508,10 @@
       // Room settings (Host editable, Client read-only)
       if (this.el.mpSettingsLockNote) {
         this.el.mpSettingsLockNote.textContent = isHost ? '호스트 제어' : '호스트 설정 동기화';
+      }
+      if (this.el.mpHostWeather) {
+        this.el.mpHostWeather.value = roomWeather;
+        this.el.mpHostWeather.disabled = !isHost;
       }
       if (this.el.mpLobbyModeBtns) {
         this.el.mpLobbyModeBtns.forEach((btn) => {
@@ -3191,17 +3719,17 @@
           item.type = 'button';
           item.className = 'tcm-car-item' + (isSelected ? ' active' : '');
           item.innerHTML = `
-            <div class="tcm-car-bar" style="background:${accent}"></div>
+            <div class="tcm-car-bar" style="background:${escapeHtml(safeCssColor(accent, '#38bdf8'))}"></div>
             <div class="tcm-car-thumb">${buildCarThumbSVG(car, accent)}</div>
             <div class="tcm-car-badges">
-              <span class="group-badge ${grp.id}">${grp.shortLabel}</span>
-              <span class="concept-badge ${cpt.id}">${cpt.shortLabel}</span>
-              <span class="card-tag">${formatDriveLabel(car.drivetrain)}</span>
+              <span class="group-badge ${escapeHtml(grp.id)}">${escapeHtml(grp.shortLabel)}</span>
+              <span class="concept-badge ${escapeHtml(cpt.id)}">${escapeHtml(cpt.shortLabel)}</span>
+              <span class="card-tag">${escapeHtml(formatDriveLabel(car.drivetrain))}</span>
             </div>
-            <div class="tcm-car-name">${car.name}</div>
+            <div class="tcm-car-name">${escapeHtml(car.name)}</div>
             <div class="tcm-car-stats">
               <span>${stats.hp} HP · ${stats.weightKg.toLocaleString()}kg</span>
-              <span>${car.inductionLabel || car.induction}</span>
+              <span>${escapeHtml(car.inductionLabel || car.induction)}</span>
             </div>
           `;
           item.addEventListener('click', () => {
@@ -3233,6 +3761,9 @@
         this.el.titleModeCards.forEach((btn) => {
           btn.classList.toggle('active', btn.dataset.titleMode === state.mode);
         });
+      }
+      if (this.syncWeatherUI) {
+        this.syncWeatherUI(state.weatherPreset || this._weatherPreset || 'track', state.mode);
       }
       if (ApexGP.Records && car && track) {
         const rec = ApexGP.Records.getCarTrackRecord(track.id, car.id);
@@ -3295,14 +3826,14 @@
         const extraTag = tr.isPointToPoint ? ' · 편도' : tr.theme === 'night' ? ' · 야간' : tr.theme === 'sunset' ? ' · 노을' : '';
         const bestHtml = isPractice
           ? `<div class="ttc-best"><span>자율주행</span><strong>연습장</strong></div>`
-          : `<div class="ttc-best"><span>${bestLbl} (${tr.raceLaps || 2}L)</span><strong>${formatTime(bestSec)}</strong></div>`;
+          : `<div class="ttc-best"><span>${escapeHtml(bestLbl)} (${tr.raceLaps || 2}L)</span><strong>${escapeHtml(formatTime(bestSec))}</strong></div>`;
         card.innerHTML = `
           <div class="ttc-top">
             <canvas class="ttc-canvas" width="50" height="34"></canvas>
             <div class="ttc-info">
-              <span class="ttc-badge ${tr.isSkidpad || tr.isOpenArena ? 'skidpad' : ''}">${tr.badge || 'CIRCUIT'}</span>
-              <span class="ttc-name">${tr.name}</span>
-              <span class="ttc-meta">${(tr.totalLength / 1000).toFixed(2)}km · ${lapLabel}${extraTag}</span>
+              <span class="ttc-badge ${tr.isSkidpad || tr.isOpenArena ? 'skidpad' : ''}">${escapeHtml(tr.badge || 'CIRCUIT')}</span>
+              <span class="ttc-name">${escapeHtml(tr.name)}</span>
+              <span class="ttc-meta">${(tr.totalLength / 1000).toFixed(2)}km · ${escapeHtml(lapLabel)}${escapeHtml(extraTag)}</span>
             </div>
           </div>
           ${bestHtml}
@@ -3403,14 +3934,14 @@
         const timeLabel = tr.theme === 'night' ? ' · 야간' : tr.theme === 'sunset' ? ' · 노을' : '';
         const bestHtml = isPractice
           ? `<div class="track-card-best"><span>자율주행</span><strong>연습장</strong></div>`
-          : `<div class="track-card-best"><span>BEST (${tr.raceLaps || 2}L)</span><strong>${formatTime(best)}</strong></div>`;
+          : `<div class="track-card-best"><span>BEST (${tr.raceLaps || 2}L)</span><strong>${escapeHtml(formatTime(best))}</strong></div>`;
         card.innerHTML = `
           <div class="track-card-top">
             <canvas class="track-preview-canvas" width="52" height="34"></canvas>
             <div class="track-card-info">
-              <span class="track-badge ${tr.isSkidpad || tr.isOpenArena ? 'skidpad' : ''}">${tr.badge || 'CIRCUIT'}</span>
-              <span class="track-card-title">${tr.name}</span>
-              <span class="track-card-metrics">${(tr.totalLength / 1000).toFixed(2)}km · ${lapLabel}${openLabel}${timeLabel}</span>
+              <span class="track-badge ${tr.isSkidpad || tr.isOpenArena ? 'skidpad' : ''}">${escapeHtml(tr.badge || 'CIRCUIT')}</span>
+              <span class="track-card-title">${escapeHtml(tr.name)}</span>
+              <span class="track-card-metrics">${(tr.totalLength / 1000).toFixed(2)}km · ${escapeHtml(lapLabel)}${escapeHtml(openLabel)}${escapeHtml(timeLabel)}</span>
             </div>
           </div>
           ${bestHtml}
@@ -3459,17 +3990,17 @@
           card.type = 'button';
           card.className = 'game-car-card' + (isSelected ? ' active' : '');
           card.innerHTML = `
-            <div class="car-card-accent" style="background:${accentColor}"></div>
+            <div class="car-card-accent" style="background:${escapeHtml(safeCssColor(accentColor, '#38bdf8'))}"></div>
             <div class="car-card-thumb">${buildCarThumbSVG(car, accentColor)}</div>
             <div class="car-card-body">
               <div class="card-badges">
-                <span class="group-badge ${grp.id}">${grp.shortLabel}</span>
-                <span class="concept-badge ${cpt.id}">${cpt.shortLabel}</span>
-                <span class="card-tag">${formatDriveLabel(car.drivetrain)}</span>
+                <span class="group-badge ${escapeHtml(grp.id)}">${escapeHtml(grp.shortLabel)}</span>
+                <span class="concept-badge ${escapeHtml(cpt.id)}">${escapeHtml(cpt.shortLabel)}</span>
+                <span class="card-tag">${escapeHtml(formatDriveLabel(car.drivetrain))}</span>
               </div>
-              <div class="car-card-name">${car.name}</div>
+              <div class="car-card-name">${escapeHtml(car.name)}</div>
               <div class="car-card-stats">
-                <span>${car.cylindersLabel || `${car.cylinders}기통`}</span>
+                <span>${escapeHtml(car.cylindersLabel || `${car.cylinders}기통`)}</span>
                 <span>${car.baseHP} HP · ${car.mass}kg</span>
               </div>
             </div>
@@ -3491,6 +4022,9 @@
       this.el.modeBtns.forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.mode === state.mode);
       });
+      if (this.syncWeatherUI) {
+        this.syncWeatherUI(state.weatherPreset || this._weatherPreset || 'track', state.mode);
+      }
       const isTA = state.mode === 'time_attack';
       const isFree = state.mode === 'free_drive';
       const officialTaLaps = activeTrack ? (activeTrack.raceLaps || 2) : 2;
@@ -3550,11 +4084,11 @@
         this.el.aiSimRosterList.innerHTML = roster
           .map((slot, idx) => {
             const cObj = ApexGP.Cars && ApexGP.Cars.get(slot.carId);
-            const dotCol = (cObj && cObj.defaultColor) || palette[idx % palette.length];
+            const dotCol = safeCssColor((cObj && cObj.defaultColor) || palette[idx % palette.length], '#38bdf8');
             const carOpts = carsList
               .map(
                 (c) =>
-                  `<option value="${c.id}"${c.id === slot.carId ? ' selected' : ''}>[${grpShort[c.group] || ''}] ${c.name} (${c.baseHP}HP)</option>`
+                  `<option value="${escapeHtml(c.id)}"${c.id === slot.carId ? ' selected' : ''}>[${escapeHtml(grpShort[c.group] || '')}] ${escapeHtml(c.name)} (${c.baseHP}HP)</option>`
               )
               .join('');
             const styleOpts = [
@@ -3574,7 +4108,7 @@
               .join('');
             return `
               <div class="sim-roster-row" data-slot-idx="${idx}">
-                <span class="sim-slot-dot" style="background:${dotCol}">${idx + 1}</span>
+                <span class="sim-slot-dot" style="background:${escapeHtml(dotCol)}">${idx + 1}</span>
                 <select class="sim-sel" data-roster-field="carId" data-roster-idx="${idx}" aria-label="차량 선택">${carOpts}</select>
                 <select class="sim-sel" data-roster-field="styleMode" data-roster-idx="${idx}" aria-label="주행 스타일">${styleOpts}</select>
                 <select class="sim-sel" data-roster-field="difficulty" data-roster-idx="${idx}" aria-label="AI 지능">${diffOpts}</select>
@@ -3943,7 +4477,7 @@
           ? summary.badges
           : [{ label: '완주 성공', tier: 'gold' }];
         this.el.finishBadgesCol.innerHTML = badges
-          .map((b) => `<span class="fin-title-ribbon ${b.tier || 'gold'}">${b.label}</span>`)
+          .map((b) => `<span class="fin-title-ribbon ${escapeHtml(b.tier || 'gold')}">${escapeHtml(b.label)}</span>`)
           .join('');
       }
 
@@ -3996,20 +4530,20 @@
               reqSt === 'optimal' ? 'optimal' : r.styleMode === 'drift' ? 'drift' : r.styleMode === 'hybrid' ? 'hybrid' : 'grip';
             const diffId = r.difficultyId || 'pro';
             const diffLbl = diffId === 'beginner' ? '초급' : diffId === 'intermediate' ? '중급' : 'PRO';
-            const dtTag = r.drivetrain ? ` <span style="opacity:0.65;font-size:10px;">(${r.drivetrain})</span>` : '';
+            const dtTag = r.drivetrain ? ` <span style="opacity:0.65;font-size:10px;">(${escapeHtml(r.drivetrain)})</span>` : '';
             const gapStr = r.rank === 1 ? 'WINNER' : `+${(r.gapSec || 0).toFixed(2)}s`;
             const timeStr = r.finished ? formatTime(r.totalTime) : `${r.lapsDone}/${report.totalLaps}L 진행`;
             return `
               <tr class="${r.rank === 1 ? 'winner-row' : ''}">
-                <td><strong>${r.rank}위</strong></td>
-                <td><span class="standing-dot" style="display:inline-block;margin-right:5px;background:${r.color}"></span>${r.name}${dtTag}</td>
-                <td><span class="rep-style-tag ${styleCls}">${styleLabel}</span></td>
-                <td><span class="rep-diff-tag ${diffId}">${diffLbl}</span></td>
-                <td><strong>${timeStr}</strong></td>
-                <td>${gapStr}</td>
-                <td>${formatTime(r.bestLap)}</td>
-                <td>${r.avgSpeedKmh.toFixed(1)} km/h</td>
-                <td>${r.wallHits}</td>
+                <td><strong>${escapeHtml(r.rank)}위</strong></td>
+                <td><span class="standing-dot" style="display:inline-block;margin-right:5px;background:${escapeHtml(safeCssColor(r.color, '#38bdf8'))}"></span>${escapeHtml(r.name)}${dtTag}</td>
+                <td><span class="rep-style-tag ${escapeHtml(styleCls)}">${escapeHtml(styleLabel)}</span></td>
+                <td><span class="rep-diff-tag ${escapeHtml(diffId)}">${escapeHtml(diffLbl)}</span></td>
+                <td><strong>${escapeHtml(timeStr)}</strong></td>
+                <td>${escapeHtml(gapStr)}</td>
+                <td>${escapeHtml(formatTime(r.bestLap))}</td>
+                <td>${Number(r.avgSpeedKmh || 0).toFixed(1)} km/h</td>
+                <td>${escapeHtml(r.wallHits)}</td>
               </tr>
             `;
           })
@@ -4063,11 +4597,11 @@
             const bestStr = r.bestLap ? formatTime(r.bestLap) : '--:--.---';
             return `
               <tr class="${r.rank === 1 ? 'winner-row' : ''}">
-                <td><strong>${r.rank}위</strong></td>
-                <td><span class="standing-dot" style="display:inline-block;margin-right:6px;background:${this._escapeHtml(r.color || '#38bdf8')}"></span>${this._escapeHtml(r.name)}${meTag}${badgeHtml}</td>
-                <td>${this._escapeHtml(r.carName || '')}</td>
-                <td><strong>${timeStr}</strong></td>
-                <td>${bestStr}</td>
+                <td><strong>${escapeHtml(r.rank)}위</strong></td>
+                <td><span class="standing-dot" style="display:inline-block;margin-right:6px;background:${escapeHtml(safeCssColor(r.color, '#38bdf8'))}"></span>${escapeHtml(r.name)}${meTag}${badgeHtml}</td>
+                <td>${escapeHtml(r.carName || '')}</td>
+                <td><strong>${escapeHtml(timeStr)}</strong></td>
+                <td>${escapeHtml(bestStr)}</td>
               </tr>
             `;
           })
@@ -4113,7 +4647,7 @@
       }
       const fillSel = (sel, items, curVal, lblFn) => {
         if (!sel) return;
-        sel.innerHTML = items.map((it) => `<option value="${it.id}">${lblFn(it)}</option>`).join('');
+        sel.innerHTML = items.map((it) => `<option value="${escapeHtml(it.id)}">${escapeHtml(lblFn(it))}</option>`).join('');
         if (curVal && items.some((it) => it.id === curVal)) sel.value = curVal;
       };
       fillSel(this.el.recTrackSelect, tracks, this.recState.trackId, (t) => `${t.name} (${(t.totalLength / 1000).toFixed(2)}km)`);
@@ -4268,29 +4802,29 @@
                 const colGrade = r.collisionGrade || (ApexGP.Records && ApexGP.Records.computeCollisionGrade ? ApexGP.Records.computeCollisionGrade(hits) : 'S');
                 const dateCompact = formatRecordDate(r.updatedAt, true);
                 const dateFull = formatRecordDate(r.updatedAt, false);
-                const dateBadgeHtml = dateCompact ? `<span class="rec-date-tag">${dateCompact}</span>` : '';
-                const dateDetailHtml = dateFull ? `<span>기록일시 <b>${dateFull}</b></span>` : '';
+                const dateBadgeHtml = dateCompact ? `<span class="rec-date-tag">${escapeHtml(dateCompact)}</span>` : '';
+                const dateDetailHtml = dateFull ? `<span>기록일시 <b>${escapeHtml(dateFull)}</b></span>` : '';
                 const adminDelHtml = adminOn
-                  ? `<button type="button" class="rec-row-admin-del" data-glb-admin-del="${this._escapeHtml(r.carId)}" data-glb-admin-tag="${this._escapeHtml(r.playerTag || '')}" data-glb-admin-nick="${this._escapeHtml(r.nickname || 'DRIVER')}">🗑️ 삭제</button>`
+                  ? `<button type="button" class="rec-row-admin-del" data-glb-admin-del="${escapeHtml(r.carId)}" data-glb-admin-tag="${escapeHtml(r.playerTag || '')}" data-glb-admin-nick="${escapeHtml(r.nickname || 'DRIVER')}">🗑️ 삭제</button>`
                   : '';
                 return `
-                  <div class="rec-lb-item${r.isMe ? ' is-current' : ''}${isExp ? ' expanded' : ''}" data-glb-key="${this._escapeHtml(rowKey)}">
-                    <div class="rec-lb-row${adminOn ? ' has-admin-del' : ''}" data-glb-toggle="${this._escapeHtml(rowKey)}">
-                      <div class="rec-rank-block ${rCls}">${r.rank}</div>
+                  <div class="rec-lb-item${r.isMe ? ' is-current' : ''}${isExp ? ' expanded' : ''}" data-glb-key="${escapeHtml(rowKey)}">
+                    <div class="rec-lb-row${adminOn ? ' has-admin-del' : ''}" data-glb-toggle="${escapeHtml(rowKey)}">
+                      <div class="rec-rank-block ${rCls}">${escapeHtml(r.rank)}</div>
                       <div class="rec-car-info">
                         <div class="rec-driver-row">
-                          <span class="rec-driver-name">${this._escapeHtml(r.nickname || 'DRIVER')}</span>
+                          <span class="rec-driver-name">${escapeHtml(r.nickname || 'DRIVER')}</span>
                           ${r.isMe ? '<span class="rec-me-tag">ME</span>' : ''}
                           <span class="rec-plat-tag ${r.platform === 'mobile' ? 'mobile' : 'pc'}">${platLbl}</span>
                           <span class="rec-lap-tag">${lapsBadge} LAP</span>
                         </div>
                         <div class="rec-car-sub">
-                          <span>${car.name} · ${grpLblMap[car.group] || ''} · ${car.drivetrain}</span>
+                          <span>${escapeHtml(car.name)} · ${escapeHtml(grpLblMap[car.group] || '')} · ${escapeHtml(car.drivetrain)}</span>
                           ${dateBadgeHtml}
                         </div>
                       </div>
                       <div class="rec-time-col">
-                        <div class="rec-time-pill">${formatTime(r.lapTime)}</div>
+                        <div class="rec-time-pill">${escapeHtml(formatTime(r.lapTime))}</div>
                         ${gapHtml}
                       </div>
                       <div class="rec-car-thumb">${buildCarThumbSVG(car, car.defaultColor)}</div>
@@ -4299,15 +4833,15 @@
                     <div class="rec-lb-detail">
                       <div class="rec-detail-metrics">
                         ${dateDetailHtml}
-                        <span>충돌 등급 <b class="rec-col-grade grade-${colGrade}">${colGrade} (${hits}회)</b></span>
-                        <span>S1 <b>${s1}</b></span>
-                        <span>S2 <b>${s2}</b></span>
-                        <span>S3 <b>${s3}</b></span>
-                        <span>최고속 <b>${r.topSpeedKmh || 0}km/h</b></span>
-                        <span>셋업 <b>${setupStr}</b></span>
+                        <span>충돌 등급 <b class="rec-col-grade grade-${escapeHtml(colGrade)}">${escapeHtml(colGrade)} (${hits}회)</b></span>
+                        <span>S1 <b>${escapeHtml(s1)}</b></span>
+                        <span>S2 <b>${escapeHtml(s2)}</b></span>
+                        <span>S3 <b>${escapeHtml(s3)}</b></span>
+                        <span>최고속 <b>${Number(r.topSpeedKmh) || 0}km/h</b></span>
+                        <span>셋업 <b>${escapeHtml(setupStr)}</b></span>
                       </div>
                       <div class="rec-detail-actions">
-                        <button type="button" class="rec-mini-btn" data-lb-challenge="${r.carId}">▶ 이 차량으로 도전</button>
+                        <button type="button" class="rec-mini-btn" data-lb-challenge="${escapeHtml(r.carId)}">▶ 이 차량으로 도전</button>
                       </div>
                     </div>
                   </div>
@@ -4390,7 +4924,7 @@
         const grpTxt = group === 'all' ? '이 서킷' : group === 'extreme' ? '익스트림 그룹' : group === 'performance' ? '퍼포먼스 그룹' : '스탠다드 그룹';
         this.el.recLbList.innerHTML = `
           <div class="rec-lb-empty">
-            🏁 <b>${track ? track.name : trackId}</b> (${grpTxt})에 아직 완주 기록이 없습니다.<br />
+            🏁 <b>${escapeHtml(track ? track.name : trackId)}</b> (${escapeHtml(grpTxt)})에 아직 완주 기록이 없습니다.<br />
             타임어택(서버기록측정) 공식 ${officialLaps}LAP 완주 시 차량별 기록이 자동으로 순위표에 등록됩니다!
           </div>
         `;
@@ -4416,22 +4950,22 @@
             const colGrade = rec.collisionGrade || (ApexGP.Records && ApexGP.Records.computeCollisionGrade ? ApexGP.Records.computeCollisionGrade(hits) : 'S');
             const dateCompact = formatRecordDate(rec.updatedAt, true);
             const dateFull = formatRecordDate(rec.updatedAt, false);
-            const dateBadgeHtml = dateCompact ? `<span class="rec-date-tag">${dateCompact}</span>` : '';
-            const dateDetailHtml = dateFull ? `<span>기록일시 <b>${dateFull}</b></span>` : '';
+            const dateBadgeHtml = dateCompact ? `<span class="rec-date-tag">${escapeHtml(dateCompact)}</span>` : '';
+            const dateDetailHtml = dateFull ? `<span>기록일시 <b>${escapeHtml(dateFull)}</b></span>` : '';
             return `
-              <div class="rec-lb-item${isCur ? ' is-current' : ''}${isExp ? ' expanded' : ''}" data-lb-car="${r.carId}">
-                <div class="rec-lb-row" data-lb-toggle="${r.carId}">
-                  <div class="rec-rank-block ${rCls}">${r.rank}</div>
+              <div class="rec-lb-item${isCur ? ' is-current' : ''}${isExp ? ' expanded' : ''}" data-lb-car="${escapeHtml(r.carId)}">
+                <div class="rec-lb-row" data-lb-toggle="${escapeHtml(r.carId)}">
+                  <div class="rec-rank-block ${rCls}">${escapeHtml(r.rank)}</div>
                   <div class="rec-car-info">
                     <div class="rec-car-sub">
-                      <span>${grpLblMap[r.car.group] || ''} · ${r.car.drivetrain}</span>
+                      <span>${escapeHtml(grpLblMap[r.car.group] || '')} · ${escapeHtml(r.car.drivetrain)}</span>
                       <span class="rec-lap-tag">${lapsBadge} LAP</span>
                       ${dateBadgeHtml}
                     </div>
-                    <div class="rec-car-title">${r.car.name}</div>
+                    <div class="rec-car-title">${escapeHtml(r.car.name)}</div>
                   </div>
                   <div class="rec-time-col">
-                    <div class="rec-time-pill">${formatTime(r.bestLap)}</div>
+                    <div class="rec-time-pill">${escapeHtml(formatTime(r.bestLap))}</div>
                     ${gapHtml}
                   </div>
                   <div class="rec-car-thumb">${buildCarThumbSVG(r.car, r.car.defaultColor)}</div>
@@ -4439,16 +4973,16 @@
                 <div class="rec-lb-detail">
                   <div class="rec-detail-metrics">
                     ${dateDetailHtml}
-                    <span>충돌 등급 <b class="rec-col-grade grade-${colGrade}">${colGrade} (${hits}회)</b></span>
-                    <span>S1 <b>${s1}</b></span>
-                    <span>S2 <b>${s2}</b></span>
-                    <span>S3 <b>${s3}</b></span>
-                    <span>최고속 <b>${rec.topSpeedKmh || 0}km/h</b></span>
-                    <span>셋업 <b>${setupStr}</b></span>
+                    <span>충돌 등급 <b class="rec-col-grade grade-${escapeHtml(colGrade)}">${escapeHtml(colGrade)} (${hits}회)</b></span>
+                    <span>S1 <b>${escapeHtml(s1)}</b></span>
+                    <span>S2 <b>${escapeHtml(s2)}</b></span>
+                    <span>S3 <b>${escapeHtml(s3)}</b></span>
+                    <span>최고속 <b>${Number(rec.topSpeedKmh) || 0}km/h</b></span>
+                    <span>셋업 <b>${escapeHtml(setupStr)}</b></span>
                   </div>
                   <div class="rec-detail-actions">
-                    <button type="button" class="rec-mini-btn" data-lb-challenge="${r.carId}">▶ 이 차량으로 도전</button>
-                    <button type="button" class="rec-mini-btn del" data-lb-delete="${r.carId}">삭제</button>
+                    <button type="button" class="rec-mini-btn" data-lb-challenge="${escapeHtml(r.carId)}">▶ 이 차량으로 도전</button>
+                    <button type="button" class="rec-mini-btn del" data-lb-delete="${escapeHtml(r.carId)}">삭제</button>
                   </div>
                 </div>
               </div>
@@ -4507,9 +5041,9 @@
           .map((c) => {
             const p = ApexGP.Records.getCarProfile(c.id);
             return `
-              <button type="button" class="rec-pcar-btn${c.id === activeId ? ' active' : ''}" data-pcar="${c.id}">
-                <span class="rec-pcar-bar" style="background:${c.defaultColor || '#38bdf8'}"></span>
-                <span>${c.name}</span>
+              <button type="button" class="rec-pcar-btn${c.id === activeId ? ' active' : ''}" data-pcar="${escapeHtml(c.id)}">
+                <span class="rec-pcar-bar" style="background:${escapeHtml(safeCssColor(c.defaultColor, '#38bdf8'))}"></span>
+                <span>${escapeHtml(c.name)}</span>
                 <span class="rec-pcar-cnt${p.recordedTracks > 0 ? ' has-any' : ''}">${p.recordedTracks}/${p.totalTracks}</span>
               </button>
             `;
@@ -4532,9 +5066,9 @@
       if (this.el.recProfSvg) this.el.recProfSvg.innerHTML = buildCarThumbSVG(car, car.defaultColor);
       if (this.el.recProfBadges) {
         this.el.recProfBadges.innerHTML = `
-          <span class="group-badge ${grp.id}">${grp.shortLabel}</span>
-          <span class="card-tag">${car.drivetrain}</span>
-          <span class="ind-badge ${car.induction}">${car.inductionLabel || car.induction}</span>
+          <span class="group-badge ${escapeHtml(grp.id)}">${escapeHtml(grp.shortLabel)}</span>
+          <span class="card-tag">${escapeHtml(car.drivetrain)}</span>
+          <span class="ind-badge ${escapeHtml(car.induction)}">${escapeHtml(car.inductionLabel || car.induction)}</span>
         `;
       }
       if (this.el.recProfName) this.el.recProfName.textContent = car.name;
@@ -4569,12 +5103,12 @@
             const rec = row.record;
             const rkTxt = rec ? `전체 #${row.overallRank} · 그룹 #${row.groupRank}${rec.clean ? ' · CLEAN' : ''}` : '미완주 · 클릭하여 도전';
             return `
-              <div class="rec-ptrack-card${rec ? ' has-rec' : ''}" data-ptrack="${row.track.id}">
+              <div class="rec-ptrack-card${rec ? ' has-rec' : ''}" data-ptrack="${escapeHtml(row.track.id)}">
                 <div class="rec-ptrack-info">
-                  <div class="rec-ptrack-name">${row.track.name}</div>
-                  <div class="rec-ptrack-meta">${rkTxt}</div>
+                  <div class="rec-ptrack-name">${escapeHtml(row.track.name)}</div>
+                  <div class="rec-ptrack-meta">${escapeHtml(rkTxt)}</div>
                 </div>
-                <div class="rec-ptrack-time${rec ? '' : ' empty'}">${rec ? formatTime(rec.bestLap) : '도전 ▶'}</div>
+                <div class="rec-ptrack-time${rec ? '' : ' empty'}">${rec ? escapeHtml(formatTime(rec.bestLap)) : '도전 ▶'}</div>
               </div>
             `;
           })
@@ -4620,9 +5154,9 @@
         }
         return `
           <div class="vs-row">
-            <div class="vs-val-a ${clsA}">${hasA ? fmtFn(vA) : '--'}</div>
-            <div class="vs-lbl">${label}</div>
-            <div class="vs-val-b ${clsB}">${hasB ? fmtFn(vB) : '--'}</div>
+            <div class="vs-val-a ${clsA}">${hasA ? escapeHtml(fmtFn(vA)) : '--'}</div>
+            <div class="vs-lbl">${escapeHtml(label)}</div>
+            <div class="vs-val-b ${clsB}">${hasB ? escapeHtml(fmtFn(vB)) : '--'}</div>
           </div>
         `;
       };
@@ -4634,14 +5168,14 @@
         <div class="vs-hero-grid">
           <div class="vs-car-box${winA ? ' winner' : ''}">
             ${buildCarThumbSVG(carA, carA.defaultColor)}
-            <strong style="font-size:16px;">${carA.name}</strong>
-            <span style="font-size:11px;color:#94a3b8;">${carA.drivetrain} · ${carA.baseHP}HP · ${carA.mass}kg</span>
+            <strong style="font-size:16px;">${escapeHtml(carA.name)}</strong>
+            <span style="font-size:11px;color:#94a3b8;">${escapeHtml(carA.drivetrain)} · ${carA.baseHP}HP · ${carA.mass}kg</span>
           </div>
           <div class="vs-badge-mid">VS</div>
           <div class="vs-car-box${winB ? ' winner' : ''}">
             ${buildCarThumbSVG(carB, carB.defaultColor)}
-            <strong style="font-size:16px;">${carB.name}</strong>
-            <span style="font-size:11px;color:#94a3b8;">${carB.drivetrain} · ${carB.baseHP}HP · ${carB.mass}kg</span>
+            <strong style="font-size:16px;">${escapeHtml(carB.name)}</strong>
+            <span style="font-size:11px;color:#94a3b8;">${escapeHtml(carB.drivetrain)} · ${carB.baseHP}HP · ${carB.mass}kg</span>
           </div>
         </div>
         <div class="vs-table">
@@ -4861,22 +5395,43 @@
       });
     }
 
-    updateSpeedFx(dt, phys, active, fxScale) {
+    updateSpeedFxCanvas(speedKmh, speedFxLevel, isRain, dt) {
+      const scale =
+        typeof speedFxLevel === 'number'
+          ? speedFxLevel
+          : speedFxLevel === 'off'
+            ? 0
+            : speedFxLevel === 'low'
+              ? 0.55
+              : speedFxLevel === 'high' || speedFxLevel === 'strong'
+                ? 1.3
+                : 1.0;
+      const effWeather = isRain ? 'rain' : (this._effectiveWeather === 'rain' ? 'track' : this._effectiveWeather);
+      this.updateSpeedFx(dt, { getSpeedKmh: () => Number(speedKmh) || 0, latG: 0, longG: 0 }, true, scale, effWeather);
+    }
+
+    updateSpeedFx(dt, phys, active, fxScale, effectiveWeather) {
       if (this.lowSpecMode) return;
       const canvas = this.el.speedFxCanvas;
       const ctx = this.speedFxCtx;
       if (!canvas || !ctx) return;
 
+      const effWeather = effectiveWeather
+        ? normalizeWeatherPreset(effectiveWeather)
+        : (this._effectiveWeather || 'track');
+      const isRain = !!(active && effWeather === 'rain');
       const speedKmh = active && phys && phys.getSpeedKmh ? phys.getSpeedKmh() : 0;
+      const safeScale = typeof fxScale === 'number' && isFinite(fxScale) ? Math.max(0, fxScale) : 0;
+
       // Convex-lens aerodynamic pressure curve starting smoothly at 85 km/h up to 270+ km/h
       let qAero = 0;
-      if (active && fxScale > 0.01 && speedKmh > 85) {
+      if (active && safeScale > 0.01 && speedKmh > 85) {
         const rawV = Math.max(0, Math.min(1, (speedKmh - 85) / 185));
         const qQuad = Math.max(0, Math.min(1, (speedKmh * speedKmh - 85 * 85) / (270 * 270 - 85 * 85)));
         qAero = rawV * 0.38 + qQuad * 0.62;
       }
 
-      if (qAero <= 0.004) {
+      if (qAero <= 0.004 && !isRain) {
         if (this.speedFxActivePrev) {
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -4898,103 +5453,178 @@
       ctx.clearRect(0, 0, targetW, targetH);
       ctx.scale(0.5, 0.5);
 
-      // Vanishing focus tied to steering/G-load so peripheral motion blur bends naturally into corners
-      const latShift = Math.max(-1, Math.min(1, (phys.latG || 0) * 0.55));
-      const longShift = Math.max(-0.8, Math.min(0.8, (phys.longG || 0) * 0.45));
+      const stepDt = Math.min(0.05, Math.max(0.001, dt || 0.016));
+      const latShift = phys ? Math.max(-1, Math.min(1, (phys.latG || 0) * 0.55)) : 0;
+      const longShift = phys ? Math.max(-0.8, Math.min(0.8, (phys.longG || 0) * 0.45)) : 0;
       const cx = w * (0.5 - latShift * 0.055);
       const cy = h * (0.48 + longShift * 0.025);
       const maxR = Math.hypot(w * 0.5, h * 0.5);
 
-      // 1. Cached offscreen radial vignette & optical refraction rim (zero per-frame gradient allocation, 1/4 fillrate)
-      const vigAlpha = Math.min(0.28, (0.03 + Math.pow(qAero, 1.1) * 0.23) * fxScale);
-      const rimAlpha = qAero > 0.16 ? Math.min(0.16, ((qAero - 0.16) / 0.84) * 0.14 * fxScale) : 0;
-      if (vigAlpha > 0.01 || rimAlpha > 0.008) {
-        this._ensureSpeedFxVignetteCache(targetW, targetH);
-        const shiftX = cx - w * 0.5;
-        const shiftY = cy - h * 0.5;
-        const drawX = shiftX - w * 0.07;
-        const drawY = shiftY - h * 0.07;
-        const drawW = w * 1.14;
-        const drawH = h * 1.14;
-        if (vigAlpha > 0.01 && this._speedFxVigCache) {
-          ctx.globalAlpha = vigAlpha;
-          ctx.drawImage(this._speedFxVigCache, drawX, drawY, drawW, drawH);
+      if (qAero > 0.004 && safeScale > 0.01) {
+        // 1. Cached offscreen radial vignette & optical refraction rim (zero per-frame gradient allocation, 1/4 fillrate)
+        const vigAlpha = Math.min(0.28, (0.03 + Math.pow(qAero, 1.1) * 0.23) * safeScale);
+        const rimAlpha = qAero > 0.16 ? Math.min(0.16, ((qAero - 0.16) / 0.84) * 0.14 * safeScale) : 0;
+        if (vigAlpha > 0.01 || rimAlpha > 0.008) {
+          this._ensureSpeedFxVignetteCache(targetW, targetH);
+          const shiftX = cx - w * 0.5;
+          const shiftY = cy - h * 0.5;
+          const drawX = shiftX - w * 0.07;
+          const drawY = shiftY - h * 0.07;
+          const drawW = w * 1.14;
+          const drawH = h * 1.14;
+          if (vigAlpha > 0.01 && this._speedFxVigCache) {
+            ctx.globalAlpha = vigAlpha;
+            ctx.drawImage(this._speedFxVigCache, drawX, drawY, drawW, drawH);
+          }
+          if (rimAlpha > 0.008 && this._speedFxRimCache) {
+            ctx.globalAlpha = rimAlpha;
+            ctx.drawImage(this._speedFxRimCache, drawX, drawY, drawW, drawH);
+          }
+          ctx.globalAlpha = 1.0;
         }
-        if (rimAlpha > 0.008 && this._speedFxRimCache) {
-          ctx.globalAlpha = rimAlpha;
-          ctx.drawImage(this._speedFxRimCache, drawX, drawY, drawW, drawH);
+
+        // 2. Needle-tip tapered peripheral optical motion-blur wisps batched by color/alpha tier (<=6 fill calls total)
+        const buckets = this._speedFxBuckets;
+        for (let b = 0; b < buckets.length; b++) {
+          buckets[b].coords.length = 0;
         }
-        ctx.globalAlpha = 1.0;
+        const wispAlphaBase = Math.min(0.55, (0.08 + Math.pow(qAero, 0.82) * 0.44) * safeScale);
+        const tier1Gate = Math.max(0, Math.min(1, (speedKmh - 125) / 45));
+        const tier2Gate = Math.max(0, Math.min(1, (speedKmh - 175) / 55));
+        for (let i = 0; i < this.speedFxRays.length; i++) {
+          const r = this.speedFxRays[i];
+          r.phase += stepDt * r.speed * (0.95 + Math.pow(qAero, 0.80) * 2.0);
+          if (r.phase > 1) {
+            r.phase -= 1;
+            r.angle += (Math.random() - 0.5) * 0.06;
+            if (r.angle < -Math.PI * 1.18) r.angle = -Math.PI * 1.16 + Math.random() * 0.08;
+            else if (r.angle > Math.PI * 0.18) r.angle = Math.PI * 0.16 - Math.random() * 0.08;
+          }
+          if (r.tier === 1 && tier1Gate <= 0.01) continue;
+          if (r.tier === 2 && tier2Gate <= 0.01) continue;
+
+          const ca = Math.cos(r.angle);
+          const sa = Math.sin(r.angle);
+          const bottomMask = sa > 0.24 ? Math.max(0, Math.min(1, 1 - (sa - 0.24) / 0.34)) : 1.0;
+          if (bottomMask <= 0.01) continue;
+
+          const edgeR = Math.min(
+            Math.abs(ca) > 1e-4 ? (w * 0.5) / Math.abs(ca) : maxR,
+            Math.abs(sa) > 1e-4 ? (h * 0.5) / Math.abs(sa) : maxR
+          );
+          const tierScale = r.tier === 2 ? tier2Gate : r.tier === 1 ? tier1Gate : 1.0;
+          const baseStart = r.tier === 2 ? 0.67 : r.tier === 1 ? 0.72 : 0.76;
+          const innerR = edgeR * (baseStart - qAero * 0.11 + r.phase * 0.22 + r.radOffset);
+          const outerR = innerR + edgeR * r.len * (1.20 + qAero * 1.50);
+
+          const xTip = cx + ca * innerR;
+          const yTip = cy + sa * innerR;
+          const xEnd = cx + ca * outerR;
+          const yEnd = cy + sa * outerR;
+
+          const env = Math.sin(r.phase * Math.PI);
+          const a = wispAlphaBase * r.alpha * env * tierScale * bottomMask;
+          if (a <= 0.008) continue;
+
+          const hw = r.halfW * (0.80 + qAero * 0.90);
+          const px = -sa * hw;
+          const py = ca * hw;
+          const colorIdx = r.tier === 2 ? 1 : 0;
+          const alphaIdx = a < 0.17 ? 0 : a < 0.32 ? 1 : 2;
+          buckets[colorIdx * 3 + alphaIdx].coords.push(xTip, yTip, xEnd + px, yEnd + py, xEnd - px, yEnd - py);
+        }
+
+        for (let b = 0; b < buckets.length; b++) {
+          const coords = buckets[b].coords;
+          if (coords.length === 0) continue;
+          ctx.fillStyle = buckets[b].fillStyle;
+          ctx.beginPath();
+          for (let k = 0; k < coords.length; k += 6) {
+            ctx.moveTo(coords[k], coords[k + 1]);
+            ctx.lineTo(coords[k + 2], coords[k + 3]);
+            ctx.lineTo(coords[k + 4], coords[k + 5]);
+            ctx.closePath();
+          }
+          ctx.fill();
+        }
+
+        // 3. Crisp peripheral radial speedlines above 155 km/h (2 batched strokes, zero allocation)
+        const crispGate = Math.max(0, Math.min(1, (speedKmh - 155) / 115));
+        const crispRays = this._speedFxCrispRays;
+        if (crispGate > 0.01 && crispRays && crispRays.length > 0) {
+          const crispRate = 1.1 + crispGate * 1.9;
+          ctx.lineCap = 'round';
+          for (let tier = 0; tier <= 1; tier++) {
+            const alpha = Math.min(0.46, (tier === 1 ? 0.34 : 0.20) * crispGate * safeScale);
+            if (alpha <= 0.01) continue;
+            ctx.strokeStyle = tier === 1
+              ? `rgba(240, 249, 255, ${alpha.toFixed(3)})`
+              : `rgba(148, 215, 255, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = tier === 1 ? 1.7 : 1.05;
+            ctx.beginPath();
+            for (let i = 0; i < crispRays.length; i++) {
+              const cr = crispRays[i];
+              if (cr.bright !== tier) continue;
+              cr.phase += stepDt * cr.speed * crispRate;
+              if (cr.phase >= 1) cr.phase -= Math.floor(cr.phase);
+              const ca = Math.cos(cr.angle);
+              const sa = Math.sin(cr.angle);
+              if (sa > 0.42) continue;
+              const edgeR = Math.min(
+                Math.abs(ca) > 1e-4 ? (w * 0.5) / Math.abs(ca) : maxR,
+                Math.abs(sa) > 1e-4 ? (h * 0.5) / Math.abs(sa) : maxR
+              );
+              const innerR = edgeR * (0.74 - crispGate * 0.14 + cr.phase * 0.26 + cr.radBias);
+              const outerR = innerR + edgeR * cr.len * (0.85 + crispGate * 1.15);
+              ctx.moveTo(cx + ca * innerR, cy + sa * innerR);
+              ctx.lineTo(cx + ca * outerR, cy + sa * outerR);
+            }
+            ctx.stroke();
+          }
+        }
       }
 
-      // 2. Needle-tip tapered peripheral optical motion-blur wisps batched by color/alpha tier (<=6 fill calls total)
-      const buckets = this._speedFxBuckets;
-      for (let b = 0; b < buckets.length; b++) {
-        buckets[b].coords.length = 0;
-      }
-      const wispAlphaBase = Math.min(0.55, (0.08 + Math.pow(qAero, 0.82) * 0.44) * fxScale);
-      const tier1Gate = Math.max(0, Math.min(1, (speedKmh - 125) / 45));
-      const tier2Gate = Math.max(0, Math.min(1, (speedKmh - 175) / 55));
-      const stepDt = Math.min(0.05, dt || 0.016);
-      for (let i = 0; i < this.speedFxRays.length; i++) {
-        const r = this.speedFxRays[i];
-        r.phase += stepDt * r.speed * (0.95 + Math.pow(qAero, 0.80) * 2.0);
-        if (r.phase > 1) {
-          r.phase -= 1;
-          r.angle += (Math.random() - 0.5) * 0.06;
-          if (r.angle < -Math.PI * 1.18) r.angle = -Math.PI * 1.16 + Math.random() * 0.08;
-          else if (r.angle > Math.PI * 0.18) r.angle = Math.PI * 0.16 - Math.random() * 0.08;
+      // 4. Subtle raindrop lens streaks when effectiveWeather === 'rain' (2 batched strokes, zero allocation)
+      const rainStreaks = this._rainLensStreaks;
+      if (isRain && rainStreaks && rainStreaks.length > 0) {
+        const rainSpdFactor = 0.85 + Math.min(1.6, speedKmh / 140);
+        const tilt = 0.16 + Math.max(-0.18, Math.min(0.18, latShift * 0.14));
+        ctx.lineCap = 'round';
+        for (let tier = 0; tier <= 1; tier++) {
+          const rainAlpha = tier === 1 ? 0.24 : 0.14;
+          ctx.strokeStyle = `rgba(210, 232, 250, ${rainAlpha})`;
+          ctx.lineWidth = tier === 1 ? 1.5 : 0.95;
+          ctx.beginPath();
+          for (let i = 0; i < rainStreaks.length; i++) {
+            const rs = rainStreaks[i];
+            if (rs.bright !== tier) continue;
+            rs.v += stepDt * rs.speed * rainSpdFactor * 1.35;
+            rs.u -= stepDt * rs.speed * rainSpdFactor * tilt * 0.65;
+            if (rs.v > 1.14) {
+              rs.v -= 1.24;
+              rs.u = Math.random();
+            } else if (rs.u < -0.1) {
+              rs.u += 1.2;
+            } else if (rs.u > 1.1) {
+              rs.u -= 1.2;
+            }
+            // Keep streaks predominantly along windshield edges so center apex sightline stays crisp
+            if (rs.u > 0.28 && rs.u < 0.72 && rs.v > 0.22 && rs.v < 0.78) continue;
+            const x1 = rs.u * w;
+            const y1 = rs.v * h;
+            const sLen = rs.len * (0.75 + Math.min(1.1, speedKmh / 180));
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x1 - sLen * tilt, y1 + sLen);
+          }
+          ctx.stroke();
         }
-        if (r.tier === 1 && tier1Gate <= 0.01) continue;
-        if (r.tier === 2 && tier2Gate <= 0.01) continue;
-
-        const ca = Math.cos(r.angle);
-        const sa = Math.sin(r.angle);
-        const bottomMask = sa > 0.24 ? Math.max(0, Math.min(1, 1 - (sa - 0.24) / 0.34)) : 1.0;
-        if (bottomMask <= 0.01) continue;
-
-        const edgeR = Math.min(
-          Math.abs(ca) > 1e-4 ? (w * 0.5) / Math.abs(ca) : maxR,
-          Math.abs(sa) > 1e-4 ? (h * 0.5) / Math.abs(sa) : maxR
-        );
-        const tierScale = r.tier === 2 ? tier2Gate : r.tier === 1 ? tier1Gate : 1.0;
-        const baseStart = r.tier === 2 ? 0.67 : r.tier === 1 ? 0.72 : 0.76;
-        const innerR = edgeR * (baseStart - qAero * 0.11 + r.phase * 0.22 + r.radOffset);
-        const outerR = innerR + edgeR * r.len * (1.20 + qAero * 1.50);
-
-        const xTip = cx + ca * innerR;
-        const yTip = cy + sa * innerR;
-        const xEnd = cx + ca * outerR;
-        const yEnd = cy + sa * outerR;
-
-        const env = Math.sin(r.phase * Math.PI);
-        const a = wispAlphaBase * r.alpha * env * tierScale * bottomMask;
-        if (a <= 0.008) continue;
-
-        const hw = r.halfW * (0.80 + qAero * 0.90);
-        const px = -sa * hw;
-        const py = ca * hw;
-        const colorIdx = r.tier === 2 ? 1 : 0;
-        const alphaIdx = a < 0.17 ? 0 : a < 0.32 ? 1 : 2;
-        buckets[colorIdx * 3 + alphaIdx].coords.push(xTip, yTip, xEnd + px, yEnd + py, xEnd - px, yEnd - py);
-      }
-
-      for (let b = 0; b < buckets.length; b++) {
-        const coords = buckets[b].coords;
-        if (coords.length === 0) continue;
-        ctx.fillStyle = buckets[b].fillStyle;
-        ctx.beginPath();
-        for (let k = 0; k < coords.length; k += 6) {
-          ctx.moveTo(coords[k], coords[k + 1]);
-          ctx.lineTo(coords[k + 2], coords[k + 3]);
-          ctx.lineTo(coords[k + 4], coords[k + 5]);
-          ctx.closePath();
-        }
-        ctx.fill();
       }
     }
 
     updateInRace(dt, state) {
+      if (state && state.effectiveWeather) {
+        this._effectiveWeather = normalizeWeatherPreset(state.effectiveWeather);
+      }
       if (this.toastTimer > 0) {
         this.toastTimer -= dt;
         if (this.toastTimer <= 0 && !this.hudEditMode) {
@@ -5055,7 +5685,7 @@
             ? '모든 참가자를 호스트 로비로 불러들이기'
             : '멀티플레이 방 나가기';
         } else {
-          if (lbl) lbl.textContent = '차고';
+          if (lbl) lbl.textContent = window.APEX_MOBILE ? '차고지' : '차고';
           this.el.hudEscBtn.title = '차고로 나가기';
         }
       }
@@ -5314,24 +5944,50 @@
       const ctx = this.driftGaugeCtx;
       if (!wrap || !ctx) return;
 
-      const absRawSlip = Math.abs(phys.slipAngleDeg || 0);
-      const speedKmh = phys.getSpeedKmh ? phys.getSpeedKmh() : 0;
-      const active = phys.isDrifting || (absRawSlip >= 7.5 && speedKmh > 25);
+      const hasPhys = !!phys;
+      const absRawSlipLive = hasPhys ? Math.abs(phys.slipAngleDeg || 0) : 0;
+      const speedKmh = hasPhys && phys.getSpeedKmh ? phys.getSpeedKmh() : 0;
+      const liveActive = hasPhys && (phys.isDrifting || (absRawSlipLive >= 7.5 && speedKmh > 25));
+      this._lastDriftActive = liveActive;
+
+      const editPreview = this.hudEditMode && !liveActive;
+      const active = liveActive || editPreview;
 
       wrap.classList.toggle('visible', active);
       if (!active) return;
 
+      const effPhys = editPreview
+        ? {
+            slipAngleDeg: this.lastDriftGaugeSide === 'right' ? 26 : -26,
+            driftDir: this.lastDriftGaugeSide === 'right' ? -1 : 1,
+            driftZone: 'optimal',
+            driftAngleOptMin: 14,
+            driftAngleOptMax: 30,
+            driftAngleDeepMax: 39,
+            driftBoostReady: 0.72
+          }
+        : phys;
+      const absRawSlip = editPreview ? 26 : absRawSlipLive;
+
       // Directional placement requested by user:
       //  - Left drift  (driftDir < 0, slipAngleDeg > 0) -> RIGHT side ('right')
       //  - Right drift (driftDir > 0, slipAngleDeg < 0) -> LEFT side  ('left')
-      const dirSign = phys.driftDir !== 0 ? phys.driftDir : -Math.sign(phys.slipAngleDeg || 0);
+      const dirSign = effPhys.driftDir !== 0 ? effPhys.driftDir : -Math.sign(effPhys.slipAngleDeg || 0);
       const side = dirSign < 0 ? 'right' : dirSign > 0 ? 'left' : this.lastDriftGaugeSide;
+      const sideChanged = side !== this.lastDriftGaugeSide;
       this.lastDriftGaugeSide = side;
 
       wrap.classList.toggle('drift-side-left', side === 'left');
       wrap.classList.toggle('drift-side-right', side === 'right');
 
-      const { w, h } = this.prepareHiDpiCanvas(this.el.driftGaugeCanvas, ctx, 176, 236, 'drift');
+      // Mirror custom horizontal edgeInset automatically when drift side switches
+      if (this.hudLayout && this.hudLayout.drift_gauge && !wrap.classList.contains('hud-dragging')) {
+        if (sideChanged || !wrap.classList.contains('hud-positioned')) {
+          this.applyWidgetLayout(wrap, this.hudLayout.drift_gauge);
+        }
+      }
+
+      const { w, h } = this.prepareHiDpiCanvas(this.el.driftGaugeCanvas, ctx, 176, 236, 'drift_gauge');
       ctx.clearRect(0, 0, w, h);
 
       const isRightSide = side === 'right';
@@ -5351,11 +6007,11 @@
       };
 
       const zoneColor =
-        phys.driftZone === 'optimal'
+        effPhys.driftZone === 'optimal'
           ? '#4ade80'
-          : phys.driftZone === 'deep'
+          : effPhys.driftZone === 'deep'
             ? '#fbbf24'
-            : phys.driftZone === 'over'
+            : effPhys.driftZone === 'over'
               ? '#f87171'
               : '#38bdf8';
 
@@ -5369,7 +6025,7 @@
       ctx.stroke();
 
       // 2. Subtle colored zone guide segments (car-specific shallow / optimal / deep / over bounds)
-      const gz = phys.driftGaugeZones || { shallow: 12, optimal: 28, deep: 38, max: maxDeg };
+      const gz = effPhys.driftGaugeZones || { shallow: 12, optimal: 28, deep: 38, max: maxDeg };
       const zones = [
         { from: 0, to: gz.shallow, color: 'rgba(56, 189, 248, 0.30)' },
         { from: gz.shallow, to: gz.optimal, color: 'rgba(74, 222, 128, 0.36)' },
@@ -5438,12 +6094,12 @@
       };
       ctx.fillStyle = zoneColor;
       ctx.font = '900 10.5px Inter, sans-serif';
-      ctx.fillText(zoneLabels[phys.driftZone] || 'DRIFT', textX, cy + 16);
+      ctx.fillText(zoneLabels[effPhys.driftZone] || 'DRIFT', textX, cy + 16);
 
-      if ((phys.driftDuration || 0) >= 0.4) {
+      if ((effPhys.driftDuration || 0) >= 0.4) {
         ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
         ctx.font = '700 9.5px "JetBrains Mono", monospace';
-        ctx.fillText(`${phys.driftDuration.toFixed(1)}s`, textX, cy + 31);
+        ctx.fillText(`${effPhys.driftDuration.toFixed(1)}s`, textX, cy + 31);
       }
       ctx.restore();
     }
@@ -6149,7 +6805,7 @@
 
     updateStandings(standings, dt) {
       const listEl = this.el.standingsList;
-      if (!listEl || !standings || !standings.rows) return;
+      if (!listEl || !standings || !Array.isArray(standings.rows)) return;
 
       this.standingsTimer -= dt || 0.016;
       const modeChanged = standings.mode !== this.lastStandingsMode;
@@ -6160,39 +6816,119 @@
       this.lastStandingsRows = standings.rows.length;
 
       if (this.el.standingsTitle) {
-        this.el.standingsTitle.textContent =
+        const nextTitle =
           standings.mode === 'time_attack'
             ? 'CHECKPOINT SPLIT'
             : standings.mode === 'ai_style_battle'
               ? 'BATTLE STANDINGS'
               : 'RACE STANDINGS';
+        if (this.el.standingsTitle.textContent !== nextTitle) {
+          this.el.standingsTitle.textContent = nextTitle;
+        }
       }
       if (this.el.standingsCpBadge) {
-        this.el.standingsCpBadge.textContent = `CP ${standings.cpIndex || 1}/${standings.cpTotal || 8}`;
+        const nextCp = `CP ${standings.cpIndex || 1}/${standings.cpTotal || 8}`;
+        if (this.el.standingsCpBadge.textContent !== nextCp) {
+          this.el.standingsCpBadge.textContent = nextCp;
+        }
       }
 
-      listEl.innerHTML = standings.rows
-        .map((r) => {
-          const rankCls =
-            r.rank === 1 && standings.mode !== 'time_attack'
-              ? ' p1'
-              : r.rank === 2 && standings.mode !== 'time_attack'
-                ? ' p2'
-                : r.rank === 3 && standings.mode !== 'time_attack'
-                  ? ' p3'
-                  : '';
-          const rowCls = r.isPlayer ? 'standing-row is-player' : 'standing-row';
-          const gapCls = r.gapState ? `standing-gap ${r.gapState}` : 'standing-gap';
-          return `
-            <div class="${rowCls}">
-              <span class="standing-rank${rankCls}">${r.rankLabel || r.rank}</span>
-              <span class="standing-dot" style="background:${r.color || '#38bdf8'}"></span>
-              <span class="standing-name">${r.name}</span>
-              <span class="${gapCls}">${r.gapText}</span>
-            </div>
-          `;
-        })
-        .join('');
+      if (!this._standingsRowPool) this._standingsRowPool = [];
+      const pool = this._standingsRowPool;
+      const rows = standings.rows;
+      const count = rows.length;
+
+      // Also clear any non-pooled leftover children if DOM was externally reset
+      if (pool.length === 0 && listEl.children.length > 0) {
+        listEl.textContent = '';
+      }
+
+      for (let i = 0; i < count; i++) {
+        const r = rows[i];
+        let entry = pool[i];
+        if (!entry) {
+          const rowEl = document.createElement('div');
+          rowEl.className = 'standing-row';
+          const rankEl = document.createElement('span');
+          rankEl.className = 'standing-rank';
+          const dotEl = document.createElement('span');
+          dotEl.className = 'standing-dot';
+          const nameEl = document.createElement('span');
+          nameEl.className = 'standing-name';
+          const gapEl = document.createElement('span');
+          gapEl.className = 'standing-gap';
+          rowEl.appendChild(rankEl);
+          rowEl.appendChild(dotEl);
+          rowEl.appendChild(nameEl);
+          rowEl.appendChild(gapEl);
+          entry = {
+            rowEl,
+            rankEl,
+            dotEl,
+            nameEl,
+            gapEl,
+            rowCls: 'standing-row',
+            rankCls: 'standing-rank',
+            rankText: '',
+            dotBg: '',
+            nameText: '',
+            gapCls: 'standing-gap',
+            gapText: ''
+          };
+          pool[i] = entry;
+        }
+        if (entry.rowEl.parentNode !== listEl) {
+          listEl.appendChild(entry.rowEl);
+        }
+
+        const rankCls =
+          r.rank === 1 && standings.mode !== 'time_attack'
+            ? 'standing-rank p1'
+            : r.rank === 2 && standings.mode !== 'time_attack'
+              ? 'standing-rank p2'
+              : r.rank === 3 && standings.mode !== 'time_attack'
+                ? 'standing-rank p3'
+                : 'standing-rank';
+        const rowCls = r.isPlayer ? 'standing-row is-player' : 'standing-row';
+        const gapCls = r.gapState ? `standing-gap ${r.gapState}` : 'standing-gap';
+        const rankText = String(r.rankLabel != null ? r.rankLabel : (r.rank != null ? r.rank : ''));
+        const dotBg = safeCssColor(r.color, '#38bdf8');
+        const nameText = r.name != null ? String(r.name) : '';
+        const gapText = r.gapText != null ? String(r.gapText) : '';
+
+        if (entry.rowCls !== rowCls) {
+          entry.rowCls = rowCls;
+          entry.rowEl.className = rowCls;
+        }
+        if (entry.rankCls !== rankCls) {
+          entry.rankCls = rankCls;
+          entry.rankEl.className = rankCls;
+        }
+        if (entry.rankText !== rankText) {
+          entry.rankText = rankText;
+          entry.rankEl.textContent = rankText;
+        }
+        if (entry.dotBg !== dotBg) {
+          entry.dotBg = dotBg;
+          entry.dotEl.style.background = dotBg;
+        }
+        if (entry.nameText !== nameText) {
+          entry.nameText = nameText;
+          entry.nameEl.textContent = nameText;
+        }
+        if (entry.gapCls !== gapCls) {
+          entry.gapCls = gapCls;
+          entry.gapEl.className = gapCls;
+        }
+        if (entry.gapText !== gapText) {
+          entry.gapText = gapText;
+          entry.gapEl.textContent = gapText;
+        }
+      }
+
+      while (listEl.children.length > count) {
+        listEl.removeChild(listEl.lastChild);
+      }
     }
 
     drawNavMinimap(state) {

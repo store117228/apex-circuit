@@ -282,6 +282,13 @@
 
   const VOLUME_STORAGE_KEY = 'apex_circuit_volume_v1';
   const MIXER_STORAGE_KEY = 'apex_circuit_volume_mixer_v2';
+  const isMobileAudioEnv = () =>
+    typeof window !== 'undefined' &&
+    !!(
+      window.APEX_MOBILE ||
+      window.ApexAndroidBridge ||
+      /Android|iPhone|iPad|iPod/i.test((typeof navigator !== 'undefined' && navigator.userAgent) || '')
+    );
 
   const SOUND_TEMPLATES = {
     i4_na: {
@@ -604,6 +611,22 @@
       }
     }
 
+    suspend() {
+      try {
+        if (this.ctx && this.ctx.state === 'running') {
+          this.ctx.suspend().catch(() => {});
+        }
+      } catch (e) {}
+    }
+
+    resume() {
+      try {
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      } catch (e) {}
+    }
+
     unlock() {
       if (this.initialized) {
         if (this.ctx && this.ctx.state === 'suspended') {
@@ -616,13 +639,42 @@
       if (!AudioCtx) return;
 
       try {
-        const ctx = new AudioCtx();
+        const isMobile = isMobileAudioEnv();
+        this.isMobileAudio = isMobile;
+        let ctx;
+        if (isMobile) {
+          try {
+            ctx = new AudioCtx({ latencyHint: 'playback' });
+          } catch (eOpt) {
+            ctx = new AudioCtx();
+          }
+        } else {
+          ctx = new AudioCtx();
+        }
         this.ctx = ctx;
 
-        // Master output bus
+        // Master output bus (+ Android speaker protection HPF & safety limiter on mobile)
         this.masterGain = ctx.createGain();
         this.masterGain.gain.value = this.muted ? 0 : this.volume;
-        this.masterGain.connect(ctx.destination);
+        if (isMobile) {
+          this.mobileOutputHp = ctx.createBiquadFilter();
+          this.mobileOutputHp.type = 'highpass';
+          this.mobileOutputHp.frequency.value = 62;
+          this.mobileOutputHp.Q.value = 0.707;
+
+          this.mobileSafetyLimiter = ctx.createDynamicsCompressor();
+          this.mobileSafetyLimiter.threshold.value = -3.0;
+          this.mobileSafetyLimiter.knee.value = 8.0;
+          this.mobileSafetyLimiter.ratio.value = 12.0;
+          this.mobileSafetyLimiter.attack.value = 0.004;
+          this.mobileSafetyLimiter.release.value = 0.14;
+
+          this.masterGain.connect(this.mobileOutputHp);
+          this.mobileOutputHp.connect(this.mobileSafetyLimiter);
+          this.mobileSafetyLimiter.connect(ctx.destination);
+        } else {
+          this.masterGain.connect(ctx.destination);
+        }
 
         // Sub-bus 1: Exhaust / Engine (100% tuner-matched compressor & gain staging)
         this.exhaustGain = ctx.createGain();
@@ -634,15 +686,15 @@
         this.dualEngMaster.connect(this.exhaustGain);
 
         this.engineTrim = ctx.createGain();
-        this.engineTrim.gain.value = 0.65;
+        this.engineTrim.gain.value = isMobile ? 0.56 : 0.65;
         this.engineTrim.connect(this.dualEngMaster);
 
         this.engineComp = ctx.createDynamicsCompressor();
-        this.engineComp.threshold.value = -6;
-        this.engineComp.knee.value = 12;
-        this.engineComp.ratio.value = 3.5;
-        this.engineComp.attack.value = 0.006;
-        this.engineComp.release.value = 0.12;
+        this.engineComp.threshold.value = isMobile ? -9 : -6;
+        this.engineComp.knee.value = isMobile ? 16 : 12;
+        this.engineComp.ratio.value = isMobile ? 3.0 : 3.5;
+        this.engineComp.attack.value = isMobile ? 0.016 : 0.006;
+        this.engineComp.release.value = isMobile ? 0.18 : 0.12;
         this.engineComp.connect(this.engineTrim);
 
         this.engineBus = ctx.createGain();
@@ -1028,37 +1080,46 @@
       };
 
       // ================= [ENGINE A: DEDICATED IDLE DSP] =================
+      const isMob = !!this.isMobileAudio;
       this.idleXfadeGain = track(ctx.createGain());
       this.idleXfadeGain.gain.value = 1.0;
 
       this.idleLimiter = track(ctx.createDynamicsCompressor());
-      this.idleLimiter.threshold.value = -8;
-      this.idleLimiter.ratio.value = 6.0;
-      this.idleLimiter.attack.value = 0.004;
-      this.idleLimiter.release.value = 0.08;
+      this.idleLimiter.threshold.value = isMob ? -10 : -8;
+      this.idleLimiter.knee.value = isMob ? 14 : 6;
+      this.idleLimiter.ratio.value = isMob ? 3.2 : 6.0;
+      this.idleLimiter.attack.value = isMob ? 0.018 : 0.004;
+      this.idleLimiter.release.value = isMob ? 0.18 : 0.08;
 
       this.idleMasterGain = track(ctx.createGain());
-      this.idleMasterGain.gain.value = 1.15 * (prof.idle.volume || 1.2);
+      this.idleMasterGain.gain.value = (isMob ? 0.78 : 1.15) * (prof.idle.volume || 1.2);
 
       this.idleShaper = track(ctx.createWaveShaper());
-      this.idleShaper.curve = makeDualTanhCurve(18 * (prof.idle.body || 1.0));
+      this.idleShaper.curve = makeDualTanhCurve((isMob ? 10.5 : 18) * (prof.idle.body || 1.0));
+
+      this.idleHighpass = isMob ? track(ctx.createBiquadFilter()) : null;
+      if (this.idleHighpass) {
+        this.idleHighpass.type = 'highpass';
+        this.idleHighpass.frequency.value = 72;
+        this.idleHighpass.Q.value = 0.707;
+      }
 
       this.idleLowpass = track(ctx.createBiquadFilter());
       this.idleLowpass.type = 'lowpass';
       this.idleLowpass.frequency.value = prof.idle.warmthHz || idleTpl.idleWarmth;
-      this.idleLowpass.Q.value = 1.3;
+      this.idleLowpass.Q.value = isMob ? 0.85 : 1.3;
 
       this.idleSubEq = track(ctx.createBiquadFilter());
       this.idleSubEq.type = 'peaking';
-      this.idleSubEq.frequency.value = 88;
-      this.idleSubEq.Q.value = 1.4;
-      this.idleSubEq.gain.value = 8.5;
+      this.idleSubEq.frequency.value = isMob ? 122 : 88;
+      this.idleSubEq.Q.value = isMob ? 1.1 : 1.4;
+      this.idleSubEq.gain.value = isMob ? 3.2 : 8.5;
 
       this.idlePresenceEq = track(ctx.createBiquadFilter());
       this.idlePresenceEq.type = 'peaking';
-      this.idlePresenceEq.frequency.value = 230;
-      this.idlePresenceEq.Q.value = 1.3;
-      this.idlePresenceEq.gain.value = 6.0 * (prof.idle.body || 1.0);
+      this.idlePresenceEq.frequency.value = isMob ? 255 : 230;
+      this.idlePresenceEq.Q.value = isMob ? 1.1 : 1.3;
+      this.idlePresenceEq.gain.value = (isMob ? 2.6 : 6.0) * (prof.idle.body || 1.0);
 
       this.idlePulseGain = track(ctx.createGain());
       this.idlePulseGain.gain.value = 1.0;
@@ -1067,7 +1128,7 @@
       this.idleLfo.type = 'sine';
       this.idleLfo.frequency.value = 1000 / Math.max(180, prof.idle.lopeIntervalMs || 320);
       this.idleLfoDepth = track(ctx.createGain());
-      this.idleLfoDepth.gain.value = (prof.idle.lopeDepth || 0) * 0.20;
+      this.idleLfoDepth.gain.value = (prof.idle.lopeDepth || 0) * (isMob ? 0.14 : 0.20);
       this.idleLfo.connect(this.idleLfoDepth);
       this.idleLfoDepth.connect(this.idlePulseGain.gain);
       this.idleLfo.start();
@@ -1077,14 +1138,20 @@
         const g = track(ctx.createGain());
         osc.type = cfg.type;
         osc.detune.value = 0;
-        g.gain.value = cfg.gain * 0.56;
+        const gainScale = isMob ? (cfg.type === 'sawtooth' ? 0.30 : 0.44) : 0.56;
+        g.gain.value = cfg.gain * gainScale;
         osc.connect(g);
         g.connect(this.idleShaper);
         osc.start();
         return { osc, g, cfg };
       });
 
-      this.idleShaper.connect(this.idleLowpass);
+      if (this.idleHighpass) {
+        this.idleShaper.connect(this.idleHighpass);
+        this.idleHighpass.connect(this.idleLowpass);
+      } else {
+        this.idleShaper.connect(this.idleLowpass);
+      }
       this.idleLowpass.connect(this.idleSubEq);
       this.idleSubEq.connect(this.idlePresenceEq);
       this.idlePresenceEq.connect(this.idlePulseGain);
@@ -1125,7 +1192,7 @@
 
       this.revShaper = track(ctx.createWaveShaper());
       this.revShaper.curve = makeDualTanhCurve(revTpl.distortion * (prof.rev.drive || 1.0));
-      this.revShaper.oversample = '2x';
+      this.revShaper.oversample = isMob ? 'none' : '2x';
 
       this.revCoreFilter = track(ctx.createBiquadFilter());
       this.revCoreFilter.type = 'lowpass';
@@ -1951,6 +2018,14 @@
         }
       }
 
+      // On Android/mobile, throttle continuous AudioParam scheduling to ~30Hz to prevent audio thread xruns/crackles
+      if (this.isMobileAudio) {
+        if (this._lastMobileParamTime && now - this._lastMobileParamTime < 0.032) {
+          return;
+        }
+        this._lastMobileParamTime = now;
+      }
+
       // Map physics RPM [def.idleRpm .. def.redline] -> tuner RPM [prof.idle.targetRpm .. def.redline]
       // so idle, crossfade, and rev firing frequencies match sound-tuner.html 1:1
       const physIdleRpm = def.idleRpm || 800;
@@ -1983,27 +2058,34 @@
 
       const idleGain = Math.cos(xfT * Math.PI * 0.5);
       const revGain = Math.sin(xfT * Math.PI * 0.5);
-      this.idleXfadeGain.gain.setTargetAtTime(idleGain, now, 0.02);
-      this.revXfadeGain.gain.setTargetAtTime(revGain, now, 0.02);
+      const pTc = this.isMobileAudio ? 0.042 : 0.025;
+      this.idleXfadeGain.gain.setTargetAtTime(idleGain, now, this.isMobileAudio ? 0.036 : 0.02);
+      this.revXfadeGain.gain.setTargetAtTime(revGain, now, this.isMobileAudio ? 0.036 : 0.02);
 
       // 2. [ENGINE A: IDLE DEDICATED DSP]
       const idlePitchMult = Math.pow(2, (prof.idle.pitchSemis || 0) / 12);
       const idleFilterScale = Math.pow(idlePitchMult, 0.58);
       const idleFiringHz = ((effRpm / 60) * idleTpl.fireOrder) * idlePitchMult;
+      const minIdleOscHz = this.isMobileAudio ? 34 : 18;
 
       for (let i = 0; i < this.idleOscs.length; i++) {
         const item = this.idleOscs[i];
-        item.osc.frequency.setTargetAtTime(Math.max(18, idleFiringHz * item.cfg.h), now, 0.025);
+        const targetHz = Math.max(minIdleOscHz, idleFiringHz * item.cfg.h);
+        item.osc.frequency.setTargetAtTime(targetHz, now, pTc);
       }
       const idleBody = prof.idle.body || 1.0;
       const idleWarmthHz = (prof.idle.warmthHz || idleTpl.idleWarmth) * idleBody * idleFilterScale;
-      this.idleLowpass.frequency.setTargetAtTime(idleWarmthHz, now, 0.03);
-      this.idleSubEq.frequency.setTargetAtTime(88 * idleFilterScale, now, 0.03);
-      this.idlePresenceEq.frequency.setTargetAtTime(230 * idleFilterScale, now, 0.03);
-      this.idlePresenceEq.gain.setTargetAtTime(6.0 * idleBody, now, 0.03);
-      this.idleMasterGain.gain.setTargetAtTime(1.15 * (prof.idle.volume || 1.2), now, 0.025);
-      this.idleLfo.frequency.setTargetAtTime(1000 / Math.max(180, prof.idle.lopeIntervalMs || 320), now, 0.03);
-      this.idleLfoDepth.gain.setTargetAtTime((prof.idle.lopeDepth || 0) * 0.20, now, 0.035);
+      this.idleLowpass.frequency.setTargetAtTime(
+        this.isMobileAudio ? Math.min(420, Math.max(190, idleWarmthHz * 1.15)) : idleWarmthHz,
+        now,
+        pTc
+      );
+      this.idleSubEq.frequency.setTargetAtTime((this.isMobileAudio ? 122 : 88) * idleFilterScale, now, pTc);
+      this.idlePresenceEq.frequency.setTargetAtTime((this.isMobileAudio ? 255 : 230) * idleFilterScale, now, pTc);
+      this.idlePresenceEq.gain.setTargetAtTime((this.isMobileAudio ? 2.6 : 6.0) * idleBody, now, pTc);
+      this.idleMasterGain.gain.setTargetAtTime((this.isMobileAudio ? 0.78 : 1.15) * (prof.idle.volume || 1.2), now, pTc);
+      this.idleLfo.frequency.setTargetAtTime(1000 / Math.max(180, prof.idle.lopeIntervalMs || 320), now, pTc);
+      this.idleLfoDepth.gain.setTargetAtTime((prof.idle.lopeDepth || 0) * (this.isMobileAudio ? 0.14 : 0.20), now, pTc);
 
       // 3. [ENGINE B: REV DEDICATED DSP]
       const revPitchMult = Math.pow(2, (prof.rev.pitchSemis || 0) / 12);

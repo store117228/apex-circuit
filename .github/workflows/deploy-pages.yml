@@ -24,6 +24,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verify canonical core sync
+        run: node scripts/sync-core.mjs --check
+
       - name: Assemble dist directory (PC at /, Mobile at /mobile/)
         run: |
           rm -rf dist
@@ -37,6 +45,32 @@ jobs:
             "apex-circuit/apex-circuit/" dist/
           rsync -av "모바일 에이팩스 서킷/app/src/main/assets/www/" dist/mobile/
           touch dist/.nojekyll
+
+      - name: Cache-bust local CSS/JS references with commit SHA
+        run: |
+          SHORT_SHA="${GITHUB_SHA:0:8}"
+          export SHORT_SHA
+          node -e '
+            const fs = require("fs");
+            const sha = process.env.SHORT_SHA;
+            if (!sha) throw new Error("SHORT_SHA is empty");
+            for (const file of ["dist/index.html", "dist/mobile/index.html"]) {
+              let html = fs.readFileSync(file, "utf8");
+              // Replace existing ?v=... query param values
+              html = html.replace(/\?v=[^"\x27]+/g, `?v=${sha}`);
+              // Append ?v=${sha} to local .css/.js href/src attributes missing ?v=
+              html = html.replace(
+                /((?:href|src)=["\x27])(?!(?:https?:|\/\/|data:))([^"\x27?#]+\.(?:css|js))(\?[^"\x27]*)?(["\x27])/gi,
+                (match, prefix, assetPath, query, quote) => {
+                  if (query && /(?:^\?|&)v=/.test(query)) return match;
+                  const nextQuery = query ? `${query}&v=${sha}` : `?v=${sha}`;
+                  return `${prefix}${assetPath}${nextQuery}${quote}`;
+                }
+              );
+              fs.writeFileSync(file, html, "utf8");
+              console.log(`Updated cache-bust version to ${sha} in ${file}`);
+            }
+          '
 
       - name: Deploy to gh-pages branch
         uses: peaceiris/actions-gh-pages@v4
