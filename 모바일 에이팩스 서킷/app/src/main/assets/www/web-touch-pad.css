@@ -509,6 +509,51 @@
   color: #94a3b8;
 }
 
+.wtro-fs-btn {
+  margin-top: 6px;
+  padding: 12px 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.72);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.92), rgba(37, 99, 235, 0.94));
+  color: #f8fafc;
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  box-shadow: 0 8px 24px rgba(14, 165, 233, 0.34);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.wtro-fs-btn:active {
+  transform: scale(0.96);
+  filter: brightness(1.1);
+}
+
+.wtro-hint {
+  margin: -2px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #64748b;
+  word-break: keep-all;
+}
+
+.wtro-hint.hidden {
+  display: none;
+}
+
+.wtpad-fs-quick-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+
+.wtpad-fs-quick-btn.is-active {
+  border-color: rgba(34, 211, 238, 0.65) !important;
+  background: rgba(14, 165, 233, 0.22) !important;
+  color: #67e8f9 !important;
+}
+
 @media (max-height: 360px) {
   .wtpad-steer {
     height: 70px;

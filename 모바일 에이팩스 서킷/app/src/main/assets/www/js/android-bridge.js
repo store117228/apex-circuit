@@ -541,6 +541,22 @@
 
       menuGrid.appendChild(padBtn);
 
+      if (!window.ApexAndroidBridge) {
+        var fsBtn = createQuickActionBtn(
+          'hud-mobile-fullscreen-btn',
+          '⛶',
+          '전체화면',
+          '전체화면 + 가로 고정',
+          function () {
+            closeInRaceMenuPopup();
+            if (window.ApexWebTouchPad && typeof window.ApexWebTouchPad.enterFullscreenLandscape === 'function') {
+              window.ApexWebTouchPad.enterFullscreenLandscape();
+            }
+          }
+        );
+        menuGrid.appendChild(fsBtn);
+      }
+
       ['#hud-edit-btn', '.rm-rail-vol', '#hud-ta-result-btn'].forEach(function (sel) {
         var el = rail.querySelector(sel);
         if (el) {

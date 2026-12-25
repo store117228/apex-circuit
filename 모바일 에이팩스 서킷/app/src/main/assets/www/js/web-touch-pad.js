@@ -545,31 +545,68 @@
     });
   }
 
-  function tryFullscreenAndLandscape() {
-    if (fullscreenAttempted || !isTouchCapable()) return;
-    fullscreenAttempted = true;
-    try {
-      var docEl = document.documentElement;
-      var isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
-      if (!isFs && docEl) {
-        var req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
-        if (typeof req === 'function') {
-          var res = req.call(docEl, { navigationUI: 'hide' });
-          if (res && typeof res.catch === 'function') {
-            res.catch(function () {});
-          }
-        }
-      }
-    } catch (e) {}
+  function isFullscreenActive() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
 
+  function lockLandscape() {
     try {
       if (screen && screen.orientation && typeof screen.orientation.lock === 'function') {
         var lockRes = screen.orientation.lock('landscape');
         if (lockRes && typeof lockRes.catch === 'function') {
           lockRes.catch(function () {});
         }
+        return lockRes;
       }
     } catch (e) {}
+    return null;
+  }
+
+  function enterFullscreenLandscape() {
+    try {
+      var docEl = document.documentElement;
+      if (!isFullscreenActive() && docEl) {
+        var req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+        if (typeof req === 'function') {
+          var res = req.call(docEl, { navigationUI: 'hide' });
+          if (res && typeof res.then === 'function') {
+            return res
+              .then(function () {
+                lockLandscape();
+                syncFullscreenButtons();
+                setTimeout(updateVisibility, 120);
+                setTimeout(updateVisibility, 360);
+              })
+              .catch(function () {
+                lockLandscape();
+                syncFullscreenButtons();
+              });
+          }
+        }
+      }
+    } catch (e) {}
+    lockLandscape();
+    syncFullscreenButtons();
+    setTimeout(updateVisibility, 120);
+    setTimeout(updateVisibility, 360);
+    return Promise.resolve();
+  }
+
+  function tryFullscreenAndLandscape() {
+    if (fullscreenAttempted || !isTouchCapable()) return;
+    fullscreenAttempted = true;
+    enterFullscreenLandscape();
+  }
+
+  var fsHeaderBtnEl = null;
+  var rotateFsHintEl = null;
+
+  function syncFullscreenButtons() {
+    var fs = isFullscreenActive();
+    if (fsHeaderBtnEl) {
+      fsHeaderBtnEl.classList.toggle('is-active', fs);
+      fsHeaderBtnEl.textContent = fs ? '⛶ 전체화면 ON' : '⛶ 전체화면';
+    }
   }
 
   function openEditor() {
@@ -744,8 +781,51 @@
         '<div class="wtro-badge">APEX CIRCUIT</div>' +
         '<h2 class="wtro-title">가로 모드로 회전해 주세요</h2>' +
         '<p class="wtro-desc">최적의 레이싱 화면과 멀티터치 조작을 위해<br />기기를 가로 방향으로 돌려주세요.</p>' +
+        '<button type="button" id="wtro-fs-btn" class="wtro-fs-btn">⛶ 전체화면 + 가로 화면</button>' +
+        '<p id="wtro-hint" class="wtro-hint">자동 회전이 안 되면 브라우저 설정 또는 기기를 직접 돌려주세요.</p>' +
       '</div>';
     document.body.appendChild(rotateOverlayEl);
+
+    rotateFsHintEl = rotateOverlayEl.querySelector('#wtro-hint');
+    var rotateFsBtn = rotateOverlayEl.querySelector('#wtro-fs-btn');
+    if (rotateFsBtn) {
+      rotateFsBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        enterFullscreenLandscape();
+      });
+    }
+
+    // Quick fullscreen + landscape button in the title top bar (web mode only)
+    var titleTopRight = document.querySelector('.title-top-right');
+    if (titleTopRight && !document.getElementById('wtpad-fs-quick-btn')) {
+      fsHeaderBtnEl = document.createElement('button');
+      fsHeaderBtnEl.type = 'button';
+      fsHeaderBtnEl.id = 'wtpad-fs-quick-btn';
+      fsHeaderBtnEl.className = 'lowspec-quick-btn wtpad-fs-quick-btn';
+      fsHeaderBtnEl.title = '전체화면 + 가로 고정';
+      fsHeaderBtnEl.textContent = '⛶ 전체화면';
+      fsHeaderBtnEl.addEventListener('click', function () {
+        if (isFullscreenActive()) {
+          try {
+            var exit = document.exitFullscreen || document.webkitExitFullscreen;
+            if (typeof exit === 'function') exit.call(document);
+          } catch (e) {}
+        } else {
+          enterFullscreenLandscape();
+        }
+        fsHeaderBtnEl.blur();
+      });
+      var optBtn = document.getElementById('title-options-btn');
+      if (optBtn && optBtn.parentNode === titleTopRight) {
+        titleTopRight.insertBefore(fsHeaderBtnEl, optBtn);
+      } else {
+        titleTopRight.appendChild(fsHeaderBtnEl);
+      }
+      syncFullscreenButtons();
+    }
+
+    document.addEventListener('fullscreenchange', syncFullscreenButtons);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenButtons);
 
     // Observe screen / modal / HUD edit changes
     var watchedIds = [
@@ -817,6 +897,8 @@
     closeEditor: closeEditor,
     isEditing: function () { return editing; },
     resetLayout: resetLayout,
+    enterFullscreenLandscape: enterFullscreenLandscape,
+    isFullscreen: isFullscreenActive,
     getConfig: function () { return JSON.parse(JSON.stringify(config)); }
   };
 
