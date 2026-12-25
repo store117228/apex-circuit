@@ -348,6 +348,54 @@
     return clientX < centerX ? 'ArrowLeft' : 'ArrowRight';
   }
 
+  var PEDAL_IDS = ['throttle', 'brake', 'handbrake'];
+
+  function pointInRect(x, y, r, expandPx) {
+    var pad = expandPx || 0;
+    return (
+      x >= r.left - pad &&
+      x <= r.right + pad &&
+      y >= r.top - pad &&
+      y <= r.bottom + pad
+    );
+  }
+
+  function resolvePedalControlAt(clientX, clientY, expandPx) {
+    var i, id, el, r;
+    // Exact hit first (priority matches APK: throttle -> brake -> handbrake)
+    for (i = 0; i < PEDAL_IDS.length; i++) {
+      id = PEDAL_IDS[i];
+      el = controlEls[id];
+      if (!el) continue;
+      r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      if (pointInRect(clientX, clientY, r, 0)) return id;
+    }
+    if (!expandPx || expandPx <= 0) return null;
+    // Expanded nearest-center fallback so sliding across gaps never drops input
+    var bestId = null;
+    var bestDistSq = Infinity;
+    for (i = 0; i < PEDAL_IDS.length; i++) {
+      id = PEDAL_IDS[i];
+      el = controlEls[id];
+      if (!el) continue;
+      r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      if (pointInRect(clientX, clientY, r, expandPx)) {
+        var cx = r.left + r.width * 0.5;
+        var cy = r.top + r.height * 0.5;
+        var dx = clientX - cx;
+        var dy = clientY - cy;
+        var dSq = dx * dx + dy * dy;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestId = id;
+        }
+      }
+    }
+    return bestId;
+  }
+
   function clampPlacementToViewport(id, nx, ny, scale) {
     var vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 800;
     var vh = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 400;
@@ -509,16 +557,33 @@
         return;
       }
 
-      if (id !== 'steer') return;
       var entry = activePointers.get(e.pointerId);
-      if (!entry || entry.controlId !== 'steer') return;
+      if (!entry) return;
       e.preventDefault();
-      var nextKey = resolveSteerKey(e.clientX, el.getBoundingClientRect(), entry.key);
-      if (nextKey !== entry.key) {
-        decKey(entry.key);
-        entry.key = nextKey;
-        incKey(nextKey);
-        triggerHaptic();
+
+      if (entry.isSteer || id === 'steer') {
+        var nextSteerKey = resolveSteerKey(e.clientX, el.getBoundingClientRect(), entry.key);
+        if (nextSteerKey !== entry.key) {
+          if (entry.key) decKey(entry.key);
+          entry.key = nextSteerKey;
+          incKey(nextSteerKey);
+          triggerHaptic();
+          updateVisualActiveStates();
+        }
+        return;
+      }
+
+      // Unified pedal slide handoff across throttle / brake / handbrake (matches APK PedalSlideTouchLayer)
+      var nextPedalId = resolvePedalControlAt(e.clientX, e.clientY, 18);
+      var nextPedalKey = nextPedalId ? CONTROL_KEYS[nextPedalId] : null;
+      if (nextPedalKey !== entry.key) {
+        if (entry.key) decKey(entry.key);
+        entry.controlId = nextPedalId;
+        entry.key = nextPedalKey;
+        if (nextPedalKey) {
+          incKey(nextPedalKey);
+          triggerHaptic();
+        }
         updateVisualActiveStates();
       }
     });
@@ -533,7 +598,7 @@
       var entry = activePointers.get(e.pointerId);
       if (!entry) return;
       activePointers.delete(e.pointerId);
-      decKey(entry.key);
+      if (entry.key) decKey(entry.key);
       updateVisualActiveStates();
     }
 
