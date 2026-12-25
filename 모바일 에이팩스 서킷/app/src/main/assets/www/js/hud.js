@@ -582,6 +582,7 @@
         mpHostTrackSelect: document.getElementById('mp-host-track-select'),
         mpHostLapsField: document.getElementById('mp-host-laps-field'),
         mpEntryLapsBtns: document.querySelectorAll('[data-mp-entry-laps]'),
+        mpEntryGroupBtns: document.querySelectorAll('[data-mp-entry-group]'),
         mpHostFillAiChk: document.getElementById('mp-host-fill-ai-chk'),
         mpHostCollisionChk: document.getElementById('mp-host-collision-chk'),
         mpCreateRoomBtn: document.getElementById('mp-create-room-btn'),
@@ -600,6 +601,8 @@
         mpLobbyTrackSelect: document.getElementById('mp-lobby-track-select'),
         mpLobbyLapsRow: document.getElementById('mp-lobby-laps-row'),
         mpLobbyLapsBtns: document.querySelectorAll('[data-mp-laps]'),
+        mpLobbyGroupBtns: document.querySelectorAll('[data-mp-group]'),
+        mpLobbyCarGroupNote: document.getElementById('mp-lobby-car-group-note'),
         mpLobbyFillAi: document.getElementById('mp-lobby-fill-ai'),
         mpLobbyCollisionChk: document.getElementById('mp-lobby-collision-chk'),
         mpLobbyCollisionLabel: document.getElementById('mp-lobby-collision-label'),
@@ -2498,19 +2501,38 @@
       }
     }
 
+    _syncMultiplayerCarOptions(sel, carGroup, preferredCarId) {
+      if (!sel || !ApexGP.Cars) return;
+      const effGroup = (carGroup === 'standard' || carGroup === 'performance' || carGroup === 'extreme') ? carGroup : 'all';
+      const allCars = ApexGP.Cars.list || [];
+      const filtered = effGroup === 'all' ? allCars : allCars.filter((c) => c.group === effGroup);
+      const list = filtered.length > 0 ? filtered : allCars;
+      if (sel.dataset.mpCarGroup !== effGroup || sel.options.length !== list.length) {
+        sel.innerHTML = '';
+        list.forEach((c) => {
+          const opt = document.createElement('option');
+          opt.value = c.id;
+          const grpObj = ApexGP.Cars.groups && ApexGP.Cars.groups[c.group];
+          const grpTag = grpObj ? grpObj.shortLabel : String(c.group || '').toUpperCase();
+          const hp = c.hp || c.baseHP || '';
+          opt.textContent = effGroup === 'all'
+            ? `[${grpTag}] ${c.name} (${c.drivetrain} · ${hp}HP)`
+            : `${c.name} (${c.drivetrain} · ${hp}HP)`;
+          sel.appendChild(opt);
+        });
+        sel.dataset.mpCarGroup = effGroup;
+      }
+      if (preferredCarId && list.some((c) => c.id === preferredCarId)) {
+        sel.value = preferredCarId;
+      } else if (list.length > 0 && !list.some((c) => c.id === sel.value)) {
+        sel.value = list[0].id;
+      }
+    }
+
     _populateMultiplayerSelects() {
       this._syncMultiplayerTrackOptions(this.el.mpHostTrackSelect, this._mpEntryMode || 'multi_race');
       this._syncMultiplayerTrackOptions(this.el.mpLobbyTrackSelect, 'multi_race');
-
-      const cars = (ApexGP.Cars && ApexGP.Cars.list) || [];
-      if (this.el.mpLobbyCarSelect && this.el.mpLobbyCarSelect.options.length === 0) {
-        cars.forEach((c) => {
-          const opt = document.createElement('option');
-          opt.value = c.id;
-          opt.textContent = `${c.name} (${c.drivetrain} · ${c.hp || ''}HP)`;
-          this.el.mpLobbyCarSelect.appendChild(opt);
-        });
-      }
+      this._syncMultiplayerCarOptions(this.el.mpLobbyCarSelect, 'all');
     }
 
     _renderMpPaintSwatches(activeHex, carId) {
@@ -2556,6 +2578,7 @@
     bindMultiplayerEvents() {
       this._mpEntryMode = 'multi_race';
       this._mpEntryLaps = 3;
+      this._mpEntryCarGroup = 'all';
       this._mpActiveTab = 'host';
       this._mpBusy = false;
 
@@ -2641,6 +2664,18 @@
         });
       }
 
+      if (this.el.mpEntryGroupBtns) {
+        this.el.mpEntryGroupBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const g = btn.dataset.mpEntryGroup;
+            this._mpEntryCarGroup = (g === 'standard' || g === 'performance' || g === 'extreme') ? g : 'all';
+            this.el.mpEntryGroupBtns.forEach((b) =>
+              b.classList.toggle('active', b.dataset.mpEntryGroup === this._mpEntryCarGroup)
+            );
+          });
+        });
+      }
+
       if (this.el.mpRoomCodeInput) {
         this.el.mpRoomCodeInput.addEventListener('input', () => {
           const clean = (ApexGP.Multiplayer && ApexGP.Multiplayer.normalizeRoomCode)
@@ -2666,6 +2701,7 @@
             mode: this._mpEntryMode,
             trackId: (this.el.mpHostTrackSelect && this.el.mpHostTrackSelect.value) || 'apex_gp',
             totalLaps: this._mpEntryLaps,
+            carGroup: this._mpEntryCarGroup || 'all',
             fillAi: !!(this.el.mpHostFillAiChk && this.el.mpHostFillAiChk.checked),
             collisionEnabled: this.el.mpHostCollisionChk ? !!this.el.mpHostCollisionChk.checked : true
           };
@@ -2770,6 +2806,17 @@
             if (btn.disabled) return;
             if (this.cb.onMpUpdateSettings) {
               this.cb.onMpUpdateSettings({ totalLaps: Number(btn.dataset.mpLaps) || 3 });
+            }
+          });
+        });
+      }
+
+      if (this.el.mpLobbyGroupBtns) {
+        this.el.mpLobbyGroupBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (btn.disabled) return;
+            if (this.cb.onMpUpdateSettings) {
+              this.cb.onMpUpdateSettings({ carGroup: btn.dataset.mpGroup || 'all' });
             }
           });
         });
@@ -2934,6 +2981,9 @@
           if (p) {
             const car = ApexGP.Cars && ApexGP.Cars.get(p.carId);
             const carName = car ? car.name : p.carId || 'GT-R R35';
+            const grpObj = car && ApexGP.Cars.groups ? ApexGP.Cars.groups[car.group] : null;
+            const grpShort = grpObj ? grpObj.shortLabel : '';
+            const carLabel = grpShort ? `[${grpShort}] ${carName}` : carName;
             const swatch = p.paintHex || (car && car.defaultColor) || '#38bdf8';
             const isLocal = p.id === localId;
             const pingTxt = p.isHost ? 'HOST' : `${Math.max(1, Math.round(p.pingMs || 0))}ms`;
@@ -2944,7 +2994,7 @@
                   <span class="mp-paint-swatch" style="background:${this._escapeHtml(swatch)}"></span>
                   <div class="mp-slot-info">
                     <span class="mp-slot-name">${this._escapeHtml(p.name)}${isLocal ? ' (나)' : ''}</span>
-                    <span class="mp-slot-car">${this._escapeHtml(carName)}</span>
+                    <span class="mp-slot-car">${this._escapeHtml(carLabel)}</span>
                   </div>
                 </div>
                 <div class="mp-slot-right">
@@ -3010,6 +3060,27 @@
           btn.disabled = !isHost;
         });
       }
+      const roomCarGroup = (mpState.carGroup === 'standard' || mpState.carGroup === 'performance' || mpState.carGroup === 'extreme')
+        ? mpState.carGroup
+        : 'all';
+      if (this.el.mpLobbyGroupBtns) {
+        this.el.mpLobbyGroupBtns.forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.mpGroup === roomCarGroup);
+          btn.disabled = !isHost;
+        });
+      }
+      if (this.el.mpLobbyCarGroupNote) {
+        if (roomCarGroup === 'all') {
+          this.el.mpLobbyCarGroupNote.textContent = '전체 등급 허용';
+          this.el.mpLobbyCarGroupNote.classList.remove('is-locked');
+        } else {
+          const gObj = ApexGP.Cars && ApexGP.Cars.groups && ApexGP.Cars.groups[roomCarGroup];
+          const gLabel = gObj ? gObj.label : roomCarGroup;
+          const gCount = ((ApexGP.Cars && ApexGP.Cars.list) || []).filter((c) => c.group === roomCarGroup).length;
+          this.el.mpLobbyCarGroupNote.textContent = `🔒 ${gLabel} 전용 (${gCount}종)`;
+          this.el.mpLobbyCarGroupNote.classList.add('is-locked');
+        }
+      }
       if (this.el.mpLobbyFillAi) {
         this.el.mpLobbyFillAi.checked = !!mpState.fillAi;
         this.el.mpLobbyFillAi.disabled = !isHost;
@@ -3028,9 +3099,7 @@
       // Local car & paint
       const activeCarId = (localPlayer && localPlayer.carId) || (appState && appState.carId) || 'gtr';
       const activePaint = (localPlayer && localPlayer.paintHex) || (appState && appState.paintHex) || '#38bdf8';
-      if (this.el.mpLobbyCarSelect && this.el.mpLobbyCarSelect.value !== activeCarId) {
-        this.el.mpLobbyCarSelect.value = activeCarId;
-      }
+      this._syncMultiplayerCarOptions(this.el.mpLobbyCarSelect, roomCarGroup, activeCarId);
       this._renderMpPaintSwatches(activePaint, activeCarId);
 
       // Footer buttons
@@ -3071,9 +3140,13 @@
       if (this.el.hudMpRoomText) this.el.hudMpRoomText.textContent = `ROOM ${info.roomCode || '------'}`;
       if (this.el.hudMpModeText) {
         const baseMode = info.mode === 'multi_freeroam' ? 'FREE ROAM' : 'MULTI RACE';
+        const gObj = info.carGroup && info.carGroup !== 'all' && ApexGP.Cars && ApexGP.Cars.groups
+          ? ApexGP.Cars.groups[info.carGroup]
+          : null;
+        const clsMode = gObj ? `${baseMode} · ${gObj.shortLabel}` : baseMode;
         this.el.hudMpModeText.textContent = info.collisionEnabled === false
-          ? `${baseMode} · 👻 고스팅`
-          : baseMode;
+          ? `${clsMode} · 👻 고스팅`
+          : clsMode;
       }
       if (this.el.hudMpPlayersText) {
         this.el.hudMpPlayersText.textContent = `${info.playerCount || 1}/${info.maxPlayers || 4}`;

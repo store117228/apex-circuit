@@ -753,6 +753,7 @@
         trackId: opts.trackId || state.trackId,
         totalLaps: opts.totalLaps || 3,
         mode: opts.mode || 'multi_race',
+        carGroup: opts.carGroup || 'all',
         fillAi: !!opts.fillAi,
         collisionEnabled: opts.collisionEnabled !== false
       })
@@ -811,6 +812,17 @@
       ApexGP.Multiplayer.updateSettings(nextPatch);
     },
     onMpUpdateLocalVehicle({ carId, paintHex }) {
+      if (carId && ApexGP.Multiplayer && ApexGP.Multiplayer.isInRoom()) {
+        const curMp = ApexGP.Multiplayer.getState();
+        const allowedGroup = (curMp && curMp.carGroup) || 'all';
+        if (allowedGroup !== 'all') {
+          const chosen = ApexGP.Cars && ApexGP.Cars.get(carId);
+          if (chosen && chosen.group !== allowedGroup) {
+            hud.showToast('🔒 현재 방은 해당 등급 차량만 선택 가능합니다.', 2.2);
+            return;
+          }
+        }
+      }
       if (carId) {
         const carDef = ApexGP.Cars.get(carId);
         if (carDef) {
@@ -1103,8 +1115,16 @@
     if (emptySlots.length === 0) return;
 
     const playerDef = ApexGP.Cars.get(state.carId);
-    const sameGroup = ApexGP.Cars.list.filter((c) => c.group === playerDef.group && c.id !== state.carId);
-    const pool = sameGroup.length > 0 ? sameGroup : ApexGP.Cars.list;
+    const roomGroup = mpState.carGroup && mpState.carGroup !== 'all' ? mpState.carGroup : null;
+    let pool;
+    if (roomGroup) {
+      const inRoomGroup = ApexGP.Cars.list.filter((c) => c.group === roomGroup);
+      const othersInGroup = inRoomGroup.filter((c) => c.id !== state.carId);
+      pool = othersInGroup.length > 0 ? othersInGroup : (inRoomGroup.length > 0 ? inRoomGroup : ApexGP.Cars.list);
+    } else {
+      const sameGroup = ApexGP.Cars.list.filter((c) => c.group === playerDef.group && c.id !== state.carId);
+      pool = sameGroup.length > 0 ? sameGroup : ApexGP.Cars.list;
+    }
     const aiColors = ['#f59e0b', '#10b981', '#e11d48', '#a855f7'];
 
     const aiRenderEntries = [];
@@ -1789,6 +1809,17 @@
     if (!ApexGP.Multiplayer) return;
     ApexGP.Multiplayer.onStateChange((mpState) => {
       state.mpRoomState = mpState;
+      const lp = ApexGP.Multiplayer.getLocalPlayer && ApexGP.Multiplayer.getLocalPlayer();
+      if (lp && lp.carId && mpState && mpState.phase === 'lobby' && lp.carId !== state.carId) {
+        const cDef = ApexGP.Cars && ApexGP.Cars.get(lp.carId);
+        if (cDef) {
+          state.carId = cDef.id;
+          state.tuning = ApexGP.Cars.getTuning(cDef.id);
+          sound.setCarProfile(cDef);
+          state.paintHex = lp.paintHex || cDef.defaultColor;
+          hud.renderTitleLobby(state);
+        }
+      }
       if (hud.renderMultiplayerLobby) hud.renderMultiplayerLobby(mpState, state);
       if (mpState && mpState.phase === 'countdown' && !state.mpSessionPrepared) {
         prepareMultiplayerSession(mpState);
@@ -3825,7 +3856,8 @@
             maxPlayers: mpStateNow.maxPlayers || 4,
             isHost: ApexGP.Multiplayer.isHost(),
             pingMs: localP ? localP.pingMs : 0,
-            collisionEnabled: mpCollisionOn
+            collisionEnabled: mpCollisionOn,
+            carGroup: (mpStateNow && mpStateNow.carGroup) || 'all'
           });
         }
       } else {

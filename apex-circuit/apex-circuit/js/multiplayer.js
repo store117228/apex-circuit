@@ -37,6 +37,13 @@
 
   const VALID_MODES = new Set(['multi_race', 'multi_freeroam']);
   const VALID_PHASES = new Set(['lobby', 'countdown', 'racing', 'finish']);
+  const VALID_CAR_GROUPS = new Set(['all', 'standard', 'performance', 'extreme']);
+  const CAR_GROUP_LABELS = {
+    all: '전체 허용',
+    standard: '스탠다드',
+    performance: '퍼포먼스',
+    extreme: '익스트림'
+  };
 
   // ---------------------------------------------------------------------------
   // Utility Helpers
@@ -135,6 +142,30 @@
     };
   }
 
+  function sanitizeCarGroup(g) {
+    return typeof g === 'string' && VALID_CAR_GROUPS.has(g) ? g : 'all';
+  }
+
+  function resolveCarForGroup(carId, carGroup) {
+    const grp = sanitizeCarGroup(carGroup);
+    const carsApi = typeof window !== 'undefined' && window.ApexGP && window.ApexGP.Cars ? window.ApexGP.Cars : null;
+    const reqId = typeof carId === 'string' && carId ? carId : 'gtr';
+    if (!carsApi || !Array.isArray(carsApi.list) || carsApi.list.length === 0) {
+      return { carId: reqId, paintHex: null, changed: false };
+    }
+    const cur = carsApi.list.find((c) => c.id === reqId) || null;
+    if (grp === 'all') {
+      if (cur) return { carId: cur.id, paintHex: null, changed: false };
+      const first = carsApi.list[0];
+      return { carId: first.id, paintHex: first.defaultColor || null, changed: true };
+    }
+    if (cur && cur.group === grp) {
+      return { carId: cur.id, paintHex: null, changed: false };
+    }
+    const fallback = carsApi.list.find((c) => c.group === grp) || carsApi.list[0];
+    return { carId: fallback.id, paintHex: fallback.defaultColor || null, changed: true };
+  }
+
   function cloneState(s) {
     if (!s) return null;
     return {
@@ -144,6 +175,7 @@
       mode: s.mode,
       trackId: s.trackId,
       totalLaps: s.totalLaps,
+      carGroup: sanitizeCarGroup(s.carGroup),
       fillAi: !!s.fillAi,
       collisionEnabled: s.collisionEnabled !== false,
       maxPlayers: s.maxPlayers,
@@ -988,11 +1020,15 @@
         }
 
         const slotIndex = findNextFreeSlot();
+        const guestCarRes = resolveCarForGroup(msg.carId || 'gtr', lobbyState.carGroup);
+        const guestPaint = guestCarRes.changed && guestCarRes.paintHex
+          ? sanitizeHex(guestCarRes.paintHex, '#38bdf8')
+          : sanitizeHex(msg.paintHex, '#38bdf8');
         const player = {
           id: remoteId,
           name: sanitizeName(msg.name, 'PLAYER ' + (slotIndex + 1)),
-          carId: msg.carId || 'gtr',
-          paintHex: sanitizeHex(msg.paintHex, '#38bdf8'),
+          carId: guestCarRes.carId,
+          paintHex: guestPaint,
           ready: false,
           isHost: false,
           slotIndex: slotIndex,
@@ -1019,6 +1055,17 @@
         });
 
         broadcastLobbyState();
+        if (guestCarRes.changed) {
+          safeSend(conn, {
+            type: 'toast',
+            payload: {
+              type: 'system',
+              senderId: 'system',
+              senderName: 'SYSTEM',
+              text: '🏷️ 방 차량 등급 제한(' + (CAR_GROUP_LABELS[lobbyState.carGroup] || lobbyState.carGroup) + ')에 맞춰 차량이 자동 변경되었습니다.'
+            }
+          });
+        }
         const joinToast = { type: 'join', senderId: remoteId, senderName: player.name, text: player.name + ' 님이 입장했습니다.' };
         broadcastToClients({ type: 'toast', payload: joinToast }, remoteId);
         emit('chatOrToast', joinToast);
@@ -1029,8 +1076,30 @@
         const p = getPlayerById(remoteId);
         if (!p) return;
         if (typeof msg.name === 'string') p.name = sanitizeName(msg.name, p.name);
-        if (typeof msg.carId === 'string' && msg.carId) p.carId = msg.carId;
-        if (typeof msg.paintHex === 'string') p.paintHex = sanitizeHex(msg.paintHex, p.paintHex);
+        if (typeof msg.carId === 'string' && msg.carId) {
+          const carRes = resolveCarForGroup(msg.carId, lobbyState.carGroup);
+          if (!carRes.changed) {
+            p.carId = carRes.carId;
+            if (typeof msg.paintHex === 'string') p.paintHex = sanitizeHex(msg.paintHex, p.paintHex);
+          } else {
+            const curRes = resolveCarForGroup(p.carId, lobbyState.carGroup);
+            if (curRes.changed) {
+              p.carId = curRes.carId;
+              if (curRes.paintHex) p.paintHex = sanitizeHex(curRes.paintHex, p.paintHex);
+            }
+            safeSend(conn, {
+              type: 'toast',
+              payload: {
+                type: 'system',
+                senderId: 'system',
+                senderName: 'SYSTEM',
+                text: '🔒 현재 방은 [' + (CAR_GROUP_LABELS[lobbyState.carGroup] || lobbyState.carGroup) + '] 등급 차량만 선택할 수 있습니다.'
+              }
+            });
+          }
+        } else if (typeof msg.paintHex === 'string') {
+          p.paintHex = sanitizeHex(msg.paintHex, p.paintHex);
+        }
         if (typeof msg.ready === 'boolean') p.ready = msg.ready;
         broadcastLobbyState();
         break;
@@ -1548,8 +1617,13 @@
         const mode = VALID_MODES.has(opts.mode) ? opts.mode : 'multi_race';
         const totalLaps = clamp(Math.round(num(opts.totalLaps, 3)), 1, 10);
         const trackId = typeof opts.trackId === 'string' && opts.trackId ? opts.trackId : 'apex_gp';
+        const carGroup = sanitizeCarGroup(opts.carGroup);
         const fillAi = !!opts.fillAi;
         const collisionEnabled = opts.collisionEnabled !== false;
+        const hostCarRes = resolveCarForGroup(opts.carId || 'gtr', carGroup);
+        const hostPaint = hostCarRes.changed && hostCarRes.paintHex
+          ? sanitizeHex(hostCarRes.paintHex, '#e11d48')
+          : sanitizeHex(opts.paintHex, '#e11d48');
 
         lobbyState = {
           roomCode: roomCode,
@@ -1558,6 +1632,7 @@
           mode: mode,
           trackId: trackId,
           totalLaps: totalLaps,
+          carGroup: carGroup,
           fillAi: fillAi,
           collisionEnabled: collisionEnabled,
           maxPlayers: MAX_PLAYERS,
@@ -1565,8 +1640,8 @@
             {
               id: peerId,
               name: sanitizeName(opts.name, 'HOST'),
-              carId: opts.carId || 'gtr',
-              paintHex: sanitizeHex(opts.paintHex, '#e11d48'),
+              carId: hostCarRes.carId,
+              paintHex: hostPaint,
               ready: true,
               isHost: true,
               slotIndex: 0,
@@ -1751,9 +1826,35 @@
       lobbyState.collisionEnabled = partial.collisionEnabled;
       changed = true;
     }
+    let carGroupChanged = false;
+    if (typeof partial.carGroup === 'string') {
+      const nextGroup = sanitizeCarGroup(partial.carGroup);
+      if (lobbyState.carGroup !== nextGroup) {
+        lobbyState.carGroup = nextGroup;
+        changed = true;
+        carGroupChanged = true;
+        for (let i = 0; i < lobbyState.players.length; i++) {
+          const pl = lobbyState.players[i];
+          const res = resolveCarForGroup(pl.carId, nextGroup);
+          if (res.changed) {
+            pl.carId = res.carId;
+            if (res.paintHex) pl.paintHex = sanitizeHex(res.paintHex, pl.paintHex);
+            if (!pl.isHost) pl.ready = false;
+          }
+        }
+      }
+    }
 
     if (changed) {
       broadcastLobbyState();
+      if (carGroupChanged) {
+        const msgText = lobbyState.carGroup === 'all'
+          ? '🏷️ 호스트가 차량 등급 제한을 해제했습니다 (전체 허용).'
+          : '🏷️ 호스트가 차량 등급을 [' + (CAR_GROUP_LABELS[lobbyState.carGroup] || lobbyState.carGroup) + '] 전용으로 설정했습니다.';
+        const toast = { type: 'system', senderId: 'system', senderName: 'SYSTEM', text: msgText };
+        broadcastToClients({ type: 'toast', payload: toast });
+        emit('chatOrToast', toast);
+      }
     }
     return changed;
   }
@@ -1765,8 +1866,17 @@
       const me = getPlayerById(localPlayerId);
       if (!me) return false;
       if (typeof partial.name === 'string') me.name = sanitizeName(partial.name, me.name);
-      if (typeof partial.carId === 'string' && partial.carId) me.carId = partial.carId;
-      if (typeof partial.paintHex === 'string') me.paintHex = sanitizeHex(partial.paintHex, me.paintHex);
+      if (typeof partial.carId === 'string' && partial.carId) {
+        const res = resolveCarForGroup(partial.carId, lobbyState.carGroup);
+        me.carId = res.carId;
+        if (res.changed && res.paintHex) {
+          me.paintHex = sanitizeHex(res.paintHex, me.paintHex);
+        } else if (typeof partial.paintHex === 'string') {
+          me.paintHex = sanitizeHex(partial.paintHex, me.paintHex);
+        }
+      } else if (typeof partial.paintHex === 'string') {
+        me.paintHex = sanitizeHex(partial.paintHex, me.paintHex);
+      }
       if (typeof partial.ready === 'boolean') me.ready = partial.ready;
       broadcastLobbyState();
       return true;
@@ -1791,9 +1901,14 @@
     clearReadyWait();
     clearRemoteBuffers();
 
-    // Reset race result fields on all players
+    // Reset race result fields on all players and double-check carGroup compliance
     for (let i = 0; i < lobbyState.players.length; i++) {
       const p = lobbyState.players[i];
+      const carRes = resolveCarForGroup(p.carId, lobbyState.carGroup);
+      if (carRes.changed) {
+        p.carId = carRes.carId;
+        if (carRes.paintHex) p.paintHex = sanitizeHex(carRes.paintHex, p.paintHex);
+      }
       p.finished = false;
       p.finishTime = null;
       p.bestLap = null;

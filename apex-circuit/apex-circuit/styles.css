@@ -7252,6 +7252,15 @@ button.tsc-track:hover {
   grid-template-columns: repeat(4, 1fr);
   gap: 7px;
 }
+.mp-group-row .mp-pill-btn {
+  padding: 8px 4px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.mp-sec-meta.is-locked {
+  color: #fbbf24;
+  font-weight: 800;
+}
 .mp-pill-btn {
   padding: 8px 10px;
   border-radius: 8px;
@@ -7662,6 +7671,16 @@ button.tsc-track:hover {
   }
   .mp-mode-toggle-row {
     grid-template-columns: 1fr;
+  }
+  .mp-group-row .mp-pill-btn {
+    padding: 7px 3px;
+    font-size: 10.5px;
+  }
+}
+
+@media (max-width: 420px) {
+  .mp-group-row {
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 
