@@ -950,6 +950,75 @@
     window.addEventListener('pointerdown', tryFullscreenAndLandscape, { once: true, passive: true });
     window.addEventListener('click', tryFullscreenAndLandscape, { once: true, passive: true });
 
+    // Web-only Back button / swipe guard (mirrors APK MainActivity.kt BackHandler)
+    function ensureBackGuardState() {
+      try {
+        if (!window.history || typeof window.history.pushState !== 'function') return;
+        if (!window.history.state || !window.history.state.apexBackGuard) {
+          window.history.pushState({ apexBackGuard: true }, '', window.location.href);
+        }
+      } catch (e) {}
+    }
+
+    function dispatchEscapeKey() {
+      releaseAllInputs();
+      try {
+        var opts = { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true };
+        window.dispatchEvent(new KeyboardEvent('keydown', opts));
+        window.dispatchEvent(new KeyboardEvent('keyup', opts));
+      } catch (e) {}
+    }
+
+    function handleWebBackAction() {
+      if (editing) {
+        closeEditor();
+        return;
+      }
+      if (isHudEditMode()) {
+        if (window.ApexTouchInput && typeof window.ApexTouchInput.exitHudEditMode === 'function') {
+          window.ApexTouchInput.exitHudEditMode();
+        }
+        return;
+      }
+      var menuBd = document.getElementById('hud-mobile-menu-backdrop');
+      if (menuBd && !menuBd.classList.contains('hidden')) {
+        dispatchEscapeKey();
+        if (!menuBd.classList.contains('hidden')) {
+          menuBd.classList.add('hidden');
+          var gearBtn = document.getElementById('hud-mobile-more-btn');
+          if (gearBtn) gearBtn.classList.remove('active');
+        }
+        return;
+      }
+      var screen = detectGameScreen();
+      if (screen === 'title_map') {
+        if (window.ApexTouchInput && typeof window.ApexTouchInput.closeTitleMap === 'function') {
+          window.ApexTouchInput.closeTitleMap();
+        } else {
+          dispatchEscapeKey();
+        }
+        return;
+      }
+      if (screen === 'garage') {
+        if (window.ApexTouchInput && typeof window.ApexTouchInput.returnToTitle === 'function') {
+          window.ApexTouchInput.returnToTitle();
+        } else {
+          dispatchEscapeKey();
+        }
+        return;
+      }
+      if (screen === 'racing' || screen === 'spectator' || screen === 'modal' || screen === 'finish') {
+        dispatchEscapeKey();
+      }
+    }
+
+    ensureBackGuardState();
+    window.addEventListener('pointerdown', ensureBackGuardState, { passive: true });
+    window.addEventListener('popstate', function () {
+      handleWebBackAction();
+      ensureBackGuardState();
+    });
+
     syncEditorUI();
     updateVisibility();
     setTimeout(updateVisibility, 250);
