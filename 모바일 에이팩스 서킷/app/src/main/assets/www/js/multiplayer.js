@@ -23,15 +23,17 @@
     { urls: 'stun:stun.cloudflare.com:3478' }
   ];
 
-  const TELEMETRY_INTERVAL_MS = 40; // 25 Hz (within 20-30Hz target)
-  const RELAY_INTERVAL_MS = 40;     // 25 Hz host broadcast tick
+  const TELEMETRY_INTERVAL_MS = 30; // ~33.3 Hz
+  const RELAY_INTERVAL_MS = 30;     // ~33.3 Hz host broadcast tick
   const HEARTBEAT_INTERVAL_MS = 2000;
   const PEER_TIMEOUT_MS = 10000;
   const JOIN_TIMEOUT_MS = 12000;
-  const INTERP_DELAY_MS = 80;
+  const INTERP_DELAY_MS = 70;
   const MAX_EXTRAPOLATION_MS = 250;
+  const MAX_COLLISION_LEAD_MS = 140;
   const MAX_BUFFER_SAMPLES = 12;
   const COUNTDOWN_SECONDS = 3;
+  const SCENE_READY_TIMEOUT_MS = 4500;
 
   const VALID_MODES = new Set(['multi_race', 'multi_freeroam']);
   const VALID_PHASES = new Set(['lobby', 'countdown', 'racing', 'finish']);
@@ -154,7 +156,9 @@
     return {
       id: id || src.id || '',
       t: num(src.t, Date.now()),
+      seq: num(src.seq, 0),
       x: num(src.x, 0),
+      y: typeof src.y === 'number' && Number.isFinite(src.y) ? src.y : null,
       z: num(src.z, 0),
       heading: num(src.heading, 0),
       speed: num(src.speed, 0),
@@ -375,10 +379,14 @@
   let lastLocalTelemetrySentMono = 0;
   let lastHostAiSentMono = 0;
   let countdownTimers = [];
+  let readyWaitTimer = null;
+  const pendingReadyPeers = new Set();
+  let currentSessionId = 0;
+  let countdownLaunchedSessionId = -1;
   let isClosing = false;
 
   // Remote vehicle interpolation buffers (both host & clients)
-  // id -> { meta: { id, name, carId, paintHex, isAi, slotIndex, pingMs }, samples: [...], lastSeenPopSeq: number|null, pendingPop: boolean, lastRecvMono: number }
+  // id -> { meta: { id, name, carId, paintHex, isAi, slotIndex, pingMs }, samples: [...], lastSeenPopSeq: number|null, lastSeq: number, pendingPop: boolean, lastRecvMono: number }
   const remoteBuffers = new Map();
 
   // ---------------------------------------------------------------------------
@@ -405,6 +413,7 @@
         },
         samples: [],
         lastSeenPopSeq: null,
+        lastSeq: -1,
         pendingPop: false,
         lastRecvMono: nowMono()
       };
@@ -425,6 +434,12 @@
     const recvMs = nowMono();
     const buf = ensureRemoteBuffer(id, meta);
     const sample = packTelemetry(id, telemetry);
+    if (sample.seq > 0 && buf.lastSeq > 0 && sample.seq <= buf.lastSeq && (buf.lastSeq - sample.seq) < 200) {
+      return;
+    }
+    if (sample.seq > 0) {
+      buf.lastSeq = sample.seq;
+    }
     sample.recvMs = recvMs;
 
     // Edge-detect exhaust pop sequence increments
@@ -515,7 +530,11 @@
       out = {
         id: b.id,
         t: lerp(a.t, b.t, alpha),
+        seq: b.seq,
         x: lerp(a.x, b.x, alpha),
+        y: (typeof a.y === 'number' && typeof b.y === 'number')
+          ? lerp(a.y, b.y, alpha)
+          : (typeof b.y === 'number' ? b.y : (typeof a.y === 'number' ? a.y : null)),
         z: lerp(a.z, b.z, alpha),
         heading: lerpAngle(a.heading, b.heading, alpha),
         speed: lerp(a.speed, b.speed, alpha),
@@ -556,6 +575,7 @@
       pingMs: buf.meta.pingMs,
       t: out.t,
       x: out.x,
+      y: typeof out.y === 'number' && Number.isFinite(out.y) ? out.y : null,
       z: out.z,
       heading: out.heading,
       speed: out.speed,
@@ -609,6 +629,62 @@
     return result;
   }
 
+  function getCollisionRemoteVehicles(nowMs) {
+    const tNow = resolveMonotonicMs(nowMs);
+    const result = [];
+
+    for (const [id, buf] of remoteBuffers.entries()) {
+      if (id === localPlayerId || buf.meta.isAi) continue;
+      const samples = buf.samples;
+      if (!samples || samples.length === 0) continue;
+      const last = samples[samples.length - 1];
+      const ageMs = Math.max(0, tNow - last.recvMs);
+      const halfRttMs = clamp((buf.meta.pingMs || 0) * 0.5, 0, 90);
+      const leadSec = clamp((ageMs + halfRttMs) / 1000, 0, MAX_COLLISION_LEAD_MS / 1000);
+
+      let vx = last.vx;
+      let vz = last.vz;
+      if (Math.abs(vx) < 0.001 && Math.abs(vz) < 0.001 && Math.abs(last.speed) > 0.05) {
+        vx = Math.sin(last.heading) * last.speed;
+        vz = Math.cos(last.heading) * last.speed;
+      }
+      const yawRate = num(last.yawRate, 0);
+      const halfTurn = clamp(yawRate * leadSec * 0.5, -0.45, 0.45);
+      const cosT = Math.cos(halfTurn);
+      const sinT = Math.sin(halfTurn);
+      // Coordinate convention: fx = sin(h), fz = cos(h)
+      const vxMid = vx * cosT + vz * sinT;
+      const vzMid = -vx * sinT + vz * cosT;
+      const predX = last.x + vxMid * leadSec;
+      const predZ = last.z + vzMid * leadSec;
+      const predHeading = last.heading + clamp(yawRate * leadSec, -0.9, 0.9);
+      const effGhost = Math.max(0, num(last.ghostTimer, 0) - ageMs / 1000);
+
+      result.push({
+        id: buf.meta.id,
+        name: buf.meta.name,
+        carId: buf.meta.carId,
+        paintHex: buf.meta.paintHex,
+        isAi: false,
+        slotIndex: buf.meta.slotIndex,
+        pingMs: buf.meta.pingMs,
+        x: predX,
+        y: typeof last.y === 'number' && Number.isFinite(last.y) ? last.y : null,
+        z: predZ,
+        heading: predHeading,
+        speed: last.speed,
+        vx: vxMid,
+        vz: vzMid,
+        yawRate: yawRate,
+        ghostTimer: effGhost,
+        collisionGhostTimer: effGhost,
+        staleMs: Math.max(0, Math.round(tNow - buf.lastRecvMono))
+      });
+    }
+
+    return result;
+  }
+
   // ---------------------------------------------------------------------------
   // Countdown Management
   // ---------------------------------------------------------------------------
@@ -617,6 +693,33 @@
       clearTimeout(countdownTimers[i]);
     }
     countdownTimers = [];
+  }
+
+  function clearReadyWait() {
+    if (readyWaitTimer) {
+      clearTimeout(readyWaitTimer);
+      readyWaitTimer = null;
+    }
+    pendingReadyPeers.clear();
+  }
+
+  function launchSynchronizedCountdown(sessionId) {
+    if (role !== 'host' || !lobbyState || lobbyState.phase !== 'countdown') return;
+    if (sessionId !== currentSessionId || countdownLaunchedSessionId === sessionId) return;
+    countdownLaunchedSessionId = sessionId;
+    clearReadyWait();
+    const hostNowMs = Date.now();
+    const startAtHostMs = hostNowMs + COUNTDOWN_SECONDS * 1000;
+    const snapshot = cloneState(lobbyState);
+    broadcastToClients({
+      type: 'countdown_start',
+      sessionId: sessionId,
+      seconds: COUNTDOWN_SECONDS,
+      hostNowMs: hostNowMs,
+      startAtHostMs: startAtHostMs,
+      state: snapshot
+    });
+    scheduleLocalCountdown(COUNTDOWN_SECONDS, COUNTDOWN_SECONDS * 1000, true);
   }
 
   function scheduleLocalCountdown(seconds, remainingTotalMs, isHostDriver) {
@@ -666,17 +769,17 @@
       );
     }
 
-    // Final GO / race start trigger
+    // Final GO / race start trigger (clients wait for authoritative race_start)
     countdownTimers.push(
       setTimeout(() => {
         if (!lobbyState || lobbyState.phase !== 'countdown') return;
-        emit('countdown', {
-          value: 0,
-          label: 'GO!',
-          remainingMs: 0,
-          totalSeconds: totalSec
-        });
         if (isHostDriver) {
+          emit('countdown', {
+            value: 0,
+            label: 'GO!',
+            remainingMs: 0,
+            totalSeconds: totalSec
+          });
           lobbyState.phase = 'racing';
           const snapshot = cloneState(lobbyState);
           broadcastToClients({
@@ -820,6 +923,7 @@
       heartbeatTimer = null;
     }
     clearCountdownTimers();
+    clearReadyWait();
   }
 
   // ---------------------------------------------------------------------------
@@ -936,6 +1040,10 @@
         const p = getPlayerById(remoteId);
         if (!p || !msg.data) return;
         const pkt = packTelemetry(remoteId, msg.data);
+        const prev = hostLatestTelemetry.get(remoteId);
+        if (prev && prev.seq > 0 && pkt.seq > 0 && pkt.seq <= prev.seq && (prev.seq - pkt.seq) < 200) {
+          return;
+        }
         hostLatestTelemetry.set(remoteId, pkt);
         pushRemoteSample(remoteId, pkt, {
           name: p.name,
@@ -951,6 +1059,16 @@
         }
         if (pkt.bestLap !== null && (p.bestLap === null || pkt.bestLap < p.bestLap)) {
           p.bestLap = pkt.bestLap;
+        }
+        break;
+      }
+
+      case 'scene_ready': {
+        if (lobbyState.phase === 'countdown' && (msg.sessionId === currentSessionId || msg.sessionId == null)) {
+          pendingReadyPeers.delete(remoteId);
+          if (pendingReadyPeers.size === 0) {
+            launchSynchronizedCountdown(currentSessionId);
+          }
         }
         break;
       }
@@ -1009,6 +1127,7 @@
     hostClients.delete(remoteId);
     hostLatestTelemetry.delete(remoteId);
     remoteBuffers.delete(remoteId);
+    pendingReadyPeers.delete(remoteId);
 
     if (entry && entry.conn && entry.conn.open) {
       try { entry.conn.close(); } catch (e) {}
@@ -1023,6 +1142,14 @@
       broadcastLobbyState();
       broadcastToClients({ type: 'toast', payload: toast });
       emit('chatOrToast', toast);
+
+      if (
+        lobbyState.phase === 'countdown' &&
+        pendingReadyPeers.size === 0 &&
+        countdownLaunchedSessionId !== currentSessionId
+      ) {
+        launchSynchronizedCountdown(currentSessionId);
+      }
 
       // If racing and all remaining human players have finished, wrap up race
       if (lobbyState.phase === 'racing' && lobbyState.mode === 'multi_race') {
@@ -1127,8 +1254,39 @@
         break;
       }
 
-      case 'countdown_start': {
+      case 'session_prepare': {
+        const sid = msg.sessionId != null ? num(msg.sessionId, currentSessionId + 1) : null;
+        if (
+          (lobbyState && lobbyState.phase === 'racing') ||
+          (sid !== null && sid <= countdownLaunchedSessionId)
+        ) {
+          break;
+        }
+        clearCountdownTimers();
+        clearReadyWait();
         clearRemoteBuffers();
+        currentSessionId = sid !== null ? sid : currentSessionId + 1;
+        countdownLaunchedSessionId = -1;
+        if (msg.state) {
+          lobbyState = cloneState(msg.state);
+          syncBufferMetaFromLobby();
+          emit('stateChange', cloneState(lobbyState));
+        } else if (lobbyState) {
+          lobbyState.phase = 'countdown';
+          emit('stateChange', cloneState(lobbyState));
+        }
+        break;
+      }
+
+      case 'countdown_start': {
+        const wasCountdown = !!(lobbyState && lobbyState.phase === 'countdown');
+        if (!wasCountdown) {
+          clearRemoteBuffers();
+        }
+        if (msg.sessionId != null) {
+          currentSessionId = num(msg.sessionId, currentSessionId);
+        }
+        countdownLaunchedSessionId = currentSessionId;
         if (msg.state) {
           lobbyState = cloneState(msg.state);
           syncBufferMetaFromLobby();
@@ -1153,6 +1311,8 @@
 
       case 'race_start': {
         clearCountdownTimers();
+        clearReadyWait();
+        countdownLaunchedSessionId = currentSessionId;
         if (msg.state) {
           lobbyState = cloneState(msg.state);
           syncBufferMetaFromLobby();
@@ -1178,7 +1338,10 @@
 
       case 'back_to_lobby': {
         clearCountdownTimers();
+        clearReadyWait();
         clearRemoteBuffers();
+        currentSessionId += 1;
+        countdownLaunchedSessionId = -1;
         if (msg.state) {
           lobbyState = cloneState(msg.state);
           syncBufferMetaFromLobby();
@@ -1312,6 +1475,8 @@
     }
 
     clearRemoteBuffers();
+    currentSessionId = 0;
+    countdownLaunchedSessionId = -1;
     role = 'none';
     localPlayerId = null;
     lobbyState = null;
@@ -1623,6 +1788,7 @@
     if (role !== 'host' || !lobbyState) return false;
 
     clearCountdownTimers();
+    clearReadyWait();
     clearRemoteBuffers();
 
     // Reset race result fields on all players
@@ -1634,29 +1800,55 @@
       p.lapsCompleted = 0;
     }
 
+    currentSessionId += 1;
+    countdownLaunchedSessionId = -1;
     lobbyState.phase = 'countdown';
-    const hostNowMs = Date.now();
-    const startAtHostMs = hostNowMs + COUNTDOWN_SECONDS * 1000;
-    const snapshot = cloneState(lobbyState);
 
+    pendingReadyPeers.add(localPlayerId);
+    for (const cid of hostClients.keys()) {
+      pendingReadyPeers.add(cid);
+    }
+
+    const snapshot = cloneState(lobbyState);
     broadcastToClients({
-      type: 'countdown_start',
+      type: 'session_prepare',
+      sessionId: currentSessionId,
       seconds: COUNTDOWN_SECONDS,
-      hostNowMs: hostNowMs,
-      startAtHostMs: startAtHostMs,
       state: snapshot
     });
     emit('stateChange', snapshot);
 
-    scheduleLocalCountdown(COUNTDOWN_SECONDS, COUNTDOWN_SECONDS * 1000, true);
+    const sid = currentSessionId;
+    readyWaitTimer = setTimeout(() => {
+      launchSynchronizedCountdown(sid);
+    }, SCENE_READY_TIMEOUT_MS);
     return true;
+  }
+
+  function notifySceneReady() {
+    if (role === 'none' || !lobbyState) return false;
+    if (role === 'host') {
+      if (lobbyState.phase !== 'countdown') return false;
+      pendingReadyPeers.delete(localPlayerId);
+      if (pendingReadyPeers.size === 0) {
+        launchSynchronizedCountdown(currentSessionId);
+      }
+      return true;
+    }
+    if (role === 'client' && hostConn && hostConn.open) {
+      return safeSend(hostConn, { type: 'scene_ready', sessionId: currentSessionId });
+    }
+    return false;
   }
 
   function returnToLobby() {
     if (role !== 'host' || !lobbyState) return false;
 
     clearCountdownTimers();
+    clearReadyWait();
     clearRemoteBuffers();
+    currentSessionId += 1;
+    countdownLaunchedSessionId = -1;
 
     lobbyState.phase = 'lobby';
     for (let i = 0; i < lobbyState.players.length; i++) {
@@ -1880,12 +2072,14 @@
 
     // Player actions & telemetry
     updateLocalPlayer: updateLocalPlayer,
+    notifySceneReady: notifySceneReady,
     sendLocalTelemetry: sendLocalTelemetry,
     sendHostAiStates: sendHostAiStates,
     sendHostCollisionEvent: sendHostCollisionEvent,
     reportRaceFinish: reportRaceFinish,
     sendChat: sendChat,
     getRemoteVehicles: getRemoteVehicles,
+    getCollisionRemoteVehicles: getCollisionRemoteVehicles,
 
     // State getters
     getState: getState,

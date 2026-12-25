@@ -198,6 +198,8 @@
     mpRoomState: null,
     mpRemoteVehicles: [],
     mpLocalPopSeq: 0,
+    mpLocalTelSeq: 0,
+    taBestGhostTime: null,
     mpLastAudioPopCount: 0,
     mpLastFlameTimer: 0,
     mpFinishReported: false,
@@ -260,7 +262,7 @@
         state.tuning = ApexGP.Cars.getTuning(carId);
         publishGameSyncState('car_selected');
       }
-      ghost.clearAll();
+      ghost.clearAll(); state.taBestGhostTime = null;
       if (needSceneReload || autoStart) {
         loadGarageScene();
         state.garageLoaded = true;
@@ -304,7 +306,7 @@
       state.trackId = trackId;
       const tr = ApexGP.Tracks.get(trackId);
       state.selectedLaps = tr ? tr.raceLaps || 2 : 2;
-      ghost.clearAll();
+      ghost.clearAll(); state.taBestGhostTime = null;
       if (state.garageLoaded) {
         loadGarageScene();
         hud.renderGarageOptions(state);
@@ -335,7 +337,7 @@
       sound.setCarProfile(carDef);
       state.paintHex = carDef.defaultColor;
       state.tuning = ApexGP.Cars.getTuning(carId);
-      ghost.clearAll();
+      ghost.clearAll(); state.taBestGhostTime = null;
       if (state.garageLoaded && state.track) {
         rebuildPlayerVehicle();
         hud.renderGarageOptions(state);
@@ -383,7 +385,7 @@
         const defTr = ApexGP.Tracks.get('apex_gp');
         state.selectedLaps = defTr ? (defTr.raceLaps || 2) : 2;
         hud.trackCat = 'circuit';
-        ghost.clearAll();
+        ghost.clearAll(); state.taBestGhostTime = null;
         if (state.garageLoaded) loadGarageScene();
         hud.showToast('🏁 서킷 전용 모드 · APEX GP 서킷으로 전환되었습니다', 2.2);
       }
@@ -561,6 +563,11 @@
       }
       // Mouse click on HUD "차고" button -> direct exit to garage
       returnToGarage();
+    },
+    onMpReturnAllToLobby() {
+      if (isMultiplayerMode() && ApexGP.Multiplayer && ApexGP.Multiplayer.isHost()) {
+        ApexGP.Multiplayer.returnToLobby();
+      }
     },
     onOpenTimeAttackResult() {
       if (state.mode !== 'time_attack' || state.screen !== 'racing') return;
@@ -1152,6 +1159,7 @@
     state.mpRemoteVehicles = [];
     state.mpRemoteColCooldowns = Object.create(null);
     state.mpLocalPopSeq = 0;
+    state.mpLocalTelSeq = 0;
     state.mpLastAudioPopCount = (sound.engineTelemetry && sound.engineTelemetry.popCount) || 0;
     state.mpLastFlameTimer = 0;
 
@@ -1179,6 +1187,7 @@
     world.skidmarks.clear();
     world.smoke.clear();
     ghost.clearAll();
+    state.taBestGhostTime = null;
     if (world.clearRemoteCars) world.clearRemoteCars();
     if (sound.clearRemoteVehicles) sound.clearRemoteVehicles();
 
@@ -1247,7 +1256,12 @@
     state.screen = 'countdown';
     hud.hideLapBanner();
     hud.setScreen('racing');
-    hud.showCountdown('3');
+    hud.showCountdown('준비 중...');
+    requestAnimationFrame(() => {
+      if (state.mpSessionPrepared && ApexGP.Multiplayer && ApexGP.Multiplayer.notifySceneReady) {
+        ApexGP.Multiplayer.notifySceneReady();
+      }
+    });
   }
 
   function cleanupMultiplayerSession(clearMode) {
@@ -1258,6 +1272,7 @@
     state.mpRemoteColCooldowns = Object.create(null);
     state.mpRemoteGhostTimers = Object.create(null);
     state.mpCollisionSeq = 0;
+    state.mpLocalTelSeq = 0;
     if (state.mpSeenCollisionIds) state.mpSeenCollisionIds.clear();
     if (world.clearRemoteCars) world.clearRemoteCars();
     if (sound.clearRemoteVehicles) sound.clearRemoteVehicles();
@@ -1430,7 +1445,9 @@
       entities.push(makePhysEntity('ai', ai.mpId || `host_ai_${i}`, ai.phys));
     }
 
-    const remotes = state.mpRemoteVehicles || [];
+    const remotes = (ApexGP.Multiplayer && typeof ApexGP.Multiplayer.getCollisionRemoteVehicles === 'function')
+      ? ApexGP.Multiplayer.getCollisionRemoteVehicles(performance.now())
+      : (state.mpRemoteVehicles || []);
     for (let i = 0; i < remotes.length; i++) {
       const r = remotes[i];
       if (!r || r.isAi || !isFinite(r.x) || !isFinite(r.z)) continue;
@@ -1441,13 +1458,19 @@
       const sinB = Math.sin(rHead);
       const cosB = Math.cos(rHead);
       const rSpd = isFinite(r.speed) ? r.speed : 0;
+      let rY = isFinite(r.y) ? r.y : null;
+      if (rY === null && state.track && typeof state.track.query === 'function') {
+        const q = state.track.query(r.x, r.z);
+        rY = (q && q.centerPoint && isFinite(q.centerPoint.y)) ? q.centerPoint.y : 0;
+      }
+      if (rY === null) rY = 0;
       const rGhost = Math.max(gTimers[r.id] || 0, r.collisionGhostTimer || 0, r.ghostTimer || 0);
       entities.push({
         kind: 'remote',
         id: r.id,
         phys: null,
         x: r.x,
-        y: isFinite(r.y) ? r.y : 0,
+        y: rY,
         z: r.z,
         heading: rHead,
         fx: sinB, fz: cosB, rx: -cosB, rz: sinB,
@@ -1463,6 +1486,33 @@
 
     if (entities.length < 2) return;
 
+    const testObbPair = (axPos, azPos, aEnt, bxPos, bzPos, bEnt) => {
+      const dx = bxPos - axPos;
+      const dz = bzPos - azPos;
+      const axes = [
+        { x: aEnt.fx, z: aEnt.fz, fromA: true },
+        { x: aEnt.rx, z: aEnt.rz, fromA: true },
+        { x: bEnt.fx, z: bEnt.fz, fromA: false },
+        { x: bEnt.rx, z: bEnt.rz, fromA: false }
+      ];
+      let minOverlap = Infinity;
+      let bestAxis = null;
+      for (let k = 0; k < 4; k++) {
+        const ax = axes[k];
+        const rA = aEnt.hl * Math.abs(aEnt.fx * ax.x + aEnt.fz * ax.z) + aEnt.hw * Math.abs(aEnt.rx * ax.x + aEnt.rz * ax.z);
+        const rB = bEnt.hl * Math.abs(bEnt.fx * ax.x + bEnt.fz * ax.z) + bEnt.hw * Math.abs(bEnt.rx * ax.x + bEnt.rz * ax.z);
+        const dist = Math.abs(dx * ax.x + dz * ax.z);
+        const overlap = rA + rB - dist;
+        if (overlap <= 0) return null;
+        if (overlap < minOverlap) {
+          minOverlap = overlap;
+          bestAxis = ax;
+        }
+      }
+      if (!bestAxis) return null;
+      return { minOverlap, bestAxis, dx, dz, axPos, azPos, bxPos, bzPos };
+    };
+
     // Exact solo ApexGP.Physics.resolveCarCollisions parameters (symmetric 2-car impulse + 2.0~5.0s car-wide ghosting)
     const CAR_IMPULSE_MULT = 1.5;
     const RESTITUTION = 0.54;
@@ -1475,37 +1525,23 @@
         if (a.ghost > 0 || b.ghost > 0) continue;
         if (Math.abs(a.y - b.y) > 2.2) continue;
 
-        const dx = b.x - a.x;
-        const dz = b.z - a.z;
-        const maxBound = a.hl + b.hl + a.hw + b.hw;
-        if (dx * dx + dz * dz > maxBound * maxBound) continue;
+        const dx0 = b.x - a.x;
+        const dz0 = b.z - a.z;
+        const relSpd = Math.hypot(b.vx - a.vx, b.vz - a.vz);
+        const maxBound = a.hl + b.hl + a.hw + b.hw + relSpd * dt;
+        if (dx0 * dx0 + dz0 * dz0 > maxBound * maxBound) continue;
 
-        const axes = [
-          { x: a.fx, z: a.fz, fromA: true },
-          { x: a.rx, z: a.rz, fromA: true },
-          { x: b.fx, z: b.fz, fromA: false },
-          { x: b.rx, z: b.rz, fromA: false }
-        ];
-
-        let minOverlap = Infinity;
-        let bestAxis = null;
-        let separated = false;
-        for (let k = 0; k < 4; k++) {
-          const ax = axes[k];
-          const rA = a.hl * Math.abs(a.fx * ax.x + a.fz * ax.z) + a.hw * Math.abs(a.rx * ax.x + a.rz * ax.z);
-          const rB = b.hl * Math.abs(b.fx * ax.x + b.fz * ax.z) + b.hw * Math.abs(b.rx * ax.x + b.rz * ax.z);
-          const dist = Math.abs(dx * ax.x + dz * ax.z);
-          const overlap = rA + rB - dist;
-          if (overlap <= 0) {
-            separated = true;
-            break;
-          }
-          if (overlap < minOverlap) {
-            minOverlap = overlap;
-            bestAxis = ax;
-          }
+        let hit = testObbPair(a.x, a.z, a, b.x, b.z, b);
+        if (!hit && relSpd > 18) {
+          const axMid = a.x - a.vx * dt * 0.5;
+          const azMid = a.z - a.vz * dt * 0.5;
+          const bxMid = b.x - b.vx * dt * 0.5;
+          const bzMid = b.z - b.vz * dt * 0.5;
+          hit = testObbPair(axMid, azMid, a, bxMid, bzMid, b);
         }
-        if (separated || !bestAxis) continue;
+        if (!hit) continue;
+
+        const { minOverlap, bestAxis, dx, dz, axPos, azPos, bxPos, bzPos } = hit;
 
         let nx = bestAxis.x;
         let nz = bestAxis.z;
@@ -1515,13 +1551,13 @@
         }
 
         const contactPt = bestAxis.fromA
-          ? getDeepestContact(b.x, b.z, b.fx, b.fz, b.rx, b.rz, b.hl, b.hw, -nx, -nz)
-          : getDeepestContact(a.x, a.z, a.fx, a.fz, a.rx, a.rz, a.hl, a.hw, nx, nz);
+          ? getDeepestContact(bxPos, bzPos, b.fx, b.fz, b.rx, b.rz, b.hl, b.hw, -nx, -nz)
+          : getDeepestContact(axPos, azPos, a.fx, a.fz, a.rx, a.rz, a.hl, a.hw, nx, nz);
 
-        const rAx = contactPt.x - a.x;
-        const rAz = contactPt.z - a.z;
-        const rBx = contactPt.x - b.x;
-        const rBz = contactPt.z - b.z;
+        const rAx = contactPt.x - axPos;
+        const rAz = contactPt.z - azPos;
+        const rBx = contactPt.x - bxPos;
+        const rBz = contactPt.z - bzPos;
 
         const invMA = 1 / a.mass;
         const invMB = 1 / b.mass;
@@ -1799,6 +1835,18 @@
 
     ApexGP.Multiplayer.onBackToLobby((mpState) => {
       state.mpRoomState = mpState;
+      if (hud.closeRecordsModal) hud.closeRecordsModal(true);
+      if (hud.closeVolumeModal) hud.closeVolumeModal();
+      if (hud.hudEditMode && hud.toggleHudEditMode) hud.toggleHudEditMode(false, true);
+      if (window.ApexTouchInput) {
+        if (typeof window.ApexTouchInput.setPadEditMode === 'function') window.ApexTouchInput.setPadEditMode(false);
+        if (typeof window.ApexTouchInput.closeInRaceMenu === 'function') window.ApexTouchInput.closeInRaceMenu();
+      }
+      state.goBannerTimer = 0;
+      state.ghostTimer = 0;
+      state.resumeCountdown = false;
+      hud.showCountdown(null);
+      hud.hideLapBanner();
       sound.silence();
       cleanupMultiplayerSession(false);
       clearAI();
@@ -1807,7 +1855,13 @@
       hud.renderTitleLobby(state);
       if (hud.renderMultiplayerLobby) hud.renderMultiplayerLobby(mpState, state);
       if (hud.openMultiplayerModal) hud.openMultiplayerModal();
-      hud.showToast('🏠 멀티플레이 로비로 돌아왔습니다.', 2.2);
+      const isHostBack = !!(ApexGP.Multiplayer && ApexGP.Multiplayer.isHost());
+      hud.showToast(
+        isHostBack
+          ? '🏠 모든 참가자를 호스트 로비로 불러들였습니다.'
+          : '🏠 호스트가 전원 로비로 소환했습니다.',
+        2.6
+      );
     });
 
     ApexGP.Multiplayer.onChatOrToast((ev) => {
@@ -2854,7 +2908,7 @@
     }
 
     if (state.mode === 'time_attack') {
-      ghost.record(state.playerPhys.lapTime, state.playerPhys);
+      ghost.record(state.playerPhys.totalTime, state.playerPhys);
     }
 
     if (completed) {
@@ -2865,9 +2919,6 @@
       });
 
       if (state.mode === 'time_attack') {
-        if (!isModded) {
-          ghost.commitLap(completed.isNewBest);
-        }
         const targetLaps = Math.max(1, Number(state.totalLaps || (state.track && state.track.raceLaps) || 2));
         const isTaFinish = completed.lapNumber >= targetLaps;
 
@@ -2938,6 +2989,15 @@
           state.savedBestLap = (recRes && recRes.carBest !== null) ? recRes.carBest : finishTime;
           const isNewCarBest = recRes ? !!recRes.isNewCarBest : !!completed.isNewBest;
           const isNewTrackBest = recRes ? !!recRes.isNewTrackBest : false;
+          if (!isModded) {
+            const beatGhost = !ghost.bestSamples || isNewCarBest || state.taBestGhostTime === null || finishTime < state.taBestGhostTime;
+            if (beatGhost) {
+              ghost.commitLap(true);
+              state.taBestGhostTime = finishTime;
+            } else {
+              ghost.resetCurrentLap();
+            }
+          }
           state.playerPhys.raceFinished = true;
           state.playerPhys.collisionGhostTimer = 0;
           state.playerPhys.finishTime = finishTime;
@@ -3644,7 +3704,9 @@
 
         if (state.screen === 'racing' || state.screen === 'countdown') {
           ApexGP.Multiplayer.sendLocalTelemetry({
+            seq: ++state.mpLocalTelSeq,
             x: p.x,
+            y: p.y || 0,
             z: p.z,
             heading: p.heading,
             speed: spdMs,
@@ -3682,6 +3744,7 @@
                 paintHex: ai.paintHex || ai.color || '#f59e0b',
                 slotIndex: ai.slotIndex,
                 x: ap.x,
+                y: ap.y || 0,
                 z: ap.z,
                 heading: ap.heading,
                 speed: Math.hypot(ap.vLong || 0, ap.vLat || 0),
@@ -3775,8 +3838,11 @@
         : state.playerPhys;
 
       let ghostSample = null;
-      if (state.mode === 'time_attack' && state.screen === 'racing') {
-        ghostSample = ghost.sampleAt(state.playerPhys.lapTime);
+      if (state.mode === 'time_attack' && (state.screen === 'racing' || state.screen === 'countdown')) {
+        const ghostT = state.screen === 'countdown'
+          ? (state.resumeCountdown ? (state.playerPhys.totalTime || 0) : 0)
+          : (state.playerPhys.totalTime || 0);
+        ghostSample = ghost.sampleAt(ghostT);
       }
       world.updateGhost(ghostSample);
 

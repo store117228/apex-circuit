@@ -526,6 +526,7 @@
         recFootDriveRow: document.getElementById('rec-foot-drive-row'),
         recResumeBtn: document.getElementById('rec-resume-btn'),
         recTaResultBtn: document.getElementById('rec-ta-result-btn'),
+        recMpLobbyBtn: document.getElementById('rec-mp-lobby-btn'),
         recGarageBtn: document.getElementById('rec-garage-btn'),
         recDataTools: document.getElementById('rec-data-tools'),
         recFootHint: document.getElementById('rec-foot-hint'),
@@ -565,6 +566,7 @@
         hudMpModeText: document.getElementById('hud-mp-mode-text'),
         hudMpPlayersText: document.getElementById('hud-mp-players-text'),
         hudMpPingText: document.getElementById('hud-mp-ping-text'),
+        hudMpSummonBtn: document.getElementById('hud-mp-summon-btn'),
         mpModal: document.getElementById('mp-modal'),
         mpModalCard: document.querySelector('[data-mp-modal-card]'),
         mpModalClose: document.getElementById('mp-modal-close'),
@@ -1808,20 +1810,33 @@
         if (inRacePause && this.recState.tab === 'compare') {
           this.recState.tab = 'profile';
         }
+        const inMp = !!(ApexGP.Multiplayer && ApexGP.Multiplayer.isInRoom());
+        const isMpHost = !!(inMp && ApexGP.Multiplayer.isHost());
         if (this.el.recTabTuning) this.el.recTabTuning.classList.toggle('hidden', !inRacePause);
         if (this.el.recTabCompare) this.el.recTabCompare.classList.toggle('hidden', inRacePause);
         if (this.el.recFootDriveRow) this.el.recFootDriveRow.classList.toggle('hidden', !inRacePause);
-        if (this.el.recResumeBtn) this.el.recResumeBtn.classList.toggle('hidden', !inRacePause);
+        if (this.el.recResumeBtn) {
+          this.el.recResumeBtn.classList.toggle('hidden', !inRacePause);
+          this.el.recResumeBtn.textContent = inMp
+            ? (window.APEX_MOBILE ? '▶ 주행 계속' : '▶ 주행 계속 (Esc)')
+            : (window.APEX_MOBILE ? '▶ 주행 재개 (3·2·1)' : '▶ 주행 재개 (3·2·1 · Esc)');
+        }
         if (this.el.recTaResultBtn) this.el.recTaResultBtn.classList.toggle('hidden', !(inRacePause && this.recState.canShowTaResult));
-        if (this.el.recGarageBtn) this.el.recGarageBtn.classList.toggle('hidden', !inRacePause);
+        if (this.el.recMpLobbyBtn) this.el.recMpLobbyBtn.classList.toggle('hidden', !(inRacePause && isMpHost));
+        if (this.el.recGarageBtn) {
+          this.el.recGarageBtn.classList.toggle('hidden', !inRacePause);
+          this.el.recGarageBtn.textContent = inMp
+            ? (isMpHost ? '🚪 방 닫고 나가기' : '🚪 방 나가기')
+            : '🏠 차고로 이동';
+        }
         if (this.el.recFootHint) {
           if (window.APEX_MOBILE) {
             this.el.recFootHint.textContent = inRacePause
-              ? '뒤로가기 또는 ✕ 버튼으로 주행 재개 (3·2·1)'
+              ? (inMp ? '뒤로가기 또는 ✕ 버튼으로 주행 계속' : '뒤로가기 또는 ✕ 버튼으로 주행 재개 (3·2·1)')
               : '기록은 기기 및 글로벌 랭킹 서버에 자동 저장됩니다';
           } else {
             this.el.recFootHint.textContent = inRacePause
-              ? 'Esc: 주행 재개 (3·2·1) · 차고 이동은 버튼 클릭'
+              ? (inMp ? 'Esc: 주행 계속 · 전원 로비 소환/방 나가기는 버튼 클릭' : 'Esc: 주행 재개 (3·2·1) · 차고 이동은 버튼 클릭')
               : '기록은 브라우저 및 글로벌 랭킹 서버에 저장됩니다 · Esc 닫기';
           }
         }
@@ -1884,6 +1899,20 @@
           this.closeRecordsModal(true);
           if (this.cb.onShowTimeAttackFinish) this.cb.onShowTimeAttackFinish();
           this.el.recTaResultBtn.blur();
+        });
+      }
+      if (this.el.recMpLobbyBtn) {
+        this.el.recMpLobbyBtn.addEventListener('click', () => {
+          this.closeRecordsModal(true);
+          if (this.cb.onMpReturnAllToLobby) this.cb.onMpReturnAllToLobby();
+          this.el.recMpLobbyBtn.blur();
+        });
+      }
+      if (this.el.hudMpSummonBtn) {
+        this.el.hudMpSummonBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (this.cb.onMpReturnAllToLobby) this.cb.onMpReturnAllToLobby();
+          this.el.hudMpSummonBtn.blur();
         });
       }
       if (this.el.recGarageBtn) {
@@ -3052,6 +3081,9 @@
       if (this.el.hudMpPingText) {
         this.el.hudMpPingText.textContent = info.isHost ? 'HOST' : `${Math.max(1, Math.round(info.pingMs || 0))}ms`;
       }
+      if (this.el.hudMpSummonBtn) {
+        this.el.hudMpSummonBtn.classList.toggle('hidden', !info.isHost);
+      }
     }
 
     drawTrackPreview(canvas, track) {
@@ -4057,10 +4089,10 @@
 
       if (this.el.finishRetryBtn) {
         this.el.finishRetryBtn.classList.remove('hidden');
-        this.el.finishRetryBtn.textContent = report.isHost ? '🏠 로비로 돌아가기 (전원)' : '🏠 로비 대기 / 복귀';
+        this.el.finishRetryBtn.textContent = report.isHost ? '🏠 전원 로비로 소환' : '⏳ 호스트 로비 소환 대기';
       }
       if (this.el.finishGarageBtn) {
-        this.el.finishGarageBtn.textContent = '방 나가기';
+        this.el.finishGarageBtn.textContent = report.isHost ? '🚪 방 닫고 나가기' : '🚪 방 나가기';
       }
 
       this.setScreen('finish');
@@ -5002,8 +5034,15 @@
       }
       if (this.el.hudEscBtn) {
         const lbl = this.el.hudEscBtn.querySelector('.rm-rail-lbl');
-        if (lbl) {
-          lbl.textContent = isMultiRace || isMultiFree ? '로비' : '차고';
+        if (isMultiRace || isMultiFree) {
+          const isMpHost = !!(ApexGP.Multiplayer && ApexGP.Multiplayer.isHost());
+          if (lbl) lbl.textContent = isMpHost ? '전원 로비' : '방 나가기';
+          this.el.hudEscBtn.title = isMpHost
+            ? '모든 참가자를 호스트 로비로 불러들이기'
+            : '멀티플레이 방 나가기';
+        } else {
+          if (lbl) lbl.textContent = window.APEX_MOBILE ? '차고지' : '차고';
+          this.el.hudEscBtn.title = '차고로 나가기';
         }
       }
       if (this.el.hudTaResultBtn) {

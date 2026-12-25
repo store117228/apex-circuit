@@ -6119,6 +6119,14 @@ button.tsc-track:hover {
   background: rgba(220, 38, 38, 0.35);
   border-color: #f87171;
 }
+.rec-foot-btn.mp-lobby {
+  background: linear-gradient(95deg, #0284c7, #2563eb);
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+.rec-foot-btn.mp-lobby:hover {
+  filter: brightness(1.12);
+}
 
 
 /* ================= LAP BANNER HUD WIDGET & SAVE DEFAULT BUTTON (v20.7) ================= */
@@ -7587,6 +7595,7 @@ button.tsc-track:hover {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  max-width: calc(100vw - 24px);
   padding: 5px 12px;
   border-radius: 999px;
   background: rgba(8, 13, 26, 0.78);
@@ -7612,8 +7621,42 @@ button.tsc-track:hover {
 .hud-mp-sep {
   opacity: 0.45;
 }
+.hud-mp-summon-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  margin-left: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.72);
+  background: linear-gradient(95deg, rgba(14, 165, 233, 0.9), rgba(37, 99, 235, 0.92));
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  transition: filter 0.14s ease, transform 0.12s ease;
+  touch-action: manipulation;
+}
+.hud-mp-summon-btn:hover {
+  filter: brightness(1.14);
+}
+.hud-mp-summon-btn:active {
+  transform: scale(0.96);
+}
+.hud-mp-summon-btn.hidden {
+  display: none !important;
+}
 
 @media (max-width: 780px) {
+  .hud-mp-badge {
+    padding: 4px 8px;
+    gap: 5px;
+    font-size: 10px;
+  }
+  .hud-mp-summon-btn {
+    padding: 2px 7px;
+    font-size: 9.5px;
+  }
   .mp-lobby-grid {
     grid-template-columns: 1fr;
   }

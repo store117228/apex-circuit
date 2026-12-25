@@ -1098,12 +1098,25 @@
       this.lastSampleTime = -1;
     }
 
-    record(lapTime, phys) {
-      if (lapTime - this.lastSampleTime < this.sampleInterval) return;
-      this.lastSampleTime = lapTime;
-      if (this.recording.length < 4000) {
+    record(timeSec, phys) {
+      if (!isFinite(timeSec) || timeSec < 0 || !phys) return;
+      if (this.recording.length === 0) {
+        this.lastSampleTime = timeSec;
         this.recording.push({
-          t: lapTime,
+          t: 0,
+          x: phys.x,
+          y: phys.y,
+          z: phys.z,
+          h: phys.heading,
+          st: phys.steerAngle
+        });
+        return;
+      }
+      if (timeSec - this.lastSampleTime < this.sampleInterval) return;
+      this.lastSampleTime = timeSec;
+      if (this.recording.length < 12000) {
+        this.recording.push({
+          t: timeSec,
           x: phys.x,
           y: phys.y,
           z: phys.z,
