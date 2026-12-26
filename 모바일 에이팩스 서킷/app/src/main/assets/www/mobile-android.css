@@ -1957,3 +1957,45 @@ html.apex-mobile #admin-pin-modal .nick-modal-card {
   padding: 14px 16px !important;
   gap: 8px !important;
 }
+
+/* ================= PHASE 2: COMPACT MOBILE GARAGE WEATHER & AERO BADGES ================= */
+html.apex-mobile #garage-weather-preset-row {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 3px !important;
+  padding: 3px 4px !important;
+  margin-top: 4px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+html.apex-mobile #garage-weather-preset-row .weather-pill-btn {
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+  min-height: 24px !important;
+  padding: 2px 4px !important;
+  font-size: 9.5px !important;
+  border-radius: 5px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+html.apex-mobile #garage-weather-lock-hint {
+  font-size: 8.5px !important;
+  line-height: 1.1 !important;
+  margin-top: 1px !important;
+}
+html.apex-mobile #hud-aero-status {
+  top: 60px !important;
+  left: 72px !important;
+  right: auto !important;
+  transform: none !important;
+  justify-content: flex-start !important;
+  gap: 4px !important;
+}
+html.apex-mobile #hud-aero-status .hud-status-pill {
+  padding: 2px 7px !important;
+  font-size: 9.5px !important;
+  letter-spacing: 0.02em !important;
+}
+

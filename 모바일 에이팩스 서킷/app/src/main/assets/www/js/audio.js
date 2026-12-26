@@ -537,6 +537,7 @@
       this.whooshDistAccum = 0;
       this.whooshNextDist = 34;
       this.whooshLastTime = 0;
+      this.slipstreamStrength = 0;
 
       // Active car / dual DSP state
       this.activeCarId = 'mx5';
@@ -1904,6 +1905,11 @@
       return this.muted;
     }
 
+    setSlipstream(strength) {
+      const s = Math.max(0, Math.min(1, Number(strength) || 0));
+      this.slipstreamStrength = s;
+    }
+
     silence() {
       if (!this.initialized || !this.ctx) return;
       const now = this.ctx.currentTime;
@@ -2578,16 +2584,27 @@
       const slipCrosswind = Math.min(1, Math.abs(carPhys.slipAngleDeg || 0) / 28);
 
       // Layer A: Low-frequency cabin buffeting (105+ km/h)
+      const draftAmt = this.slipstreamStrength || 0;
       const lowFrac = speedKmh > 105 ? Math.max(0, Math.min(1, (speedKmh - 105) / 155)) : 0;
-      const lowVol = Math.pow(lowFrac, 1.25) * 0.30 * camBoost * (fxScale > 0 ? (0.45 + 0.55 * fxScale) : 0.35);
+      const lowVol =
+        Math.pow(lowFrac, 1.25) *
+        0.30 *
+        (1 + draftAmt * 0.14) *
+        camBoost *
+        (fxScale > 0 ? (0.45 + 0.55 * fxScale) : 0.35);
       if (this.windLowFilter && this.windLowGain) {
-        this.windLowFilter.frequency.setTargetAtTime(95 + lowFrac * 125, now, 0.06);
+        this.windLowFilter.frequency.setTargetAtTime(95 + lowFrac * 125 + draftAmt * 18, now, 0.06);
         this.windLowGain.gain.setTargetAtTime(lowVol, now, 0.06);
       }
 
       // Layer B: A-pillar / mirror aero rush (70+ km/h, sharper & modulated by crosswind slip)
       const windFrac = speedKmh > 70 ? Math.max(0, Math.min(1, (speedKmh - 70) / 185)) : 0;
-      const windVol = Math.pow(windFrac, 1.2) * (0.20 + slipCrosswind * 0.07) * camBoost * (fxScale > 0 ? (0.5 + 0.5 * fxScale) : 0.45);
+      const windVol =
+        Math.pow(windFrac, 1.2) *
+        (0.20 + slipCrosswind * 0.07) *
+        (1 - draftAmt * 0.18) *
+        camBoost *
+        (fxScale > 0 ? (0.5 + 0.5 * fxScale) : 0.45);
       this.windFilter.frequency.setTargetAtTime(460 + windFrac * 1450 + slipCrosswind * 260, now, 0.06);
       this.windFilter.Q.setTargetAtTime(0.88 + windFrac * 0.55, now, 0.06);
       this.windGain.gain.setTargetAtTime(windVol, now, 0.06);

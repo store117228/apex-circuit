@@ -17,6 +17,15 @@
   const LOW_SPEC_STORAGE_KEY = 'apex_circuit_low_spec_v1';
   const RES_QUALITY_STORAGE_KEY = 'apex_circuit_res_quality_v1';
   const WEATHER_STORAGE_KEY = 'apex_circuit_weather_v1';
+  const HAPTIC_STORAGE_KEY = 'apex_circuit_haptic_v1';
+  function loadStoredHapticEnabled() {
+    try {
+      const saved = localStorage.getItem(HAPTIC_STORAGE_KEY);
+      return saved === '0' ? false : true;
+    } catch (e) {
+      return true;
+    }
+  }
   const VALID_WEATHER_PRESETS = ['track', 'clear', 'sunset', 'night', 'rain'];
   const WEATHER_LABELS = {
     track: '기본',
@@ -193,6 +202,7 @@
       }
     })(),
     weatherPreset: loadStoredWeatherPreset(),
+    hapticEnabled: loadStoredHapticEnabled(),
     mode: 'time_attack', // 'time_attack' | 'race' | 'ai_style_battle' | 'free_drive'
     raceDifficulty: 'intermediate', // 'beginner' | 'intermediate' | 'pro'
     raceGridSize: 4, // 2..8 cars including player
@@ -272,11 +282,28 @@
     return sanitizeWeatherPreset(state.weatherPreset);
   }
 
+  function syncWetnessToPhysics() {
+    const w = getEffectiveWeather() === 'rain' ? 1.0 : 0.0;
+    if (state.playerPhys && typeof state.playerPhys.setWeatherWetness === 'function') {
+      state.playerPhys.setWeatherWetness(w);
+    }
+    if (state.aiDrivers && state.aiDrivers.length > 0) {
+      for (let i = 0; i < state.aiDrivers.length; i++) {
+        const p = state.aiDrivers[i] && state.aiDrivers[i].phys;
+        if (p && typeof p.setWeatherWetness === 'function') {
+          p.setWeatherWetness(w);
+        }
+      }
+    }
+    return w;
+  }
+
   function applyEffectiveWeather(silent) {
     const effWeather = getEffectiveWeather();
     if (world && typeof world.setWeatherPreset === 'function') {
       world.setWeatherPreset(effWeather);
     }
+    syncWetnessToPhysics();
     if (hud && typeof hud.syncWeatherUI === 'function') {
       hud.syncWeatherUI(state.weatherPreset, state.mode);
     }
@@ -284,6 +311,100 @@
       hud.showToast(`날씨/시간대: ${WEATHER_LABELS[effWeather] || effWeather}`, 2.0);
     }
     return effWeather;
+  }
+
+  function updateSlipstream(cars, dt) {
+    if (!cars || cars.length === 0) {
+      if (sound && typeof sound.setSlipstream === 'function') sound.setSlipstream(0);
+      return;
+    }
+    const alpha = Math.min(1, (dt || FIXED_DT) * 6);
+    for (let i = 0; i < cars.length; i++) {
+      const a = cars[i];
+      if (!a || typeof a.setSlipstream !== 'function') continue;
+      let best = 0;
+      const spdKmh = typeof a.getSpeedKmh === 'function' ? a.getSpeedKmh() : Math.abs(a.vLong || 0) * 3.6;
+      if (spdKmh > 70 && cars.length > 1) {
+        const aH = a.heading || 0;
+        const sinH = Math.sin(aH);
+        const cosH = Math.cos(aH);
+        const rightX = -cosH;
+        const rightZ = sinH;
+        const spdFactor = Math.min(1, (spdKmh - 70) / 80);
+        for (let j = 0; j < cars.length; j++) {
+          if (i === j) continue;
+          const b = cars[j];
+          if (!b) continue;
+          const dx = (b.x || 0) - (a.x || 0);
+          const dz = (b.z || 0) - (a.z || 0);
+          const fwdDist = dx * sinH + dz * cosH;
+          if (fwdDist <= 3.5 || fwdDist >= 38.0) continue;
+          const latDist = Math.abs(dx * rightX + dz * rightZ);
+          if (latDist >= 3.4) continue;
+          if (Math.cos((b.heading || 0) - aH) <= 0.72) continue;
+          const distFactor = Math.max(0, Math.min(1, 1.0 - Math.max(0, (fwdDist - 8.0) / 30.0)));
+          const latFactor = 1.0 - latDist / 3.4;
+          const strength = distFactor * latFactor * spdFactor;
+          if (strength > best) best = strength;
+        }
+      }
+      const cur = a.slipstream || 0;
+      a.setSlipstream(cur + (best - cur) * alpha);
+    }
+    if (sound && typeof sound.setSlipstream === 'function') {
+      sound.setSlipstream(state.playerPhys ? (state.playerPhys.slipstream || 0) : 0);
+    }
+  }
+
+  const hapticLastByKey = Object.create(null);
+  const lastHapticSnapshots = new WeakMap();
+
+  function triggerHaptic(pattern, key, minIntervalMs) {
+    if (!state.hapticEnabled) return false;
+    if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return false;
+    const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    const k = key || 'default';
+    const minMs = typeof minIntervalMs === 'number' ? minIntervalMs : 140;
+    const lastMs = hapticLastByKey[k] || 0;
+    if (nowMs - lastMs < minMs) return false;
+    hapticLastByKey[k] = nowMs;
+    try {
+      navigator.vibrate(pattern);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function pollPlayerHaptics() {
+    const p = state.playerPhys;
+    if (!p) return;
+    let snap = lastHapticSnapshots.get(p);
+    const wallHits = p.wallHitCount || p.wallHits || 0;
+    const carHits = p.carHitCount || 0;
+    const onKerb = p.surface === 'kerb';
+    if (!snap) {
+      snap = { wallHits, carHits, onKerb };
+      lastHapticSnapshots.set(p, snap);
+      return;
+    }
+    if (wallHits > snap.wallHits) {
+      const mag = Math.max(0, Math.min(1, ((p.lastImpactMag || 0.7) - 0.35) / 1.15));
+      triggerHaptic([Math.round(18 + mag * 24)], 'wall', 160);
+    }
+    if (carHits > snap.carHits) {
+      const mag = Math.max(0, Math.min(1, ((p.lastImpactMag || 0.7) - 0.35) / 1.15));
+      triggerHaptic([Math.round(16 + mag * 18)], 'car', 140);
+    }
+    if (onKerb) {
+      const spdKmh = typeof p.getSpeedKmh === 'function' ? p.getSpeedKmh() : Math.abs(p.vLong || 0) * 3.6;
+      if (!snap.onKerb || spdKmh > 20) {
+        triggerHaptic([8], 'kerb', 150);
+      }
+    }
+    snap.wallHits = wallHits;
+    snap.carHits = carHits;
+    snap.onKerb = onKerb;
   }
 
   const lastHitSnapshots = new WeakMap();
@@ -934,6 +1055,17 @@
         );
       }
     },
+    onHapticChange(on) {
+      state.hapticEnabled = !!on;
+      try {
+        localStorage.setItem(HAPTIC_STORAGE_KEY, state.hapticEnabled ? '1' : '0');
+      } catch (e) {
+        console.warn('[ApexGP] failed to save haptic pref:', e && e.message || e);
+      }
+      if (hud && typeof hud.syncHapticUI === 'function') {
+        hud.syncHapticUI(state.hapticEnabled);
+      }
+    },
     onShowSimReport() {
       if (!isSpectatorBattleMode() || state.aiDrivers.length === 0) return;
       state.simReportShown = true;
@@ -1303,6 +1435,7 @@
     state.playerPhys = new ApexGP.Physics.CarPhysics(state.track, carDef, state.tuning);
     state.playerPhys.tcsEnabled = state.tcsEnabled;
     state.playerPhys.manualGear = state.manualGear;
+    syncWetnessToPhysics();
     state.playerPhys.resetToGrid(0, 0);
     world.setPlayerCar(carDef, state.paintHex);
     world.syncCarMesh(world.playerCar, state.playerPhys, 0.016, null);
@@ -1467,6 +1600,7 @@
     } else {
       clearAI();
     }
+    syncWetnessToPhysics();
 
     // Pre-register remote human cars so meshes/nameplates are ready during countdown
     const localId = ApexGP.Multiplayer ? ApexGP.Multiplayer.getLocalPlayerId() : null;
@@ -2250,6 +2384,7 @@
       );
     }
     world.setAICars(aiRenderEntries);
+    syncWetnessToPhysics();
   }
 
   function startCustomSimBattle() {
@@ -2410,6 +2545,7 @@
         state.totalCars = 1;
       }
     }
+    syncWetnessToPhysics();
 
     // Snap chase camera behind lead / player car immediately
     const camTarget =
@@ -3232,6 +3368,9 @@
         ApexGP.Physics.resolveCarCollisions(battleCars);
         if (!isFast) emitCarCollisionSparks(battleCars, sparkFocus);
       }
+      if (!isFast) {
+        updateSlipstream(battleCars, dt);
+      }
       if (allFinished && !state.simReportShown) {
         state.simReportShown = true;
         state.screen = 'finish';
@@ -3571,6 +3710,34 @@
     if (isMultiplayerMode() && state.screen === 'racing' && ApexGP.Multiplayer && ApexGP.Multiplayer.isHost()) {
       resolveHostMultiplayerCollisions(dt);
     }
+
+    // Pure Real Slipstream (Drafting) solver for active racing modes
+    if (isMultiplayerMode()) {
+      const slipCars = [state.playerPhys];
+      for (let i = 0; i < state.aiDrivers.length; i++) {
+        if (state.aiDrivers[i] && state.aiDrivers[i].phys) slipCars.push(state.aiDrivers[i].phys);
+      }
+      if (state.mpRemoteVehicles && state.mpRemoteVehicles.length > 0) {
+        for (let i = 0; i < state.mpRemoteVehicles.length; i++) {
+          const rv = state.mpRemoteVehicles[i];
+          if (rv && !rv.isAi) slipCars.push(rv);
+        }
+      }
+      updateSlipstream(slipCars, dt);
+    } else if (state.mode === 'race' && state.aiDrivers.length > 0) {
+      const slipCars = [state.playerPhys];
+      for (let i = 0; i < state.aiDrivers.length; i++) {
+        if (state.aiDrivers[i] && state.aiDrivers[i].phys) slipCars.push(state.aiDrivers[i].phys);
+      }
+      updateSlipstream(slipCars, dt);
+    } else {
+      if (state.playerPhys && typeof state.playerPhys.setSlipstream === 'function' && (state.playerPhys.slipstream || 0) > 0) {
+        state.playerPhys.setSlipstream(0);
+      }
+      if (sound && typeof sound.setSlipstream === 'function') sound.setSlipstream(0);
+    }
+
+    pollPlayerHaptics();
   }
 
 
@@ -4500,11 +4667,22 @@
   world.setSpeedFxLevel(state.speedFxLevel);
   hud.syncSpeedFxButtons(state.speedFxLevel);
   hud.syncAiSimCollision(state.aiSimCollision);
+  if (hud && typeof hud.syncHapticUI === 'function') {
+    hud.syncHapticUI(state.hapticEnabled);
+  }
   applyEffectiveWeather(true);
   wireMultiplayerEvents();
 
   window.__apexRenderStats = () =>
     world && typeof world.getRenderInfo === 'function' ? world.getRenderInfo() : null;
+  window.__apexPhysicsState = () => ({
+    speedKmh: state.playerPhys && typeof state.playerPhys.getSpeedKmh === 'function' ? state.playerPhys.getSpeedKmh() : 0,
+    slipstream: state.playerPhys ? (state.playerPhys.slipstream || 0) : 0,
+    wetness: state.playerPhys ? (state.playerPhys.wetness || 0) : 0,
+    hydroplane: state.playerPhys ? (state.playerPhys.hydroplane || 0) : 0,
+    hapticEnabled: !!state.hapticEnabled,
+    effectiveWeather: getEffectiveWeather()
+  });
   window.__apexSetWeather = (preset) => {
     const clean = sanitizeWeatherPreset(preset);
     state.weatherPreset = state.mode === 'time_attack' ? 'track' : clean;

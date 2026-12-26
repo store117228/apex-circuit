@@ -43,7 +43,7 @@
     steer: { x: 0.165, y: 0.805, scale: 1.0 },
     brake: { x: 0.755, y: 0.805, scale: 0.96 },
     throttle: { x: 0.885, y: 0.790, scale: 1.0 },
-    handbrake: { x: 0.860, y: 0.545, scale: 0.96 }
+    handbrake: { x: 0.750, y: 0.565, scale: 0.78 }
   };
 
   var CONTROL_IDS = ['steer', 'brake', 'throttle', 'handbrake'];

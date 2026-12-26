@@ -448,6 +448,16 @@
               </div>
             </div>
             <div class="section-label">서킷 · 연습장 선택 (CIRCUIT &amp; PRACTICE)</div>
+            <div id="garage-weather-preset-row" class="weather-preset-row garage-weather-row" role="group" aria-label="차고지 날씨/시간대 선택">
+              <div class="weather-pills-wrap">
+                <button type="button" class="weather-pill-btn active" data-weather-preset="track">기본</button>
+                <button type="button" class="weather-pill-btn" data-weather-preset="clear">맑음</button>
+                <button type="button" class="weather-pill-btn" data-weather-preset="sunset">노을</button>
+                <button type="button" class="weather-pill-btn" data-weather-preset="night">야간</button>
+                <button type="button" class="weather-pill-btn" data-weather-preset="rain">비/Wet</button>
+              </div>
+              <span id="garage-weather-lock-hint" class="weather-lock-hint"></span>
+            </div>
             <div id="garage-track-cat-tabs" class="track-cat-tabs" role="tablist" aria-label="맵 카테고리">
               <button type="button" class="track-cat-btn active" data-track-cat="circuit">🏁 서킷 · 공도 (10)</button>
               <button type="button" class="track-cat-btn" data-track-cat="practice">🌀 연습장 (2)</button>
@@ -524,6 +534,13 @@
       <span class="hud-mp-sep">·</span>
       <span id="hud-mp-ping-text">--ms</span>
       <button type="button" id="hud-mp-summon-btn" class="hud-mp-summon-btn hidden" title="모든 참가자를 호스트 로비로 불러들이기">🏠 전원 로비</button>
+    </div>
+
+    <!-- TOP-CENTER AERO / SURFACE STATUS BADGES -->
+    <div id="hud-aero-status" class="hud-aero-status hidden" aria-live="off">
+      <span id="hud-slipstream-badge" class="hud-status-pill draft hidden">DRAFT</span>
+      <span id="hud-wet-badge" class="hud-status-pill wet hidden">WET</span>
+      <span id="hud-hydro-badge" class="hud-status-pill hydro hidden">HYDRO</span>
     </div>
 
     <!-- TOP-RIGHT (BELOW UTILITY): MINIMAL FRAMELESS LAP & STANDINGS -->
@@ -1211,6 +1228,12 @@
               <button type="button" class="speed-fx-opt-btn" data-racing-line="off">숨김</button>
             </div>
           </div>
+          <div class="vol-ch-item speed-fx-setting">
+            <label class="opt-check-row" for="opt-haptic-chk">
+              <input type="checkbox" id="opt-haptic-chk" checked />
+              <span>진동 피드백 (연석 · 충돌 햅틱)</span>
+            </label>
+          </div>
         </div>
 
         <!-- TAB 3: DATA -->
@@ -1420,6 +1443,17 @@
                 <button type="button" class="mp-pill-btn" data-mp-group="performance">퍼포먼스</button>
                 <button type="button" class="mp-pill-btn" data-mp-group="extreme">익스트림</button>
               </div>
+            </div>
+
+            <div class="mp-field" id="mp-lobby-weather-row">
+              <label class="mp-label" for="mp-lobby-weather">날씨 / 시간대</label>
+              <select id="mp-lobby-weather" class="mp-select">
+                <option value="track">기본 (트랙)</option>
+                <option value="clear">맑음</option>
+                <option value="sunset">노을</option>
+                <option value="night">야간</option>
+                <option value="rain">비 / Wet</option>
+              </select>
             </div>
 
             <div class="mp-field">

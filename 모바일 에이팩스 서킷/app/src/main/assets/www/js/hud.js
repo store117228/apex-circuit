@@ -632,8 +632,10 @@
         mpPaneJoin: document.getElementById('mp-pane-join'),
         mpEntryModeBtns: document.querySelectorAll('[data-mp-entry-mode]'),
         weatherPresetRow: document.getElementById('weather-preset-row'),
-        weatherPresetBtns: document.querySelectorAll('#weather-preset-row [data-weather-preset]'),
+        weatherPresetRows: document.querySelectorAll('#weather-preset-row, #garage-weather-preset-row'),
+        weatherPresetBtns: document.querySelectorAll('[data-weather-preset]'),
         weatherLockHint: document.getElementById('weather-lock-hint'),
+        weatherLockHints: document.querySelectorAll('#weather-lock-hint, #garage-weather-lock-hint'),
         mpHostTrackSelect: document.getElementById('mp-host-track-select'),
         mpHostWeather: document.getElementById('mp-host-weather'),
         mpHostLapsField: document.getElementById('mp-host-laps-field'),
@@ -655,6 +657,12 @@
         mpSettingsLockNote: document.getElementById('mp-settings-lock-note'),
         mpLobbyModeBtns: document.querySelectorAll('[data-mp-mode]'),
         mpLobbyTrackSelect: document.getElementById('mp-lobby-track-select'),
+        mpLobbyWeather: document.getElementById('mp-lobby-weather'),
+        optHapticChk: document.getElementById('opt-haptic-chk'),
+        hudAeroStatus: document.getElementById('hud-aero-status'),
+        hudSlipstreamBadge: document.getElementById('hud-slipstream-badge'),
+        hudWetBadge: document.getElementById('hud-wet-badge'),
+        hudHydroBadge: document.getElementById('hud-hydro-badge'),
         mpLobbyLapsRow: document.getElementById('mp-lobby-laps-row'),
         mpLobbyLapsBtns: document.querySelectorAll('[data-mp-laps]'),
         mpLobbyGroupBtns: document.querySelectorAll('[data-mp-group]'),
@@ -738,6 +746,11 @@
         });
       }
       this._weatherPreset = 'track';
+      this._aeroDraftOn = null;
+      this._aeroWetOn = null;
+      this._aeroHydroOn = null;
+      this._aeroAnyOn = null;
+      this._aeroDraftPct = -1;
       this._effectiveWeather = 'track';
       this._currentMode = 'race';
       this._mpEntryWeather = 'track';
@@ -902,6 +915,64 @@
       }
       if (!this.el.hudWidgets) return;
       if (this.el.raceHud.classList.contains('hidden')) return;
+
+      const vw = window.innerWidth || 0;
+      if (!IS_MOBILE_HUD && vw > 0 && vw <= 1560) {
+        const rects = {};
+        let hasCollisionOrClip = false;
+        const criticalIds = ['unified', 'standings', 'navmap'];
+
+        this.el.hudWidgets.forEach((el) => {
+          if (el.offsetWidth === 0 && el.offsetHeight === 0) return;
+          const id = el.dataset.hudWidget || el.dataset.hudId;
+          if (!id || criticalIds.indexOf(id) === -1) return;
+          const saved = this.hudLayout[id];
+          if (!saved || !isFinite(saved.left) || !isFinite(saved.top)) return;
+          if (saved.left > vw - 180) {
+            hasCollisionOrClip = true;
+            return;
+          }
+          const c = this.clampWidgetRect(el, saved.left, saved.top, saved.scale || 1);
+          const s = c.scale || 1;
+          const w = (el.offsetWidth || 180) * s;
+          const h = (el.offsetHeight || 120) * s;
+          rects[id] = { left: c.left, top: c.top, right: c.left + w, bottom: c.top + h };
+        });
+
+        const overlaps = (a, b, pad) => {
+          if (!a || !b) return false;
+          const p = pad || 4;
+          return a.left < b.right + p && a.right + p > b.left && a.top < b.bottom + p && a.bottom + p > b.top;
+        };
+
+        if (!hasCollisionOrClip) {
+          if (
+            overlaps(rects.unified, rects.standings, 6) ||
+            overlaps(rects.unified, rects.navmap, 6) ||
+            overlaps(rects.standings, rects.navmap, 6)
+          ) {
+            hasCollisionOrClip = true;
+          }
+        }
+        if (!hasCollisionOrClip) {
+          const railEl = this.el.raceHud.querySelector('.rm-quick-rail');
+          if (railEl && railEl.offsetWidth > 0 && railEl.offsetHeight > 0) {
+            const rr = railEl.getBoundingClientRect();
+            const railRect = { left: rr.left, top: rr.top, right: rr.right, bottom: rr.bottom };
+            if (
+              overlaps(rects.unified, railRect, 8) ||
+              overlaps(rects.standings, railRect, 8)
+            ) {
+              hasCollisionOrClip = true;
+            }
+          }
+        }
+
+        if (hasCollisionOrClip) {
+          this._clearInlineHudStyles();
+          return;
+        }
+      }
 
       this.el.hudWidgets.forEach((el) => {
         if (el.offsetWidth === 0 && el.offsetHeight === 0) return;
@@ -2439,8 +2510,10 @@
           });
         });
       }
-      if (this.el.weatherPresetBtns && this.el.weatherPresetBtns.length > 0) {
-        this.el.weatherPresetBtns.forEach((btn) => {
+      const allWeatherBtns = document.querySelectorAll('[data-weather-preset]');
+      if (allWeatherBtns && allWeatherBtns.length > 0) {
+        this.el.weatherPresetBtns = allWeatherBtns;
+        allWeatherBtns.forEach((btn) => {
           btn.addEventListener('click', () => {
             if (btn.disabled || this._currentMode === 'time_attack') return;
             const preset = normalizeWeatherPreset(btn.dataset.weatherPreset);
@@ -2449,6 +2522,13 @@
             if (this.cb.onWeatherChange) this.cb.onWeatherChange(preset);
             btn.blur();
           });
+        });
+      }
+      const optHapticEl = this.el.optHapticChk || document.getElementById('opt-haptic-chk');
+      if (optHapticEl) {
+        this.el.optHapticChk = optHapticEl;
+        optHapticEl.addEventListener('change', () => {
+          if (this.cb.onHapticChange) this.cb.onHapticChange(!!optHapticEl.checked);
         });
       }
       if (this.el.lowSpecBtns) {
@@ -2582,20 +2662,30 @@
       this._weatherPreset = normPreset;
       const locked = this._currentMode === 'time_attack';
       const activePreset = locked ? 'track' : normPreset;
+      const lockText = locked ? '타임어택: 기본 드라이 고정' : '';
 
-      if (this.el.weatherPresetRow) {
-        this.el.weatherPresetRow.classList.toggle('is-locked', locked);
-      }
-      if (this.el.weatherPresetBtns) {
-        this.el.weatherPresetBtns.forEach((btn) => {
-          const val = btn.dataset.weatherPreset;
-          btn.disabled = locked;
-          btn.classList.toggle('active', val === activePreset);
-        });
-      }
-      if (this.el.weatherLockHint) {
-        this.el.weatherLockHint.textContent = locked ? '타임어택: 기본 드라이 고정' : '';
-        this.el.weatherLockHint.classList.toggle('is-locked', locked);
+      const rows = this.el.weatherPresetRows || document.querySelectorAll('#weather-preset-row, #garage-weather-preset-row');
+      rows.forEach((row) => {
+        row.classList.toggle('is-locked', locked);
+      });
+      const btns = this.el.weatherPresetBtns || document.querySelectorAll('[data-weather-preset]');
+      btns.forEach((btn) => {
+        const val = btn.dataset.weatherPreset;
+        btn.disabled = locked;
+        btn.classList.toggle('active', val === activePreset);
+      });
+      const hints = this.el.weatherLockHints || document.querySelectorAll('#weather-lock-hint, #garage-weather-lock-hint');
+      hints.forEach((hint) => {
+        hint.textContent = lockText;
+        hint.classList.toggle('is-locked', locked);
+      });
+    }
+
+    syncHapticUI(enabled) {
+      const el = this.el.optHapticChk || document.getElementById('opt-haptic-chk');
+      if (el) {
+        this.el.optHapticChk = el;
+        el.checked = !!enabled;
       }
     }
 
@@ -3035,6 +3125,18 @@
           if (this.el.mpLobbyTrackSelect.disabled) return;
           if (this.cb.onMpUpdateSettings) {
             this.cb.onMpUpdateSettings({ trackId: this.el.mpLobbyTrackSelect.value });
+          }
+        });
+      }
+
+      if (this.el.mpLobbyWeather) {
+        this.el.mpLobbyWeather.addEventListener('change', () => {
+          if (this.el.mpLobbyWeather.disabled) return;
+          const inRoom = !!(ApexGP.Multiplayer && ApexGP.Multiplayer.isInRoom && ApexGP.Multiplayer.isInRoom());
+          const isHost = !!(ApexGP.Multiplayer && ApexGP.Multiplayer.isHost && ApexGP.Multiplayer.isHost());
+          if (inRoom && isHost && this.cb.onMpUpdateSettings) {
+            const val = normalizeWeatherPreset(this.el.mpLobbyWeather.value);
+            this.cb.onMpUpdateSettings({ weather: val });
           }
         });
       }
@@ -3512,6 +3614,12 @@
       if (this.el.mpHostWeather) {
         this.el.mpHostWeather.value = roomWeather;
         this.el.mpHostWeather.disabled = !isHost;
+      }
+      if (this.el.mpLobbyWeather) {
+        this.el.mpLobbyWeather.value = normalizeWeatherPreset(
+          mpState.weather || (mpState.settings && mpState.settings.weather) || 'track'
+        );
+        this.el.mpLobbyWeather.disabled = !isHost;
       }
       if (this.el.mpLobbyModeBtns) {
         this.el.mpLobbyModeBtns.forEach((btn) => {
@@ -5641,6 +5749,57 @@
 
       const p = state.playerPhys;
       if (!p) return;
+
+      const slip = (p && p.slipstream) || 0;
+      const isWet = state.effectiveWeather === 'rain';
+      const hydro = (p && p.hydroplane) || 0;
+      const draftOn = slip > 0.12;
+      const hydroOn = hydro > 0.22;
+      const anyAeroOn = draftOn || isWet || hydroOn;
+
+      if (this._aeroDraftOn !== draftOn) {
+        this._aeroDraftOn = draftOn;
+        const draftEl = this.el.hudSlipstreamBadge || document.getElementById('hud-slipstream-badge');
+        if (draftEl) {
+          this.el.hudSlipstreamBadge = draftEl;
+          draftEl.classList.toggle('hidden', !draftOn);
+        }
+      }
+      if (draftOn) {
+        const draftEl = this.el.hudSlipstreamBadge;
+        if (draftEl) {
+          const pct = Math.max(0, Math.min(100, Math.round(slip * 100)));
+          if (Math.abs(pct - this._aeroDraftPct) >= 3) {
+            this._aeroDraftPct = pct;
+            draftEl.style.setProperty('--draft-pct', String(pct));
+            draftEl.style.opacity = String((0.68 + 0.32 * (pct / 100)).toFixed(2));
+          }
+        }
+      }
+      if (this._aeroWetOn !== isWet) {
+        this._aeroWetOn = isWet;
+        const wetEl = this.el.hudWetBadge || document.getElementById('hud-wet-badge');
+        if (wetEl) {
+          this.el.hudWetBadge = wetEl;
+          wetEl.classList.toggle('hidden', !isWet);
+        }
+      }
+      if (this._aeroHydroOn !== hydroOn) {
+        this._aeroHydroOn = hydroOn;
+        const hydroEl = this.el.hudHydroBadge || document.getElementById('hud-hydro-badge');
+        if (hydroEl) {
+          this.el.hudHydroBadge = hydroEl;
+          hydroEl.classList.toggle('hidden', !hydroOn);
+        }
+      }
+      if (this._aeroAnyOn !== anyAeroOn) {
+        this._aeroAnyOn = anyAeroOn;
+        const aeroEl = this.el.hudAeroStatus || document.getElementById('hud-aero-status');
+        if (aeroEl) {
+          this.el.hudAeroStatus = aeroEl;
+          aeroEl.classList.toggle('hidden', !anyAeroOn);
+        }
+      }
 
       const isBattleMode = state.mode === 'ai_style_battle';
       const isFreeDrive = state.mode === 'free_drive';

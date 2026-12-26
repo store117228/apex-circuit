@@ -67,6 +67,10 @@
       this.tcsEnabled = true;
       this.driftLogic = 'torque_vector';
       this.splineIndex = track.startIndex;
+      this.slipstream = 0;
+      this.slipstreamDragFactor = 1.0;
+      this.wetness = 0;
+      this.hydroplane = 0;
 
       const st = (carDef && carDef.style) || {};
       this.halfLen = (st.bodyLen || 4.4) * 0.5;
@@ -74,6 +78,20 @@
 
       this.resetToGrid(0, 0);
       this.resetLapStats();
+    }
+
+    setSlipstream(strength) {
+      const s = clamp(Number(strength) || 0, 0, 1);
+      this.slipstream = s;
+      this.slipstreamDragFactor = 1.0 - s * 0.32;
+    }
+
+    setWeatherWetness(wetness) {
+      const w = clamp(Number(wetness) || 0, 0, 1);
+      this.wetness = w;
+      if (w <= 0) {
+        this.hydroplane = 0;
+      }
     }
 
     setTuning(tuning) {
@@ -242,6 +260,9 @@
       this.perfBrakeTime = 0;
       this._perfPrevSpeedKmh = 0;
       this.pendingPerfEvents = [];
+      this.slipstream = 0;
+      this.slipstreamDragFactor = 1.0;
+      this.hydroplane = 0;
     }
 
     loadBestSplitTable(table) {
@@ -414,6 +435,9 @@
       this.bovPulse = 0;
       this.prevThrottle = 0;
       this.hadHighThrottle = false;
+      this.slipstream = 0;
+      this.slipstreamDragFactor = 1.0;
+      this.hydroplane = 0;
       this.wheels = {
         fl: { load: 0.5, grip: 0 },
         fr: { load: 0.5, grip: 0 },
@@ -1467,6 +1491,23 @@
         surfaceGrip = lerp(baseOffGrip, Math.max(baseOffGrip, Math.min(0.92, baseOffGrip + 0.16)), lowSpdOffBlend);
         rollingDrag = rt.tireOpt.offtrackDrag * lerp(1.0, 0.55, lowSpdOffBlend);
       }
+      if (this.wetness > 0) {
+        const isOffSurface = this.surface === 'offtrack' || this.surface === 'sand' || this.surface === 'gravel';
+        if (isOffSurface) {
+          this.hydroplane = lerp(this.hydroplane || 0, 0, Math.min(1, dt * 4.5));
+          surfaceGrip *= 1.0 - 0.06 * this.wetness;
+        } else {
+          const wetGripMult = 1.0 - 0.18 * this.wetness;
+          const hydroTarget =
+            speedKmh > 130 && this.wetness > 0.35
+              ? clamp((speedKmh - 130) / 130, 0, 1) * this.wetness
+              : 0;
+          this.hydroplane = lerp(this.hydroplane || 0, hydroTarget, Math.min(1, dt * 4.5));
+          surfaceGrip *= wetGripMult * (1.0 - this.hydroplane * 0.08);
+        }
+      } else {
+        this.hydroplane = 0;
+      }
       const bumpMag = tInfo.bump || 0;
       const suspBumpMult =
         rt.suspOpt.id === 'soft' ? 0.55 : rt.suspOpt.id === 'hard' ? 1.55 : 1.0;
@@ -2157,7 +2198,7 @@
 
       // Aero drag, tire rolling resistance & drivetrain viscous drag
       const aeroAreaDrag = (0.31 + aeroNorm * 0.085) * rt.ecuOpt.aeroDragMult * (0.7 + 0.3 * globalAeroMult);
-      const fAeroDrag = -0.5 * 1.225 * aeroAreaDrag * 2.15 * this.vLong * Math.abs(this.vLong);
+      const fAeroDrag = -0.5 * 1.225 * aeroAreaDrag * 2.15 * (this.slipstreamDragFactor || 1.0) * this.vLong * Math.abs(this.vLong);
       const offDensCrr = clamp(tInfo.surfaceDensity !== undefined ? tInfo.surfaceDensity : 0.6, 0.2, 1.0);
       const densCrrScale = this.surface === 'sand'
         ? lerp(0.95, 1.70, offDensCrr)
