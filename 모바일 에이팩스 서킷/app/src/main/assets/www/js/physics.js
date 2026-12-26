@@ -1874,8 +1874,12 @@
       );
       let torqueShape;
       if (car.induction === 'electric') {
-        // Dual-motor EV: instant peak torque from 0 RPM, smooth high-RPM taper
-        torqueShape = rpmNorm < 0.55 ? 1.0 : lerp(1.0, 0.58, clamp((rpmNorm - 0.55) / 0.45, 0, 1));
+        // Dual-motor EV: instant peak torque 0-150 km/h, steep back-EMF power fade 150-max
+        torqueShape = rpmNorm < 0.56
+          ? 1.0
+          : rpmNorm < 0.75
+            ? lerp(1.0, 0.36, (rpmNorm - 0.56) / 0.19)
+            : lerp(0.36, 0.24, clamp((rpmNorm - 0.75) / 0.25, 0, 1));
       } else if (car.induction === 'na') {
         // Smooth linear naturally aspirated pull with responsive low-end torque
         torqueShape = 0.78 + 0.24 * Math.pow(rpmNorm, 0.68);

@@ -351,8 +351,12 @@ function simulateStraightLine(car) {
 
     let tShape;
     if (car.induction === 'electric') {
-      // Instant flat peak torque from 0 RPM, gentle high-RPM power taper
-      tShape = rpmNorm < 0.55 ? 1.0 : lerp(1.0, 0.58, clamp((rpmNorm - 0.55) / 0.45, 0, 1));
+      // Instant peak torque 0-150 km/h, steep back-EMF power fade 150-max
+      tShape = rpmNorm < 0.56
+        ? 1.0
+        : rpmNorm < 0.75
+          ? lerp(1.0, 0.36, (rpmNorm - 0.56) / 0.19)
+          : lerp(0.36, 0.24, clamp((rpmNorm - 0.75) / 0.25, 0, 1));
     } else if (car.induction === 'na') tShape = 0.78 + 0.24 * Math.pow(rpmNorm, 0.68);
     else if (car.induction === 'supercharger') tShape = 0.9 + 0.16 * Math.sin(clamp(rpmNorm * 1.05, 0, 1) * Math.PI * 0.78);
     else tShape = (0.74 + 0.24 * Math.sin(clamp(rpmNorm * 1.12, 0, 1) * Math.PI * 0.85)) * (0.94 + boostPsi * 0.11);
