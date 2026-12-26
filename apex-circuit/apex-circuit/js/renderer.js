@@ -1201,7 +1201,19 @@
     ctx.lineWidth = 10;
     ctx.strokeRect(8, 8, 496, 184);
 
-    if (mode === 'korea') {
+    if (mode === 'model' && id === 'ioniq6n') {
+      // Real IONIQ 6 N matte black showroom plate with crisp white text
+      ctx.fillStyle = '#0a0d13';
+      ctx.fillRect(0, 0, 512, 200);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(6, 6, 500, 188);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '800 66px "Segoe UI", Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('IONIQ 6 N', 256, 102);
+    } else if (mode === 'korea') {
       // Korean modern blue KOR left strip
       ctx.fillStyle = '#1d4ed8';
       ctx.fillRect(13, 13, 62, 174);
@@ -2527,7 +2539,7 @@
       rx7:      { full: true,  shape: 'bar',    xIn: 0.000, xOut: 0.420, halfH: 0.066, yOff: -0.106 },
       exige:    { full: false, shape: 'oval',   xIn: 0.155, xOut: 0.415, halfH: 0.068, yOff: -0.098 },
       avante_n: { full: true,  shape: 'hbar',   xIn: 0.000, xOut: 0.425, halfH: 0.072, yOff: -0.108 },
-      ioniq6n:  { full: true,  shape: 'bar',    xIn: 0.000, xOut: 0.425, halfH: 0.042, yOff: -0.100 },
+      ioniq6n:  { full: true,  shape: 'bar',    xIn: 0.000, xOut: 0.425, halfH: 0.064, yOff: -0.095 },
       wrx:      { full: false, shape: 'cat',    xIn: 0.155, xOut: 0.415, halfH: 0.072, yOff: -0.108 },
       s2k:      { full: false, shape: 'cat',    xIn: 0.155, xOut: 0.415, halfH: 0.064, yOff: -0.102 },
       gt86:     { full: false, shape: 'blade',  xIn: 0.155, xOut: 0.415, halfH: 0.068, yOff: -0.102 },
@@ -5462,10 +5474,13 @@
         const rearCenterPt = projectPointOntoRear(0, plateMidY);
         const plateW = pStyle === 'euro' ? 0.35 : 0.30;
         const plateH = Math.min(0.122, plateHAvail * 0.78);
-        const plateZ = rearCenterPt.z - 0.005;
+        const plateZ = rearCenterPt.z - (id === 'ioniq6n' ? 0.011 : 0.005);
 
-        const recessSurround = new THREE.Mesh(new THREE.BoxGeometry(plateW + 0.032, plateH + 0.024, 0.012), glossBlackMat);
-        recessSurround.position.set(0, plateMidY, plateZ + 0.003);
+        const recessSurround = new THREE.Mesh(
+          new THREE.BoxGeometry(plateW + 0.032, plateH + 0.024, id === 'ioniq6n' ? 0.016 : 0.012),
+          glossBlackMat
+        );
+        recessSurround.position.set(0, plateMidY, plateZ + (id === 'ioniq6n' ? 0.005 : 0.003));
 
         const plateTex = getLicensePlateTexture(carDef, pStyle);
         const plateFaceMat = new THREE.MeshStandardMaterial({
@@ -5584,14 +5599,28 @@
     if (hasFascia && !isGhost) {
       const tlBackAsset = ApexGP.FasciaAssets.getTaillightBacking(id, tlTint);
       const tlCoverAsset = ApexGP.FasciaAssets.getTaillightCoverFrit(id, tlTint);
-      tlBackMat = new THREE.MeshStandardMaterial({
-        map: tlBackAsset.map,
-        metalness: 0.38,
-        roughness: 0.26,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2
-      });
+      tlBackMat = new THREE.MeshStandardMaterial(
+        id === 'ioniq6n'
+          ? {
+              map: tlBackAsset.map,
+              emissive: 0xffffff,
+              emissiveMap: tlBackAsset.emissiveMap,
+              emissiveIntensity: 0.85,
+              metalness: 0.42,
+              roughness: 0.16,
+              polygonOffset: true,
+              polygonOffsetFactor: -2,
+              polygonOffsetUnits: -2
+            }
+          : {
+              map: tlBackAsset.map,
+              metalness: 0.38,
+              roughness: 0.26,
+              polygonOffset: true,
+              polygonOffsetFactor: -2,
+              polygonOffsetUnits: -2
+            }
+      );
       tlHousingMat = new THREE.MeshPhysicalMaterial({
         color: 0x080b11,
         metalness: 0.24,
@@ -5639,6 +5668,11 @@
         // Surface-mounted 3D dual-layer parallax taillight pod for ALL 13 cars (ZERO body carving, sealed outer collar, real 3D optics!)
         // Layer 1: Optical backing plate hugging smooth rear fascia (-2mm)
         const tlBackGeo = buildParametricSurface(segU, segV, (u, v) => evalTlOuter(u, v, -0.002), flipRear);
+        if (id === 'ioniq6n') {
+          const uvAttr = tlBackGeo.attributes.uv;
+          for (let i = 0; i < uvAttr.count; i++) uvAttr.setX(i, 1 - uvAttr.getX(i));
+          uvAttr.needsUpdate = true;
+        }
         bodyTilt.add(new THREE.Mesh(tlBackGeo, tlBackMat));
 
         if (!isGhost) {
@@ -5819,17 +5853,18 @@
             addSurfRearTube([[0.80, 0.72], [0.89, 0.72]], 0.0044, tlReverseMat, -0.010, false);
           }
         } else if (id === 'ioniq6n') {
-          // Hyundai IONIQ 6 N: sleek full-width Parametric Pixel taillight bar (outer corner pixel blocks + center dotted pixel array)
-          [0.04, 0.075, 0.11, 0.145, 0.855, 0.89, 0.925, 0.96].forEach((pu) => {
-            addSurfRearBlade(pu, 0.52, 0.036, 0.030, 0, brakeLightMat, -0.011, false);
+          // Hyundai IONIQ 6 N: 5x2 glowing ruby-red outer Parametric Pixel clusters + subtle center dots flanking stealth "I O N I Q 6"
+          const outerU = [0.039, 0.071, 0.104, 0.136, 0.168, 0.832, 0.864, 0.896, 0.929, 0.961];
+          const outerV = [0.52, 0.66];
+          outerV.forEach((pv) => {
+            outerU.forEach((pu) => {
+              addSurfRearBlade(pu, pv, 0.026, 0.014, 0, brakeLightMat, -0.010, false);
+            });
           });
-          for (let i = 0; i < 11; i++) {
-            const pu = 0.21 + (i / 10) * 0.58;
-            addSurfRearBlade(pu, 0.52, 0.024, 0.015, 0, brakeLightMat, -0.010, false);
-          }
-          if (!isGhost) {
-            addSurfRearTube([[0.03, 0.20], [0.97, 0.20]], 0.0028, tlChromeMat, -0.007, false);
-          }
+          const dotU = [0.221, 0.250, 0.279, 0.309, 0.338, 0.662, 0.691, 0.721, 0.750, 0.779];
+          dotU.forEach((pu) => {
+            addSurfRearBlade(pu, 0.585, 0.009, 0.008, 0, brakeLightMat, -0.008, false);
+          });
         } else if (id === 'wrx') {
           addSurfRearTube([[0.16, 0.78], [0.76, 0.78], [0.88, 0.52], [0.76, 0.24], [0.16, 0.24]], 0.0074, brakeLightMat, -0.011, false);
           addSurfRearBlade(0.56, 0.52, 0.105, 0.042, 0, brakeLightMat, -0.010, true);
@@ -6313,6 +6348,61 @@
         ep.castShadow = !isGhost;
         bodyTilt.add(ep);
       });
+    } else if (id === 'ioniq6n' && (wStyle === 'swan' || wStyle === 'rally')) {
+      // Hyundai IONIQ 6 N real-car low wide two-tone swan-neck wing (handles both local 'swan' and cloud-saved 'rally')
+      const wingH = Math.max(0.06, 0.140 * wingScale + wingPosY);
+      const wingTopY = pylonDeckY + wingH;
+      const wingBladeZ = pylonZ - 0.08;
+      const wingW = wid * 0.88;
+      const wingChord = 0.23 * Math.max(0.45, Math.min(1.25, wingScale));
+      const bladeThick = 0.024 * Math.max(0.7, Math.min(1.15, wingScale));
+      const pylonX = Math.min(0.44, wingW * 0.29);
+
+      // Slender forward-leaning swan-neck uprights tucked cleanly beneath the wing blade (no top protrusion, no bulky sail)
+      const pGeo = new THREE.BoxGeometry(0.024, wingH + 0.008, 0.068);
+      [-1, 1].forEach((side) => {
+        const pylon = new THREE.Mesh(pGeo, glossBlackMat);
+        pylon.position.set(side * pylonX, pylonDeckY + wingH * 0.5 - 0.012, pylonZ - 0.018);
+        pylon.rotation.x = 0.26;
+        bodyTilt.add(pylon);
+      });
+
+      // Sleek two-tone airfoil blade: gloss-black underside + body-colored upper skin
+      const wingUnder = new THREE.Mesh(new THREE.BoxGeometry(wingW, bladeThick * 0.65, wingChord), glossBlackMat);
+      wingUnder.position.set(0, wingTopY - bladeThick * 0.22, wingBladeZ);
+      wingUnder.rotation.x = -0.09;
+      wingUnder.castShadow = !isGhost;
+
+      const wingTop = new THREE.Mesh(new THREE.BoxGeometry(wingW * 0.996, bladeThick * 0.48, wingChord * 0.97), bodyMat);
+      wingTop.position.set(0, wingTopY + bladeThick * 0.22, wingBladeZ + 0.002);
+      wingTop.rotation.x = -0.09;
+      wingTop.castShadow = !isGhost;
+
+      // Sleek downturned outer airfoil tip extensions (-side * 0.52 drops outer tips DOWN into /¯¯¯\ hawk profile)
+      const tipLen = 0.088;
+      const tipGeo = new THREE.BoxGeometry(tipLen, bladeThick * 0.62, wingChord * 0.88);
+      const tipTopGeo = new THREE.BoxGeometry(tipLen * 0.98, bladeThick * 0.46, wingChord * 0.85);
+      [-1, 1].forEach((side) => {
+        const dropAngle = -side * 0.52;
+        const dx = Math.cos(0.52) * (tipLen * 0.44);
+        const dy = Math.sin(0.52) * (tipLen * 0.44);
+        const tipUnder = new THREE.Mesh(tipGeo, glossBlackMat);
+        tipUnder.position.set(side * (wingW * 0.5 + dx - 0.010), wingTopY - bladeThick * 0.22 - dy, wingBladeZ);
+        tipUnder.rotation.x = -0.09;
+        tipUnder.rotation.z = dropAngle;
+        const tipTop = new THREE.Mesh(tipTopGeo, bodyMat);
+        tipTop.position.set(side * (wingW * 0.5 + dx - 0.010), wingTopY + bladeThick * 0.20 - dy, wingBladeZ + 0.002);
+        tipTop.rotation.x = -0.09;
+        tipTop.rotation.z = dropAngle;
+        bodyTilt.add(tipUnder, tipTop);
+      });
+
+      bodyTilt.add(wingUnder, wingTop);
+      aeroWingKind = 'wing';
+      aeroWingHalfW = wingW * 0.505;
+      aeroWingY = wingTopY + 0.028;
+      aeroWingZ = wingBladeZ - wingChord * 0.48;
+      aeroWingStrength = 1.38;
     } else if (wStyle === 'rally') {
       // V26.2 Sculpted Subaru WRX STI / Evo Motorsport Rally Wing (Swept Curved Side Stanchions + Airfoil Blade + Twin Vortex Stabilizers!)
       const rWingH = Math.max(0.06, 0.235 * wingScale + wingPosY);
@@ -6424,13 +6514,10 @@
         bodyTilt.add(stab);
       });
     } else {
-      const isI6nWing = id === 'ioniq6n';
-      const wingH = Math.max(0.06, (wStyle === 'swan' ? (isI6nWing ? 0.24 : 0.32) : 0.24) * wingScale + wingPosY);
+      const wingH = Math.max(0.06, (wStyle === 'swan' ? 0.32 : 0.24) * wingScale + wingPosY);
       const wingTopY = pylonDeckY + wingH;
       const wingBladeZ = pylonZ - 0.08;
-      const wingW = isI6nWing
-        ? wid * 0.80
-        : wid * 0.94 * Math.min(1.24, 0.38 + 0.62 * wingScale);
+      const wingW = wid * 0.94 * Math.min(1.24, 0.38 + 0.62 * wingScale);
       const pylonX = Math.min(0.38, wingW * 0.28);
       const pylonDepth = 0.19 * Math.max(0.55, Math.min(1.20, 0.45 + 0.55 * wingScale));
       const pylonGeo = new THREE.BoxGeometry(0.044 * Math.max(0.65, Math.min(1.15, wingScale)), wingH + 0.09, pylonDepth);
@@ -6445,26 +6532,20 @@
         pylonR.position.z = pylonZ - 0.03;
       }
 
-      const wingBladeChord = (isI6nWing ? 0.30 : 0.34) * Math.max(0.42, Math.min(1.30, wingScale));
+      const wingBladeChord = 0.34 * Math.max(0.42, Math.min(1.30, wingScale));
       const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(wingW, 0.040 * Math.max(0.65, Math.min(1.18, wingScale)), wingBladeChord), carbonMat);
       wingBlade.position.set(0, wingTopY, wingBladeZ);
       wingBlade.rotation.x = -0.10;
       wingBlade.castShadow = !isGhost;
 
-      const epW = isI6nWing ? 0.024 : 0.032;
-      const epH = isI6nWing ? 0.115 : Math.max(0.055, 0.17 * wingScale);
-      const epD = isI6nWing ? 0.34 : 0.40 * Math.max(0.50, Math.min(1.26, 0.38 + 0.62 * wingScale));
+      const epW = 0.032;
+      const epH = Math.max(0.055, 0.17 * wingScale);
+      const epD = 0.40 * Math.max(0.50, Math.min(1.26, 0.38 + 0.62 * wingScale));
       const epGeo = new THREE.BoxGeometry(epW, epH, epD);
-      const epMat = isI6nWing ? glossBlackMat : bodyMat;
-      const epX = isI6nWing ? wingW * 0.5 - epW * 0.35 : wingW * 0.5;
-      const epL = new THREE.Mesh(epGeo, epMat);
-      epL.position.set(epX, wingTopY - 0.008, wingBladeZ);
-      const epR = new THREE.Mesh(epGeo, epMat);
-      epR.position.set(-epX, wingTopY - 0.008, wingBladeZ);
-      if (isI6nWing) {
-        epL.rotation.x = -0.10;
-        epR.rotation.x = -0.10;
-      }
+      const epL = new THREE.Mesh(epGeo, bodyMat);
+      epL.position.set(wingW * 0.5, wingTopY - 0.008, wingBladeZ);
+      const epR = new THREE.Mesh(epGeo, bodyMat);
+      epR.position.set(-wingW * 0.5, wingTopY - 0.008, wingBladeZ);
       bodyTilt.add(pylonL, pylonR, wingBlade, epL, epR);
       aeroWingKind = 'wing';
       aeroWingHalfW = wingW * 0.505;
@@ -6587,16 +6668,165 @@
           bodyTilt.add(sClad, sRed);
         });
 
-        // 3) Rear EV gloss-black diffuser trim bar + crisp N red corner accent lines flush on the visible rear diffuser face (ZERO exhaust pipes)
-        if (showDiffuser) {
-          [-1, 1].forEach((side) => {
-            const cornerRed = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.28, 0.016, 0.016), redTrimMat);
-            cornerRed.position.set(side * (diffW * 0.34), diffCenterY + diffH * 0.30, rearValenceZ - 0.004);
-            bodyTilt.add(cornerRed);
+        // 3) Real-car full-width gloss-black rear bumper cladding, gunmetal diagonal trims, corner slits, parking sensors, dual-tone pixel reflectors & corner N red stripes (ZERO exhaust pipes)
+        {
+          const rearCladTopY = tlYBot + 0.012;
+          const rearCladBotY = Math.max(0.19, diffCenterY - diffH * 0.42);
+          const rearCladHalfW = Math.min(wid * 0.455, (i6RearHalfW > 0 ? i6RearHalfW : wid * 0.42) * 1.02);
+          const rearCladMat = new THREE.MeshPhysicalMaterial({
+            color: 0x05070b,
+            metalness: 0.24,
+            roughness: 0.16,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.12,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -1
           });
-          const rValBar = new THREE.Mesh(new THREE.BoxGeometry(diffW, 0.024, 0.028), glossBlackMat);
-          rValBar.position.set(0, diffCenterY + diffH * 0.44, rearValenceZ + 0.006);
-          bodyTilt.add(rValBar);
+          const gunmetalTrimMat = new THREE.MeshStandardMaterial({
+            color: 0x262f3d,
+            metalness: 0.48,
+            roughness: 0.36,
+            envMapIntensity: 1.15
+          });
+          const revPixelMat = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            emissive: 0xf1f5f9,
+            emissiveIntensity: 0.72,
+            roughness: 0.14,
+            metalness: 0.15
+          });
+          const redPixelReflMat = new THREE.MeshStandardMaterial({
+            color: 0xb91c1c,
+            emissive: 0x991b1b,
+            emissiveIntensity: 0.34,
+            roughness: 0.22,
+            metalness: 0.22
+          });
+
+          const evalRearCladPt = (u, v, zOut) => {
+            const tx = -rearCladHalfW + u * (rearCladHalfW * 2);
+            const ty = rearCladBotY + v * (rearCladTopY - rearCladBotY);
+            const hit = projectPointOntoRear(tx, ty);
+            return new THREE.Vector3(hit.x, hit.y, hit.z - (zOut !== undefined ? zOut : 0.004));
+          };
+          const cladGeo = buildParametricSurface(20, 8, (u, v) => evalRearCladPt(u, v, 0.004), true);
+          bodyTilt.add(new THREE.Mesh(cladGeo, rearCladMat));
+
+          // Sleek dark gloss-black upper bumper molding crease directly beneath the taillight apron
+          const seamY = rearCladTopY - 0.054;
+          const seamPts = [];
+          for (let i = 0; i <= 14; i++) {
+            const tx = -rearCladHalfW * 0.96 + (i / 14) * (rearCladHalfW * 1.92);
+            const hit = projectPointOntoRear(tx, seamY);
+            seamPts.push(new THREE.Vector3(hit.x, hit.y, hit.z - 0.008));
+          }
+          addCurvedTube(seamPts, 0.0075, 16, 6, rearCladMat);
+
+          // Angled / \ dark satin gunmetal diagonal trim bars framing central trapezoidal pocket + vertical corner air-curtain slits + outer lower corner N red stripes
+          const diagTopY = seamY - 0.008;
+          const diagBotY = rearCladBotY + 0.095;
+          [-1, 1].forEach((side) => {
+            const pTop = projectPointOntoRear(side * rearCladHalfW * 0.54, diagTopY);
+            const pBot = projectPointOntoRear(side * rearCladHalfW * 0.78, diagBotY);
+            const dPts = [
+              new THREE.Vector3(pTop.x, pTop.y, pTop.z - 0.011),
+              new THREE.Vector3((pTop.x + pBot.x) * 0.5, (pTop.y + pBot.y) * 0.5, Math.min(pTop.z, pBot.z) - 0.012),
+              new THREE.Vector3(pBot.x, pBot.y, pBot.z - 0.011)
+            ];
+            addSweptTrim(dPts, 0.022, 0.008, 10, 6, gunmetalTrimMat, 'up');
+
+            // Subtle inner dark vertical pocket divider framing the central plate zone
+            const divX = side * 0.215;
+            const divT = projectPointOntoRear(divX, diagTopY - 0.004);
+            const divB = projectPointOntoRear(divX, rearCladBotY + 0.072);
+            addSweptTrim(
+              [
+                new THREE.Vector3(divT.x, divT.y, divT.z - 0.008),
+                new THREE.Vector3(divB.x, divB.y, divB.z - 0.008)
+              ],
+              0.005,
+              0.004,
+              4,
+              5,
+              gunmetalTrimMat,
+              'up'
+            );
+
+            // Outer vertical corner air-curtain slit (bezel + recessed dark vertical vane)
+            const slitTop = projectPointOntoRear(side * rearCladHalfW * 0.905, seamY - 0.030);
+            const slitBot = projectPointOntoRear(side * rearCladHalfW * 0.915, rearCladBotY + 0.105);
+            const slitH = Math.max(0.06, slitTop.y - slitBot.y);
+            const slitMid = new THREE.Vector3(
+              (slitTop.x + slitBot.x) * 0.5,
+              (slitTop.y + slitBot.y) * 0.5,
+              (slitTop.z + slitBot.z) * 0.5 - 0.009
+            );
+            const slitFrame = new THREE.Mesh(new THREE.BoxGeometry(0.022, slitH, 0.012), gunmetalTrimMat);
+            slitFrame.position.copy(slitMid);
+            slitFrame.rotation.y = side * -0.18;
+            const slitSlot = new THREE.Mesh(new THREE.BoxGeometry(0.012, slitH * 0.84, 0.015), rearCladMat);
+            slitSlot.position.set(slitMid.x, slitMid.y, slitMid.z - 0.002);
+            slitSlot.rotation.y = side * -0.18;
+            bodyTilt.add(slitFrame, slitSlot);
+
+            // Lower dual-tone pixel reflector clear ABOVE diffArch: outer 3x2 white reverse pixels + inner horizontal red pixel bar
+            const reflY = Math.max(rearCladBotY + 0.118, diffCenterY + diffH * 0.54 + 0.036);
+            // Outer white reverse pixel matrix (3 cols × 2 rows, clearly spaced outside the red strip)
+            for (let rc = 0; rc < 3; rc++) {
+              for (let rr = 0; rr < 2; rr++) {
+                const wx = side * (rearCladHalfW * 0.725 - rc * 0.018);
+                const wy = reflY + (rr === 0 ? -0.007 : 0.007);
+                const wp = projectPointOntoRear(wx, wy);
+                const wPix = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.010, 0.009), revPixelMat);
+                wPix.position.set(wp.x, wp.y, wp.z - 0.014);
+                bodyTilt.add(wPix);
+              }
+            }
+            // Inner horizontal red pixel reflector strip toward center plate (clean gap from white pixels)
+            const redStartX = rearCladHalfW * 0.585;
+            const redEndX = 0.255;
+            for (let ri = 0; ri < 7; ri++) {
+              const rx = side * (redStartX + (ri / 6) * (redEndX - redStartX));
+              const rp = projectPointOntoRear(rx, reflY);
+              const rPix = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.018, 0.009), redPixelReflMat);
+              rPix.position.set(rp.x, rp.y, rp.z - 0.014);
+              bodyTilt.add(rPix);
+            }
+
+            // Outermost lower corner N crimson red lip stripes (flush inside the black bumper corner)
+            const cRedY = Math.max(rearCladBotY + 0.088, diffCenterY + diffH * 0.54 + 0.008);
+            const cRedIn = projectPointOntoRear(side * rearCladHalfW * 0.78, cRedY);
+            const cRedOut = projectPointOntoRear(side * rearCladHalfW * 0.945, cRedY + 0.004);
+            addSweptTrim(
+              [
+                new THREE.Vector3(cRedIn.x, cRedIn.y, cRedIn.z - 0.012),
+                new THREE.Vector3(cRedOut.x, cRedOut.y, cRedOut.z - 0.012)
+              ],
+              0.009,
+              0.007,
+              5,
+              5,
+              redTrimMat,
+              'up'
+            );
+          });
+
+          // 2 tiny dark parking sensor rings positioned cleanly above the black IONIQ 6 N plate
+          const sensY = seamY - 0.024;
+          [-0.145, 0.145].forEach((sx) => {
+            const sp = projectPointOntoRear(sx, sensY);
+            const sRing = new THREE.Mesh(new THREE.TorusGeometry(0.0085, 0.0022, 6, 12), gunmetalTrimMat);
+            sRing.position.set(sp.x, sp.y, sp.z - 0.011);
+            bodyTilt.add(sRing);
+          });
+
+          // Subtle lower gloss-black diffuser upper molding bar (keeps diffuser integrated seamlessly)
+          if (showDiffuser) {
+            const rValBar = new THREE.Mesh(new THREE.BoxGeometry(diffW + 0.016, 0.020, 0.024), glossBlackMat);
+            rValBar.position.set(0, diffCenterY + diffH * 0.44, rearValenceZ + 0.004);
+            bodyTilt.add(rValBar);
+          }
         }
 
         // 4) Flush Hyundai oval 'H' emblem & 'N' badge decals (lightweight cached canvas textures)
@@ -6639,17 +6869,17 @@
           bodyTilt.add(fNb);
 
           // Rear deck center Hyundai 'H' emblem (above full-width pixel taillight bar)
-          const rEmbY = Math.min(deckTopY - 0.022, tlYTop + 0.044);
+          const rEmbY = Math.min(deckTopY - 0.022, tlYTop + 0.042);
           const rEmbPt = projectPointOntoRear(0, rEmbY);
           const rEmb = new THREE.Mesh(new THREE.PlaneGeometry(0.118, 0.059), hMat);
           rEmb.position.set(0, rEmbY, rEmbPt.z - 0.012);
           rEmb.rotation.y = Math.PI;
           bodyTilt.add(rEmb);
 
-          // Rear taillight panel right side 'N' badge (facing -Z, viewer's right = -X)
-          const rNbPt = projectPointOntoRear(-wid * 0.27, tlCenterY);
-          const rNb = new THREE.Mesh(new THREE.PlaneGeometry(0.084, 0.042), nMat);
-          rNb.position.set(rNbPt.x, rNbPt.y, rNbPt.z - 0.026);
+          // Rear 'N' badge seated cleanly BELOW the right ruby-red pixel cluster inside the gloss-black panel (zero pixel overlap!)
+          const rNbPt = projectPointOntoRear(-wid * 0.285, tlYBot + 0.026);
+          const rNb = new THREE.Mesh(new THREE.PlaneGeometry(0.068, 0.034), nMat);
+          rNb.position.set(rNbPt.x, rNbPt.y, rNbPt.z - 0.022);
           rNb.rotation.y = Math.PI;
           bodyTilt.add(rNb);
         }
