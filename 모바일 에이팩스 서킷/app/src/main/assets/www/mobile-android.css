@@ -2008,16 +2008,19 @@ html.apex-mobile .ghost-toggle-btn {
   border-radius: 7px !important;
 }
 
-/* Below 복귀 (y:118..166), left of navmap (x:207..309), above steer pad (y:275) */
+/* Embedded neatly inside #hud-widget-standings (below lap header, above split rows) */
 html.apex-mobile #hud-ghost-badge {
-  top: 176px !important;
-  left: 10px !important;
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
   right: auto !important;
   bottom: auto !important;
   transform: none !important;
-  max-width: 190px !important;
-  padding: 2px 8px !important;
-  font-size: 9.5px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 2px 0 !important;
+  padding: 2px 6px !important;
+  font-size: 9px !important;
 }
 
 /* Open sky right below FPS (y:6..24), left of Pause (x:788..832), right of minimap (x:~660) */
