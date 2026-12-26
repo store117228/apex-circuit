@@ -2796,7 +2796,7 @@
       }
     }
 
-    syncGhostUI(source, activeMeta, mode) {
+    syncGhostUI(source, activeMeta, mode, carGroup) {
       const src = source === 'global' ? 'global' : 'personal';
       if (mode !== undefined && mode !== null) {
         this._currentMode = mode;
@@ -2805,7 +2805,13 @@
       this._ghostActiveMeta = activeMeta || null;
       const isTA = this._currentMode === 'time_attack';
       const isGlobal = src === 'global';
-      const btnText = isGlobal ? '👑 글로벌 1위 고스트' : '👻 내 베스트 고스트';
+      const rawGrp = carGroup || (activeMeta && activeMeta.group) || '';
+      const grp = rawGrp === 'standard' || rawGrp === 'performance' || rawGrp === 'extreme' ? rawGrp : '';
+      const grpKo = grp === 'standard' ? '스탠다드' : grp === 'performance' ? '퍼포먼스' : grp === 'extreme' ? '익스트림' : '';
+      const grpShort = grp === 'standard' ? 'STD' : grp === 'performance' ? 'PERF' : grp === 'extreme' ? 'EXT' : '';
+      const btnText = isGlobal
+        ? (grpKo ? `👑 ${grpKo} 1위 고스트` : '👑 글로벌 1위 고스트')
+        : '👻 내 베스트 고스트';
 
       const btns = this.el.ghostToggleBtns || document.querySelectorAll('[data-ghost-toggle]');
       if (btns && btns.length > 0) {
@@ -2834,9 +2840,10 @@
             const nick = String(activeMeta.nickname || 'TOP').trim().slice(0, 16) || 'TOP';
             const tVal = Number(activeMeta.lapTime);
             const tStr = Number.isFinite(tVal) && tVal > 0 ? formatTime(tVal) : '--:--.---';
-            badge.textContent = `👑 #1 ${nick} (${tStr})`;
+            const tag = grpShort ? `[${grpShort}]` : '#1';
+            badge.textContent = `👑 ${tag} ${nick} (${tStr})`;
           } else {
-            badge.textContent = '👻 서버 고스트 대기중';
+            badge.textContent = grpKo ? `👻 ${grpKo} 1위 대기중` : '👻 서버 고스트 대기중';
           }
         } else {
           badge.textContent = '👻 내 기록';

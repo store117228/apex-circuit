@@ -336,13 +336,37 @@
     return effWeather;
   }
 
+  function getGhostGroupForCar(carId) {
+    const carDef =
+      ApexGP.Cars && typeof ApexGP.Cars.get === 'function'
+        ? ApexGP.Cars.get(carId || state.carId)
+        : null;
+    const grp = carDef && carDef.group ? String(carDef.group).toLowerCase() : '';
+    return grp === 'standard' || grp === 'performance' || grp === 'extreme' ? grp : 'all';
+  }
+
+  function getGhostGroupLabelKo(grp) {
+    if (grp === 'standard') return '스탠다드';
+    if (grp === 'performance') return '퍼포먼스';
+    if (grp === 'extreme') return '익스트림';
+    return '전체';
+  }
+
+  function getGhostGroupShort(grp) {
+    if (grp === 'standard') return 'STD';
+    if (grp === 'performance') return 'PERF';
+    if (grp === 'extreme') return 'EXT';
+    return '';
+  }
+
   function syncGhostHud() {
     if (hud && typeof hud.syncGhostUI === 'function') {
+      const carGroup = getGhostGroupForCar(state.carId);
       const activeMeta =
         ghost && typeof ghost.getActiveGhostMeta === 'function'
           ? ghost.getActiveGhostMeta()
           : (state.ghostSource === 'global' ? state.globalGhostMeta : null);
-      hud.syncGhostUI(state.ghostSource, activeMeta, state.mode);
+      hud.syncGhostUI(state.ghostSource, activeMeta, state.mode, carGroup);
     }
   }
 
@@ -361,7 +385,12 @@
         meta.lapTime != null && isFinite(meta.lapTime) && ApexGP.HUD && typeof ApexGP.HUD.formatTime === 'function'
           ? ApexGP.HUD.formatTime(meta.lapTime)
           : '';
-      const labelText = '👑 #1 ' + (meta.nickname || 'TOP') + (fmtTime ? ' · ' + fmtTime : '');
+      const grpShort = getGhostGroupShort(meta.group || getGhostGroupForCar(state.carId));
+      const labelText =
+        '👑 ' +
+        (grpShort ? '[' + grpShort + '] ' : '#1 ') +
+        (meta.nickname || 'TOP') +
+        (fmtTime ? ' · ' + fmtTime : '');
       if (world && typeof world.setGhostStyle === 'function' && ghostCarDef) {
         world.setGhostStyle(ghostCarDef, '#facc15', labelText);
       }
@@ -370,9 +399,16 @@
     }
   }
 
-  function loadGlobalTopGhostForTrack(trackId) {
+  function loadGlobalTopGhostForTrack(trackId, carGroupOverride) {
     const reqToken = ++_ghostLoadToken;
     const targetTrackId = trackId || state.trackId;
+    const targetGroup =
+      carGroupOverride === 'standard' ||
+      carGroupOverride === 'performance' ||
+      carGroupOverride === 'extreme' ||
+      carGroupOverride === 'all'
+        ? carGroupOverride
+        : getGhostGroupForCar(state.carId);
     const isPractice = !!(
       !targetTrackId ||
       (ApexGP.Tracks && ApexGP.Tracks.isPracticeTrack && ApexGP.Tracks.isPracticeTrack(targetTrackId))
@@ -385,14 +421,18 @@
       return Promise.resolve(null);
     }
 
-    if (state.globalGhostMeta && state.globalGhostMeta.trackId && state.globalGhostMeta.trackId !== targetTrackId) {
+    if (
+      state.globalGhostMeta &&
+      ((state.globalGhostMeta.trackId && state.globalGhostMeta.trackId !== targetTrackId) ||
+        (state.globalGhostMeta.group && state.globalGhostMeta.group !== targetGroup))
+    ) {
       if (ghost && typeof ghost.clearExternalGhost === 'function') ghost.clearExternalGhost();
       state.globalGhostMeta = null;
       applyGhostVisualStyle();
       syncGhostHud();
     }
 
-    return ApexGP.Leaderboard.fetchTopGhost(targetTrackId, 'all')
+    return ApexGP.Leaderboard.fetchTopGhost(targetTrackId, targetGroup)
       .then((res) => {
         if (reqToken !== _ghostLoadToken) return null;
         if (res && res.ok && res.ghost && Array.isArray(res.ghost.samples) && res.ghost.samples.length > 0) {
@@ -401,7 +441,7 @@
           }
           state.globalGhostMeta = {
             trackId: res.ghost.trackId || targetTrackId,
-            group: res.ghost.group || 'all',
+            group: res.ghost.group || targetGroup,
             carId: res.ghost.carId || null,
             nickname: res.ghost.nickname || 'TOP',
             lapTime: typeof res.ghost.lapTime === 'number' && isFinite(res.ghost.lapTime) ? res.ghost.lapTime : null,
@@ -1457,8 +1497,9 @@
         loadGlobalTopGhostForTrack(state.trackId);
       }
       if (hud && typeof hud.showToast === 'function') {
+        const grpKo = getGhostGroupLabelKo(getGhostGroupForCar(state.carId));
         hud.showToast(
-          next === 'global' ? '👑 글로벌 1위 고스트 모드' : '👻 내 베스트 고스트 모드',
+          next === 'global' ? `👑 ${grpKo} 1위 고스트 모드` : '👻 내 베스트 고스트 모드',
           2.0
         );
       }
@@ -3882,7 +3923,7 @@
             if (
               isDryCanonical &&
               !isPracticeTa &&
-              (beatPersonal || beatGlobal) &&
+              (beatPersonal || beatGlobal || knownGlobalLap === null) &&
               Array.isArray(ghost.recording) &&
               ghost.recording.length >= 12 &&
               typeof ghost.exportCompact === 'function' &&
@@ -3892,22 +3933,30 @@
               const compact = ghost.exportCompact();
               if (compact && Array.isArray(compact.samples) && compact.samples.length >= 12 * 6) {
                 const uploadTrackId = state.track.id;
+                const uploadCarId = state.carId;
+                const uploadGroup = getGhostGroupForCar(uploadCarId);
+                const uploadGrpKo = getGhostGroupLabelKo(uploadGroup);
                 ApexGP.Leaderboard.uploadTopGhost({
                   playerId: ApexGP.Leaderboard.getPlayerId(),
                   nickname: ApexGP.Leaderboard.getNickname(),
                   trackId: uploadTrackId,
-                  carId: state.carId,
+                  carId: uploadCarId,
                   lapTime: finishTime,
                   formatVersion: 1,
                   samples: compact.samples
                 })
                   .then((gRes) => {
-                    if (gRes && gRes.ok && gRes.updatedAll) {
+                    if (gRes && gRes.ok && (gRes.updatedAll || gRes.updatedGroup)) {
                       if (hud && typeof hud.showToast === 'function') {
-                        hud.showToast('👑 글로벌 #1 고스트 기록 갱신!', 3.0);
+                        hud.showToast(
+                          gRes.updatedAll
+                            ? `👑 전체 & ${uploadGrpKo} #1 고스트 갱신!`
+                            : `👑 ${uploadGrpKo} #1 고스트 기록 갱신!`,
+                          3.0
+                        );
                       }
-                      if (state.trackId === uploadTrackId) {
-                        loadGlobalTopGhostForTrack(uploadTrackId);
+                      if (state.trackId === uploadTrackId && getGhostGroupForCar(state.carId) === uploadGroup) {
+                        loadGlobalTopGhostForTrack(uploadTrackId, uploadGroup);
                       }
                     }
                   })
@@ -5141,6 +5190,7 @@
         : mpLiveQual;
     return {
       ghostSource: state.ghostSource,
+      ghostGroup: getGhostGroupForCar(state.carId),
       hasGlobalGhost: !!(ghost && typeof ghost.hasExternalGhost === 'function' && ghost.hasExternalGhost()),
       globalGhostMeta: state.globalGhostMeta ? Object.assign({}, state.globalGhostMeta) : null,
       mpPingQuality: effQual,
