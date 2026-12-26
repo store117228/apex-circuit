@@ -8,8 +8,10 @@
   const PLAYER_ID_KEY = 'apex_circuit_player_id_v1';
   const ONBOARDED_KEY = 'apex_circuit_nick_onboarded_v1';
   const CACHE_TTL_MS = 10 * 1000;
+  const GHOST_CACHE_TTL_MS = 30 * 1000;
 
   const _cache = Object.create(null);
+  const _ghostCache = Object.create(null);
 
   function getApiBase() {
     const raw = (window.APEX_LEADERBOARD_API && String(window.APEX_LEADERBOARD_API).trim()) || DEFAULT_API_BASE;
@@ -92,15 +94,28 @@
     }
   }
 
+  function invalidateGhostCache(trackId) {
+    if (!trackId) {
+      Object.keys(_ghostCache).forEach((k) => delete _ghostCache[k]);
+      return;
+    }
+    const prefix = trackId + '|';
+    Object.keys(_ghostCache).forEach((k) => {
+      if (k.indexOf(prefix) === 0) delete _ghostCache[k];
+    });
+  }
+
   function invalidateCache(trackId) {
     if (!trackId) {
       Object.keys(_cache).forEach((k) => delete _cache[k]);
+      invalidateGhostCache();
       return;
     }
     const prefix = trackId + '|';
     Object.keys(_cache).forEach((k) => {
       if (k.indexOf(prefix) === 0) delete _cache[k];
     });
+    invalidateGhostCache(trackId);
   }
 
   function postJson(path, body, timeoutMs) {
@@ -312,6 +327,111 @@
     return applied;
   }
 
+  function fetchTopGhost(trackId, group = 'all') {
+    if (!trackId) {
+      return Promise.resolve({ ok: false, ghost: null, unavailable: true });
+    }
+    if (ApexGP.Tracks && ApexGP.Tracks.isPracticeTrack && ApexGP.Tracks.isPracticeTrack(trackId)) {
+      return Promise.resolve({ ok: true, ghost: null, unavailable: false });
+    }
+    const grp = group === 'standard' || group === 'performance' || group === 'extreme' ? group : 'all';
+    const key = `${trackId}|${grp}`;
+    const now = Date.now();
+    if (_ghostCache[key] && (now - _ghostCache[key].at) < GHOST_CACHE_TTL_MS) {
+      return Promise.resolve(_ghostCache[key].payload);
+    }
+    try {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 7000) : null;
+      const qs = `trackId=${encodeURIComponent(trackId)}&group=${encodeURIComponent(grp)}`;
+      return fetch(getApiBase() + `/api/ghost?${qs}`, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: ctrl ? ctrl.signal : undefined
+      })
+        .then((res) => {
+          if (!res || !res.ok) {
+            return { ok: false, ghost: null, unavailable: true };
+          }
+          return res.json()
+            .then((data) => {
+              if (!data || !data.ok) {
+                return { ok: false, ghost: null, unavailable: true };
+              }
+              const payload = {
+                ok: true,
+                ghost: data.ghost || null,
+                unavailable: false
+              };
+              _ghostCache[key] = { at: Date.now(), payload };
+              return payload;
+            })
+            .catch(() => ({ ok: false, ghost: null, unavailable: true }));
+        })
+        .catch(() => ({ ok: false, ghost: null, unavailable: true }))
+        .finally(() => {
+          if (timer) clearTimeout(timer);
+        });
+    } catch (e) {
+      return Promise.resolve({ ok: false, ghost: null, unavailable: true });
+    }
+  }
+
+  function uploadTopGhost(payload) {
+    if (!payload || payload.modded) {
+      return Promise.resolve({ ok: false, updatedAll: false, updatedGroup: false, unavailable: false });
+    }
+    const trackId = payload.trackId;
+    if (!trackId || (ApexGP.Tracks && ApexGP.Tracks.isPracticeTrack && ApexGP.Tracks.isPracticeTrack(trackId))) {
+      return Promise.resolve({ ok: false, updatedAll: false, updatedGroup: false, unavailable: false });
+    }
+    const carId = payload.carId;
+    const lapTime = Number(payload.lapTime);
+    const formatVersion = payload.formatVersion !== undefined ? Number(payload.formatVersion) : 1;
+    const samples = payload.samples;
+    if (
+      !carId ||
+      !isFinite(lapTime) ||
+      lapTime <= 0 ||
+      formatVersion !== 1 ||
+      !Array.isArray(samples) ||
+      samples.length < 12 * 6 ||
+      samples.length > 2400 * 6 ||
+      samples.length % 6 !== 0
+    ) {
+      return Promise.resolve({ ok: false, updatedAll: false, updatedGroup: false, unavailable: false });
+    }
+    try {
+      const reqBody = {
+        playerId: payload.playerId || getPlayerId(),
+        nickname: sanitizeNickname(payload.nickname) || getNickname(),
+        trackId,
+        carId,
+        lapTime,
+        formatVersion: 1,
+        samples
+      };
+      return postJson('/api/ghost', reqBody, 10000)
+        .then(({ status, data }) => {
+          if (status === 404 || status === 0 || status >= 500 || !data) {
+            return { ok: false, updatedAll: false, updatedGroup: false, unavailable: true };
+          }
+          if (data.ok) {
+            const updatedAll = Boolean(data.updatedAll);
+            const updatedGroup = Boolean(data.updatedGroup);
+            if (updatedAll || updatedGroup) {
+              invalidateGhostCache(trackId);
+            }
+            return { ok: true, updatedAll, updatedGroup, unavailable: false };
+          }
+          return { ok: false, updatedAll: false, updatedGroup: false, unavailable: false };
+        })
+        .catch(() => ({ ok: false, updatedAll: false, updatedGroup: false, unavailable: true }));
+    } catch (e) {
+      return Promise.resolve({ ok: false, updatedAll: false, updatedGroup: false, unavailable: true });
+    }
+  }
+
   ApexGP.Leaderboard = {
     getApiBase,
     computeCollisionGrade,
@@ -324,6 +444,8 @@
     invalidateCache,
     fetchTrackLeaderboard,
     submitLap,
+    fetchTopGhost,
+    uploadTopGhost,
     verifyAdminPasscode,
     adminDeleteRecord,
     adminClearTrack,

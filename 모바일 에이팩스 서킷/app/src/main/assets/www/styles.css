@@ -9294,3 +9294,396 @@ button.tsc-track:hover {
   accent-color: #38bdf8;
   cursor: pointer;
 }
+
+/* ================= PHASE 3: GLOBAL #1 GHOST & MULTIPLAYER 2.0 ================= */
+.ghost-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.18), rgba(15, 23, 42, 0.82));
+  color: #e0f2fe;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+.ghost-toggle-btn:hover {
+  border-color: rgba(125, 211, 252, 0.82);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.30), rgba(30, 41, 59, 0.90));
+  color: #ffffff;
+}
+
+.ghost-toggle-btn:active {
+  transform: scale(0.985);
+}
+
+.ghost-toggle-btn.is-global {
+  border-color: rgba(250, 204, 21, 0.82);
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.30), rgba(120, 53, 15, 0.56));
+  color: #fef08a;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.28);
+}
+
+.ghost-toggle-btn.is-global:hover {
+  border-color: #fde047;
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.42), rgba(146, 64, 14, 0.66));
+  color: #fefce8;
+}
+
+.ghost-toggle-btn.hidden {
+  display: none !important;
+}
+
+.hud-ghost-badge {
+  position: fixed;
+  top: 96px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 280px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.64);
+  background: rgba(10, 18, 34, 0.80);
+  color: #e0f2fe;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+  pointer-events: none;
+  z-index: 27;
+}
+
+.hud-ghost-badge.is-global {
+  border-color: rgba(250, 204, 21, 0.88);
+  background: linear-gradient(135deg, rgba(161, 98, 7, 0.58), rgba(28, 25, 23, 0.86));
+  color: #fef08a;
+  box-shadow: 0 0 16px rgba(250, 204, 21, 0.34), 0 4px 14px rgba(0, 0, 0, 0.42);
+}
+
+.hud-ghost-badge.hidden {
+  display: none !important;
+}
+
+/* MP Ping Quality Pill */
+.hud-mp-ping {
+  position: fixed;
+  top: 14px;
+  left: 332px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.38);
+  background: rgba(10, 15, 28, 0.80);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36);
+  pointer-events: none;
+  z-index: 30;
+}
+
+.hud-mp-ping .ping-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #94a3b8;
+  flex-shrink: 0;
+  box-shadow: 0 0 6px currentColor;
+}
+
+.hud-mp-ping.good {
+  border-color: rgba(34, 197, 94, 0.65);
+  color: #bbf7d0;
+}
+
+.hud-mp-ping.good .ping-dot {
+  background: #22c55e;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.85);
+}
+
+.hud-mp-ping.fair {
+  border-color: rgba(250, 204, 21, 0.72);
+  color: #fef08a;
+}
+
+.hud-mp-ping.fair .ping-dot {
+  background: #facc15;
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.85);
+}
+
+.hud-mp-ping.poor {
+  border-color: rgba(248, 113, 113, 0.82);
+  color: #fecaca;
+}
+
+.hud-mp-ping.poor .ping-dot {
+  background: #ef4444;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.92);
+}
+
+.hud-mp-ping.hidden {
+  display: none !important;
+}
+
+/* MP Quick-Chat Widget */
+.hud-mp-quickchat {
+  position: fixed;
+  left: 16px;
+  bottom: 184px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  z-index: 44;
+  pointer-events: none;
+}
+
+.hud-mp-quickchat.hidden {
+  display: none !important;
+}
+
+.mp-chat-feed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 280px;
+  pointer-events: none;
+}
+
+.mp-chat-item {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px;
+  max-width: 100%;
+  padding: 4px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(9, 14, 26, 0.80);
+  color: #f8fafc;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  word-break: break-word;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36);
+}
+
+.mp-chat-item .mp-chat-sender {
+  color: #7dd3fc;
+  font-weight: 800;
+}
+
+.mp-chat-item.is-system {
+  border-color: rgba(250, 204, 21, 0.42);
+  background: rgba(30, 27, 16, 0.82);
+  color: #fde68a;
+}
+
+.mp-chat-item.is-system .mp-chat-sender {
+  color: #fbbf24;
+}
+
+.mp-qchat-toggle {
+  pointer-events: auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  border: 1px solid rgba(56, 189, 248, 0.56);
+  background: rgba(10, 16, 30, 0.84);
+  color: #e0f2fe;
+  font-size: 17px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.44);
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+
+.mp-qchat-toggle:hover {
+  background: rgba(14, 165, 233, 0.28);
+  border-color: #7dd3fc;
+}
+
+.mp-qchat-toggle:active {
+  transform: scale(0.95);
+}
+
+.mp-qchat-bar {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, auto));
+  gap: 5px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(9, 14, 26, 0.90);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+}
+
+.mp-qchat-bar.hidden {
+  display: none !important;
+}
+
+.mp-qchat-btn {
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.86);
+  color: #f1f5f9;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.mp-qchat-btn:hover {
+  background: rgba(14, 165, 233, 0.30);
+  border-color: rgba(56, 189, 248, 0.78);
+  color: #ffffff;
+}
+
+.mp-qchat-btn:active {
+  transform: scale(0.96);
+}
+
+/* MP Post-Finish Spectator Bar */
+.mp-spectate-bar {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.58);
+  background: rgba(9, 14, 26, 0.88);
+  color: #f8fafc;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.56);
+  z-index: 48;
+  pointer-events: auto;
+  max-width: min(460px, 92vw);
+}
+
+.mp-spectate-bar.hidden {
+  display: none !important;
+}
+
+@media (max-width: 1440px) {
+  .mp-spectate-bar {
+    left: 59%;
+  }
+}
+
+.mp-spec-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(148, 163, 184, 0.36);
+  background: rgba(30, 41, 59, 0.90);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.mp-spec-btn:hover {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: #7dd3fc;
+  color: #ffffff;
+}
+
+.mp-spec-btn:active {
+  transform: scale(0.94);
+}
+
+.mp-spec-label {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #e0f2fe;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
+
+.mp-spec-results-btn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.72);
+  background: rgba(14, 165, 233, 0.28);
+  color: #e0f2fe;
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.mp-spec-results-btn:hover {
+  background: rgba(14, 165, 233, 0.44);
+  border-color: #7dd3fc;
+  color: #ffffff;
+}
+
+.mp-spec-results-btn:active {
+  transform: scale(0.96);
+}
+
+/* Finish Modal Spectate Button */
+.finish-btn.secondary {
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.56);
+  background: rgba(14, 165, 233, 0.18);
+  color: #e0f2fe;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.finish-btn.secondary:hover {
+  background: rgba(14, 165, 233, 0.32);
+  border-color: #7dd3fc;
+  color: #ffffff;
+}
+
+.finish-btn.secondary.hidden {
+  display: none !important;
+}
+

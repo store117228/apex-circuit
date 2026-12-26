@@ -1999,3 +1999,134 @@ html.apex-mobile #hud-aero-status .hud-status-pill {
   letter-spacing: 0.02em !important;
 }
 
+/* ================= PHASE 3: MOBILE 844x390 GHOST & MP 2.0 LAYOUT ================= */
+html.apex-mobile .ghost-toggle-btn {
+  padding: 5px 10px !important;
+  font-size: 10.5px !important;
+  margin-top: 4px !important;
+  min-height: 28px !important;
+  border-radius: 7px !important;
+}
+
+/* Below 복귀 (y:118..166), left of navmap (x:207..309), above steer pad (y:275) */
+html.apex-mobile #hud-ghost-badge {
+  top: 176px !important;
+  left: 10px !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  max-width: 190px !important;
+  padding: 2px 8px !important;
+  font-size: 9.5px !important;
+}
+
+/* Open sky right below FPS (y:6..24), left of Pause (x:788..832), right of minimap (x:~660) */
+html.apex-mobile #hud-mp-ping-badge {
+  top: 28px !important;
+  right: 64px !important;
+  left: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  padding: 2px 7px !important;
+  font-size: 9.5px !important;
+  gap: 4px !important;
+}
+html.apex-mobile #hud-mp-ping-badge .ping-dot {
+  width: 6px !important;
+  height: 6px !important;
+}
+
+/* Compact pocket below 복귀 (y<=166) & navmap (y<=204), above steer pad (y>=275), left of car (x<335) */
+html.apex-mobile #hud-mp-quickchat {
+  position: fixed !important;
+  left: 14px !important;
+  top: 214px !important;
+  bottom: auto !important;
+  right: auto !important;
+  flex-direction: row !important;
+  align-items: flex-start !important;
+  gap: 0 !important;
+  z-index: 64 !important;
+}
+html.apex-mobile #hud-mp-chat-toggle {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 10px !important;
+  font-size: 16px !important;
+  flex-shrink: 0 !important;
+  touch-action: manipulation;
+}
+html.apex-mobile #hud-mp-chat-feed {
+  position: absolute !important;
+  left: 42px !important;
+  top: 0 !important;
+  bottom: auto !important;
+  width: 248px !important;
+  max-width: 248px !important;
+  gap: 2px !important;
+  z-index: 64 !important;
+}
+html.apex-mobile #hud-mp-chat-feed .mp-chat-item {
+  padding: 2px 6px !important;
+  font-size: 9.5px !important;
+  line-height: 1.2 !important;
+  border-radius: 6px !important;
+}
+html.apex-mobile #hud-mp-chat-bar {
+  position: absolute !important;
+  left: 42px !important;
+  top: 0 !important;
+  bottom: auto !important;
+  width: 266px !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 3px !important;
+  padding: 4px !important;
+  border-radius: 9px !important;
+  z-index: 66 !important;
+}
+html.apex-mobile #hud-mp-chat-bar .mp-qchat-btn {
+  padding: 3px 4px !important;
+  font-size: 9.5px !important;
+  line-height: 1.15 !important;
+  border-radius: 6px !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  touch-action: manipulation;
+}
+
+/* Bottom-center slot between steer pad (x<=240) and brake pedal (x>=593) */
+html.apex-mobile #mp-spectate-bar {
+  bottom: 10px !important;
+  left: 50% !important;
+  top: auto !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+  gap: 5px !important;
+  padding: 4px 8px !important;
+  max-width: 320px !important;
+  z-index: 68 !important;
+}
+html.apex-mobile #mp-spectate-bar .mp-spec-btn {
+  width: 26px !important;
+  height: 26px !important;
+  font-size: 11px !important;
+  touch-action: manipulation;
+}
+html.apex-mobile #mp-spectate-bar .mp-spec-label {
+  font-size: 10.5px !important;
+  max-width: 146px !important;
+}
+html.apex-mobile #mp-spectate-bar .mp-spec-results-btn {
+  padding: 4px 8px !important;
+  font-size: 10px !important;
+  touch-action: manipulation;
+}
+
+html.apex-mobile #finish-mp-spectate-btn {
+  padding: 9px 10px !important;
+  font-size: 12px !important;
+  min-height: 36px !important;
+  white-space: nowrap !important;
+}
+
+

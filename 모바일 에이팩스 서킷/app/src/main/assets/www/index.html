@@ -140,6 +140,7 @@
             <button type="button" class="weather-pill-btn" data-weather-preset="rain">비/Wet</button>
             <span id="weather-lock-hint" class="weather-lock-hint"></span>
           </div>
+          <button type="button" id="ta-ghost-toggle-btn" class="ghost-toggle-btn hidden" data-ghost-toggle title="타임어택 고스트 전환">👻 내 베스트 고스트</button>
 
           <div class="title-cta-stack">
             <button id="enter-garage-btn" type="button" class="primary-btn title-start-btn">
@@ -458,6 +459,7 @@
               </div>
               <span id="garage-weather-lock-hint" class="weather-lock-hint"></span>
             </div>
+            <button type="button" id="garage-ghost-toggle-btn" class="ghost-toggle-btn hidden" data-ghost-toggle title="타임어택 고스트 전환">👻 내 베스트 고스트</button>
             <div id="garage-track-cat-tabs" class="track-cat-tabs" role="tablist" aria-label="맵 카테고리">
               <button type="button" class="track-cat-btn active" data-track-cat="circuit">🏁 서킷 · 공도 (10)</button>
               <button type="button" class="track-cat-btn" data-track-cat="practice">🌀 연습장 (2)</button>
@@ -541,6 +543,37 @@
       <span id="hud-slipstream-badge" class="hud-status-pill draft hidden">DRAFT</span>
       <span id="hud-wet-badge" class="hud-status-pill wet hidden">WET</span>
       <span id="hud-hydro-badge" class="hud-status-pill hydro hidden">HYDRO</span>
+    </div>
+
+    <!-- PHASE 3: GHOST SOURCE / GLOBAL #1 BADGE -->
+    <div id="hud-ghost-badge" class="hud-ghost-badge hidden" aria-live="off">👻 내 기록</div>
+
+    <!-- PHASE 3: MULTIPLAYER PING QUALITY BADGE -->
+    <div id="hud-mp-ping-badge" class="hud-mp-ping hidden" aria-live="off">
+      <span class="ping-dot"></span>
+      <span id="hud-mp-ping-val" class="ping-text">--ms</span>
+    </div>
+
+    <!-- PHASE 3: MULTIPLAYER QUICK-CHAT WIDGET -->
+    <div id="hud-mp-quickchat" class="hud-mp-quickchat hidden">
+      <div id="hud-mp-chat-feed" class="mp-chat-feed" aria-live="polite"></div>
+      <div id="hud-mp-chat-bar" class="mp-qchat-bar hidden" role="group" aria-label="멀티 퀵채팅">
+        <button type="button" class="mp-qchat-btn" data-qchat-idx="0">1 출발! 🏁</button>
+        <button type="button" class="mp-qchat-btn" data-qchat-idx="1">2 나이스! 🔥</button>
+        <button type="button" class="mp-qchat-btn" data-qchat-idx="2">3 조심! ⚠️</button>
+        <button type="button" class="mp-qchat-btn" data-qchat-idx="3">4 GG! 👏</button>
+        <button type="button" class="mp-qchat-btn" data-qchat-idx="4">5 리매치? 🔄</button>
+        <button type="button" class="mp-qchat-btn" data-qchat-idx="5">6 ㅋㅋ 😂</button>
+      </div>
+      <button type="button" id="hud-mp-chat-toggle" class="mp-qchat-toggle" title="퀵채팅 (1~6)" aria-label="퀵채팅 열기">💬</button>
+    </div>
+
+    <!-- PHASE 3: MULTIPLAYER POST-FINISH SPECTATOR BAR -->
+    <div id="mp-spectate-bar" class="mp-spectate-bar hidden" role="group" aria-label="멀티 유저 관전">
+      <button type="button" id="mp-spec-prev" class="mp-spec-btn" aria-label="이전 유저">◀</button>
+      <span id="mp-spec-label" class="mp-spec-label">👁️ 관전 중</span>
+      <button type="button" id="mp-spec-next" class="mp-spec-btn" aria-label="다음 유저">▶</button>
+      <button type="button" id="mp-spec-results-btn" class="mp-spec-results-btn">📊 결과 보기</button>
     </div>
 
     <!-- TOP-RIGHT (BELOW UTILITY): MINIMAL FRAMELESS LAP & STANDINGS -->
@@ -820,6 +853,7 @@
 
       <div class="modal-actions fin-actions">
         <button id="finish-continue-btn" type="button" class="primary-btn fin-continue-btn hidden">▶ 계속 달리기</button>
+        <button type="button" id="finish-mp-spectate-btn" class="finish-btn secondary hidden">👁️ 다른 유저 관전</button>
         <button id="finish-retry-btn" type="button" class="primary-btn">다시 달리기</button>
         <button id="finish-garage-btn" type="button" class="secondary-btn">차고로 이동</button>
       </div>

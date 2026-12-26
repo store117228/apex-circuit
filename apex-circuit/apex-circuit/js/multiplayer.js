@@ -28,12 +28,25 @@
   const HEARTBEAT_INTERVAL_MS = 2000;
   const PEER_TIMEOUT_MS = 10000;
   const JOIN_TIMEOUT_MS = 12000;
-  const INTERP_DELAY_MS = 70;
+  const INTERP_DELAY_MS = 55; // base adaptive delay (55..160ms)
+  const INTERP_EXPECTED_STEP_MS = 50;
+  const MAX_JITTER_MS = 120;
+  const MAX_ADAPTIVE_DELAY_MS = 160;
+  const STALE_PEER_MS = 500;
   const MAX_EXTRAPOLATION_MS = 250;
   const MAX_COLLISION_LEAD_MS = 140;
   const MAX_BUFFER_SAMPLES = 12;
   const COUNTDOWN_SECONDS = 3;
   const SCENE_READY_TIMEOUT_MS = 4500;
+
+  const QUICK_CHAT_PRESETS = Object.freeze([
+    '출발! 🏁',
+    '나이스! 🔥',
+    '조심! ⚠️',
+    'GG! 👏',
+    '리매치? 🔄',
+    'ㅋㅋ 😂'
+  ]);
 
   const VALID_MODES = new Set(['multi_race', 'multi_freeroam']);
   const VALID_PHASES = new Set(['lobby', 'countdown', 'racing', 'finish']);
@@ -455,7 +468,8 @@
         lastSeenPopSeq: null,
         lastSeq: -1,
         pendingPop: false,
-        lastRecvMono: nowMono()
+        lastRecvMono: nowMono(),
+        jitterMs: 0
       };
       remoteBuffers.set(id, buf);
     } else if (meta) {
@@ -481,6 +495,14 @@
       buf.lastSeq = sample.seq;
     }
     sample.recvMs = recvMs;
+
+    // Track per-peer arrival jitter EMA (expectedStep ~50ms vs actual inter-arrival delta)
+    if (buf.samples.length > 0) {
+      const prevRecv = buf.samples[buf.samples.length - 1].recvMs;
+      const arrivalDelta = Math.max(0, recvMs - prevRecv);
+      const instJitter = clamp(Math.abs(arrivalDelta - INTERP_EXPECTED_STEP_MS), 0, MAX_JITTER_MS);
+      buf.jitterMs = (buf.jitterMs || 0) * 0.8 + instJitter * 0.2;
+    }
 
     // Edge-detect exhaust pop sequence increments
     if (buf.lastSeenPopSeq === null) {
@@ -527,37 +549,54 @@
     }
   }
 
+  function getAdaptiveInterpDelayMs(buf) {
+    return clamp(INTERP_DELAY_MS + ((buf && buf.jitterMs) || 0) * 1.8, INTERP_DELAY_MS, MAX_ADAPTIVE_DELAY_MS);
+  }
+
   function sampleBufferAt(buf, renderMs, nowMs) {
     const samples = buf.samples;
     if (!samples || samples.length === 0) return null;
 
+    const adaptiveDelayMs = getAdaptiveInterpDelayMs(buf);
+    const targetRenderMs = (typeof renderMs === 'number' && Number.isFinite(renderMs))
+      ? renderMs
+      : (nowMs - adaptiveDelayMs);
+
     let out = null;
-    if (samples.length === 1 || renderMs <= samples[0].recvMs) {
+    if (samples.length === 1 || targetRenderMs <= samples[0].recvMs) {
       const s = samples[0];
       out = Object.assign({}, s);
-    } else if (renderMs >= samples[samples.length - 1].recvMs) {
-      // Short dead-reckoning extrapolation
+    } else if (targetRenderMs >= samples[samples.length - 1].recvMs) {
+      // Short dead-reckoning extrapolation with smooth exponential damping
       const last = samples[samples.length - 1];
-      const dtMs = clamp(renderMs - last.recvMs, 0, MAX_EXTRAPOLATION_MS);
-      const dt = dtMs / 1000;
-      // Gently damp velocity past 120ms to avoid overshoot on packet loss
-      const damp = dtMs > 120 ? Math.max(0.35, 1 - ((dtMs - 120) / 260)) : 1;
+      const dtMs = clamp(targetRenderMs - last.recvMs, 0, MAX_EXTRAPOLATION_MS);
+      const dtSec = dtMs / 1000;
+      const damp = Math.exp(-dtSec * 2.5);
       let vx = last.vx;
       let vz = last.vz;
       if (Math.abs(vx) < 0.001 && Math.abs(vz) < 0.001 && Math.abs(last.speed) > 0.05) {
         vx = Math.sin(last.heading) * last.speed;
         vz = Math.cos(last.heading) * last.speed;
       }
+      const effVx = vx * damp;
+      const effVz = vz * damp;
+      const effYawRate = num(last.yawRate, 0) * damp;
+      const effSpeed = last.speed * damp;
       out = Object.assign({}, last, {
-        x: last.x + vx * dt * damp,
-        z: last.z + vz * dt * damp,
-        wheelSpin: last.wheelSpin + (last.speed / 0.34) * dt
+        x: last.x + effVx * dtSec,
+        z: last.z + effVz * dtSec,
+        heading: last.heading + clamp(effYawRate * dtSec, -0.45, 0.45),
+        vx: effVx,
+        vz: effVz,
+        yawRate: effYawRate,
+        speed: effSpeed,
+        wheelSpin: last.wheelSpin + (effSpeed / 0.34) * dtSec
       });
     } else {
       // Interpolate between bracketing samples
       let idx = samples.length - 2;
       for (let i = samples.length - 2; i >= 0; i--) {
-        if (samples[i].recvMs <= renderMs) {
+        if (samples[i].recvMs <= targetRenderMs) {
           idx = i;
           break;
         }
@@ -565,7 +604,7 @@
       const a = samples[idx];
       const b = samples[idx + 1];
       const span = Math.max(1, b.recvMs - a.recvMs);
-      const alpha = clamp((renderMs - a.recvMs) / span, 0, 1);
+      const alpha = clamp((targetRenderMs - a.recvMs) / span, 0, 1);
 
       out = {
         id: b.id,
@@ -648,7 +687,6 @@
 
   function getRemoteVehicles(nowMs) {
     const tNow = resolveMonotonicMs(nowMs);
-    const renderMs = tNow - INTERP_DELAY_MS;
     const result = [];
 
     for (const [id, buf] of remoteBuffers.entries()) {
@@ -658,7 +696,8 @@
         remoteBuffers.delete(id);
         continue;
       }
-      const sampled = sampleBufferAt(buf, renderMs, tNow);
+      const adaptiveDelayMs = getAdaptiveInterpDelayMs(buf);
+      const sampled = sampleBufferAt(buf, tNow - adaptiveDelayMs, tNow);
       if (sampled) result.push(sampled);
     }
 
@@ -2162,6 +2201,58 @@
     return lobbyState ? lobbyState.roomCode : null;
   }
 
+  function getNetworkQuality() {
+    if (role === 'none' || !lobbyState) {
+      return { rttMs: 0, jitterMs: 0, quality: 'good', staleCount: 0 };
+    }
+    const tNow = nowMono();
+    let rttSum = 0;
+    let rttCount = 0;
+    if (role === 'client') {
+      const me = getPlayerById(localPlayerId);
+      if (me && typeof me.pingMs === 'number' && Number.isFinite(me.pingMs)) {
+        rttSum = me.pingMs;
+        rttCount = 1;
+      }
+    } else if (role === 'host' && Array.isArray(lobbyState.players)) {
+      for (let i = 0; i < lobbyState.players.length; i++) {
+        const p = lobbyState.players[i];
+        if (!p || p.id === localPlayerId || p.isHost) continue;
+        if (typeof p.pingMs === 'number' && Number.isFinite(p.pingMs) && p.pingMs > 0) {
+          rttSum += p.pingMs;
+          rttCount += 1;
+        }
+      }
+    }
+
+    let jitterSum = 0;
+    let jitterCount = 0;
+    let staleCount = 0;
+    const isRacing = lobbyState.phase === 'racing';
+    for (const [id, buf] of remoteBuffers.entries()) {
+      if (id === localPlayerId || !buf || buf.meta.isAi) continue;
+      if (buf.samples && buf.samples.length > 0) {
+        jitterSum += num(buf.jitterMs, 0);
+        jitterCount += 1;
+        if (isRacing && (tNow - buf.lastRecvMono > STALE_PEER_MS)) {
+          staleCount += 1;
+        }
+      }
+    }
+
+    const rttMs = rttCount > 0 ? Math.max(0, Math.round(rttSum / rttCount)) : 0;
+    const jitterMs = jitterCount > 0 ? Math.max(0, Math.round(jitterSum / jitterCount)) : 0;
+
+    let quality = 'good';
+    if (rttMs > 140 || staleCount > 0) {
+      quality = 'poor';
+    } else if (rttMs >= 60) {
+      quality = 'fair';
+    }
+
+    return { rttMs: rttMs, jitterMs: jitterMs, quality: quality, staleCount: staleCount };
+  }
+
   function setCallbacks(map) {
     if (!map || typeof map !== 'object') return function noop() {};
     const unsubs = [];
@@ -2195,6 +2286,7 @@
     // Constants
     MAX_PLAYERS: MAX_PLAYERS,
     PEER_PREFIX: PEER_PREFIX,
+    QUICK_CHAT_PRESETS: QUICK_CHAT_PRESETS,
 
     // Loader & URL helpers
     ensurePeerJs: ensurePeerJs,
@@ -2229,6 +2321,7 @@
     getRoomCode: getRoomCode,
     getLocalPlayerId: getLocalPlayerId,
     getLocalPlayer: getLocalPlayer,
+    getNetworkQuality: getNetworkQuality,
     isHost: isHost,
     isConnected: isConnected,
     isInRoom: isInRoom,

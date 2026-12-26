@@ -18,6 +18,26 @@
   const RES_QUALITY_STORAGE_KEY = 'apex_circuit_res_quality_v1';
   const WEATHER_STORAGE_KEY = 'apex_circuit_weather_v1';
   const HAPTIC_STORAGE_KEY = 'apex_circuit_haptic_v1';
+  const GHOST_SOURCE_STORAGE_KEY = 'apex_circuit_ghost_source_v1';
+  const FALLBACK_QUICK_CHAT_PRESETS = ['출발! 🏁', '나이스! 🔥', '조심! ⚠️', 'GG! 👏', '리매치? 🔄', 'ㅋㅋ 😂'];
+  const MP_QUICK_CHAT_COOLDOWN_MS = 800;
+  let _ghostLoadToken = 0;
+  let lastMpQuickChatAt = 0;
+  let _qaMpInjectState = null;
+
+  function loadStoredGhostSource() {
+    try {
+      if (ghost && typeof ghost.getGhostSource === 'function') {
+        const fromGhost = ghost.getGhostSource();
+        if (fromGhost === 'global' || fromGhost === 'personal') return fromGhost;
+      }
+      const saved = localStorage.getItem(GHOST_SOURCE_STORAGE_KEY);
+      return saved === 'global' ? 'global' : 'personal';
+    } catch (e) {
+      return 'personal';
+    }
+  }
+
   function loadStoredHapticEnabled() {
     try {
       const saved = localStorage.getItem(HAPTIC_STORAGE_KEY);
@@ -203,6 +223,9 @@
     })(),
     weatherPreset: loadStoredWeatherPreset(),
     hapticEnabled: loadStoredHapticEnabled(),
+    ghostSource: loadStoredGhostSource(),
+    globalGhostMeta: null,
+    mpSpectateId: null,
     mode: 'time_attack', // 'time_attack' | 'race' | 'ai_style_battle' | 'free_drive'
     raceDifficulty: 'intermediate', // 'beginner' | 'intermediate' | 'pro'
     raceGridSize: 4, // 2..8 cars including player
@@ -311,6 +334,210 @@
       hud.showToast(`날씨/시간대: ${WEATHER_LABELS[effWeather] || effWeather}`, 2.0);
     }
     return effWeather;
+  }
+
+  function syncGhostHud() {
+    if (hud && typeof hud.syncGhostUI === 'function') {
+      const activeMeta =
+        ghost && typeof ghost.getActiveGhostMeta === 'function'
+          ? ghost.getActiveGhostMeta()
+          : (state.ghostSource === 'global' ? state.globalGhostMeta : null);
+      hud.syncGhostUI(state.ghostSource, activeMeta, state.mode);
+    }
+  }
+
+  function applyGhostVisualStyle() {
+    const currentCarDef = ApexGP.Cars && typeof ApexGP.Cars.get === 'function' ? ApexGP.Cars.get(state.carId) : null;
+    const hasExt = !!(ghost && typeof ghost.hasExternalGhost === 'function' && ghost.hasExternalGhost());
+    if (state.ghostSource === 'global' && hasExt) {
+      const meta =
+        state.globalGhostMeta ||
+        (ghost && typeof ghost.getActiveGhostMeta === 'function' ? ghost.getActiveGhostMeta() : null) ||
+        {};
+      const ghostCarDef =
+        (ApexGP.Cars && typeof ApexGP.Cars.get === 'function' && meta.carId && ApexGP.Cars.get(meta.carId)) ||
+        currentCarDef;
+      const fmtTime =
+        meta.lapTime != null && isFinite(meta.lapTime) && ApexGP.HUD && typeof ApexGP.HUD.formatTime === 'function'
+          ? ApexGP.HUD.formatTime(meta.lapTime)
+          : '';
+      const labelText = '👑 #1 ' + (meta.nickname || 'TOP') + (fmtTime ? ' · ' + fmtTime : '');
+      if (world && typeof world.setGhostStyle === 'function' && ghostCarDef) {
+        world.setGhostStyle(ghostCarDef, '#facc15', labelText);
+      }
+    } else if (world && typeof world.setGhostStyle === 'function' && currentCarDef) {
+      world.setGhostStyle(currentCarDef, '#38bdf8', '');
+    }
+  }
+
+  function loadGlobalTopGhostForTrack(trackId) {
+    const reqToken = ++_ghostLoadToken;
+    const targetTrackId = trackId || state.trackId;
+    const isPractice = !!(
+      !targetTrackId ||
+      (ApexGP.Tracks && ApexGP.Tracks.isPracticeTrack && ApexGP.Tracks.isPracticeTrack(targetTrackId))
+    );
+    if (isPractice || !ApexGP.Leaderboard || typeof ApexGP.Leaderboard.fetchTopGhost !== 'function') {
+      if (ghost && typeof ghost.clearExternalGhost === 'function') ghost.clearExternalGhost();
+      state.globalGhostMeta = null;
+      applyGhostVisualStyle();
+      syncGhostHud();
+      return Promise.resolve(null);
+    }
+
+    if (state.globalGhostMeta && state.globalGhostMeta.trackId && state.globalGhostMeta.trackId !== targetTrackId) {
+      if (ghost && typeof ghost.clearExternalGhost === 'function') ghost.clearExternalGhost();
+      state.globalGhostMeta = null;
+      applyGhostVisualStyle();
+      syncGhostHud();
+    }
+
+    return ApexGP.Leaderboard.fetchTopGhost(targetTrackId, 'all')
+      .then((res) => {
+        if (reqToken !== _ghostLoadToken) return null;
+        if (res && res.ok && res.ghost && Array.isArray(res.ghost.samples) && res.ghost.samples.length > 0) {
+          if (ghost && typeof ghost.loadExternalGhost === 'function') {
+            ghost.loadExternalGhost(res.ghost, res.ghost);
+          }
+          state.globalGhostMeta = {
+            trackId: res.ghost.trackId || targetTrackId,
+            group: res.ghost.group || 'all',
+            carId: res.ghost.carId || null,
+            nickname: res.ghost.nickname || 'TOP',
+            lapTime: typeof res.ghost.lapTime === 'number' && isFinite(res.ghost.lapTime) ? res.ghost.lapTime : null,
+            sampleCount: res.ghost.sampleCount || Math.floor(res.ghost.samples.length / 6),
+            updatedAt: res.ghost.updatedAt || null
+          };
+        } else {
+          if (ghost && typeof ghost.clearExternalGhost === 'function') {
+            ghost.clearExternalGhost();
+          }
+          state.globalGhostMeta = null;
+        }
+        applyGhostVisualStyle();
+        syncGhostHud();
+        return state.globalGhostMeta;
+      })
+      .catch((err) => {
+        if (reqToken !== _ghostLoadToken) return null;
+        console.warn('[ApexGP] fetchTopGhost failed:', (err && err.message) || err);
+        if (ghost && typeof ghost.clearExternalGhost === 'function') {
+          ghost.clearExternalGhost();
+        }
+        state.globalGhostMeta = null;
+        applyGhostVisualStyle();
+        syncGhostHud();
+        return null;
+      });
+  }
+
+  function isMpRoomActive() {
+    return !!(
+      isMultiplayerMode() &&
+      ApexGP.Multiplayer &&
+      (typeof ApexGP.Multiplayer.isInRoom === 'function' ? ApexGP.Multiplayer.isInRoom() : state.mpActive)
+    );
+  }
+
+  function sendMpQuickChat(text) {
+    if (typeof text !== 'string') return false;
+    const clean = text.trim();
+    if (!clean) return false;
+    const inRoom = !!(ApexGP.Multiplayer && typeof ApexGP.Multiplayer.isInRoom === 'function' && ApexGP.Multiplayer.isInRoom());
+    if (!isMpRoomActive() && !inRoom) return false;
+    if (!ApexGP.Multiplayer || typeof ApexGP.Multiplayer.sendChat !== 'function') return false;
+    const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    if (nowMs - lastMpQuickChatAt < MP_QUICK_CHAT_COOLDOWN_MS) return false;
+    lastMpQuickChatAt = nowMs;
+    return !!ApexGP.Multiplayer.sendChat(clean);
+  }
+
+  function clearMpSpectate(hideBar) {
+    state.mpSpectateId = null;
+    if (hideBar && hud && typeof hud.updateMpSpectateBar === 'function') {
+      hud.updateMpSpectateBar(false, '');
+    }
+  }
+
+  function getMpSpectateCandidates() {
+    const localPlayer =
+      ApexGP.Multiplayer && typeof ApexGP.Multiplayer.getLocalPlayer === 'function'
+        ? ApexGP.Multiplayer.getLocalPlayer()
+        : null;
+    const localId =
+      ApexGP.Multiplayer && typeof ApexGP.Multiplayer.getLocalPlayerId === 'function'
+        ? ApexGP.Multiplayer.getLocalPlayerId()
+        : null;
+    const candidates = [
+      {
+        id: null,
+        isOwn: true,
+        name: (localPlayer && localPlayer.name) || '내 차량'
+      }
+    ];
+    const seen = new Set();
+    if (localId) seen.add(localId);
+    const remotes = Array.isArray(state.mpRemoteVehicles) ? state.mpRemoteVehicles : [];
+    for (let i = 0; i < remotes.length; i++) {
+      const rv = remotes[i];
+      if (!rv || rv.isAi || !rv.id || seen.has(rv.id)) continue;
+      if (world && typeof world.getRemoteCarProxy === 'function' && !world.getRemoteCarProxy(rv.id)) continue;
+      seen.add(rv.id);
+      candidates.push({
+        id: rv.id,
+        isOwn: false,
+        name: rv.name || 'RACER'
+      });
+    }
+    return candidates;
+  }
+
+  function cycleMpSpectate(delta) {
+    if (!isMultiplayerMode()) return;
+    const isFinishedNow = state.screen === 'finish' || !!(state.playerPhys && state.playerPhys.raceFinished);
+    if (!isFinishedNow) return;
+
+    const candidates = getMpSpectateCandidates();
+    if (candidates.length <= 1) {
+      if (hud && typeof hud.showToast === 'function') {
+        hud.showToast('관전 가능한 다른 플레이어가 없습니다.', 1.8);
+      }
+      return;
+    }
+
+    const finishModal = (hud && hud.el && hud.el.finishModal) || document.getElementById('finish-modal');
+    let curIdx = state.mpSpectateId
+      ? candidates.findIndex((c) => c.id === state.mpSpectateId)
+      : 0;
+    if (curIdx < 0) curIdx = 0;
+
+    let nextIdx;
+    if (delta === 0) {
+      nextIdx = curIdx === 0 ? 1 : curIdx;
+    } else {
+      const step = delta < 0 ? -1 : 1;
+      nextIdx = (curIdx + step + candidates.length) % candidates.length;
+    }
+
+    const target = candidates[nextIdx] || candidates[0];
+    state.mpSpectateId = target.isOwn ? null : target.id;
+    if (finishModal) finishModal.classList.add('hidden');
+    if (hud && typeof hud.updateMpSpectateBar === 'function') {
+      const label = target.isOwn ? `👁️ 관전: ${target.name} (나)` : `👁️ 관전: ${target.name}`;
+      hud.updateMpSpectateBar(true, label);
+    }
+  }
+
+  function toggleMpSpectateResults(showResults) {
+    const finishModal = (hud && hud.el && hud.el.finishModal) || document.getElementById('finish-modal');
+    if (showResults) {
+      clearMpSpectate(true);
+      if (finishModal && state.screen === 'finish') {
+        finishModal.classList.remove('hidden');
+      }
+    } else {
+      cycleMpSpectate(0);
+    }
   }
 
   function updateSlipstream(cars, dt) {
@@ -559,6 +786,9 @@
       } else if (state.garageLoaded && state.track) {
         rebuildPlayerVehicle();
       }
+      if (!autoStart) {
+        loadGlobalTopGhostForTrack(state.trackId);
+      }
       hud.renderTitleLobby(state);
       hud.renderGarageOptions(state);
       hud.syncTuningControls(state.carId, state.tuning, getRuntimeHudMeta());
@@ -589,6 +819,7 @@
       if (state.trackId === trackId) {
         if (modeChanged) {
           applyEffectiveWeather(true);
+          syncGhostHud();
           if (state.garageLoaded) hud.renderGarageOptions(state);
           hud.renderTitleLobby(state);
         }
@@ -603,6 +834,7 @@
         loadGarageScene();
         hud.renderGarageOptions(state);
       }
+      loadGlobalTopGhostForTrack(state.trackId);
       hud.renderTitleLobby(state);
     },
     onCycleTitleTrack() {
@@ -635,6 +867,12 @@
         hud.renderGarageOptions(state);
         hud.syncTuningControls(state.carId, state.tuning, getRuntimeHudMeta());
       }
+      if (state.mode === 'time_attack') {
+        loadGlobalTopGhostForTrack(state.trackId);
+      } else {
+        applyGhostVisualStyle();
+        syncGhostHud();
+      }
       hud.renderTitleLobby(state);
       publishGameSyncState('car_selected');
     },
@@ -663,6 +901,7 @@
       const carDef = ApexGP.Cars.get(state.carId);
       state.paintHex = carDef.defaultColor;
       world.setPlayerCar(carDef, state.paintHex);
+      applyGhostVisualStyle();
       hud.renderGarageOptions(state);
     },
     onSelectMode(mode) {
@@ -682,6 +921,12 @@
         hud.showToast('🏁 서킷 전용 모드 · APEX GP 서킷으로 전환되었습니다', 2.2);
       }
       applyEffectiveWeather(true);
+      if (state.mode === 'time_attack') {
+        loadGlobalTopGhostForTrack(state.trackId);
+      } else {
+        applyGhostVisualStyle();
+        syncGhostHud();
+      }
       hud.renderGarageOptions(state);
       hud.renderTitleLobby(state);
     },
@@ -1194,6 +1439,38 @@
       sound.unlock();
       if (!ApexGP.Multiplayer || !ApexGP.Multiplayer.isHost()) return;
       ApexGP.Multiplayer.startSession();
+    },
+    onGhostSourceToggle() {
+      const next = state.ghostSource === 'global' ? 'personal' : 'global';
+      state.ghostSource = next;
+      if (ghost && typeof ghost.setGhostSource === 'function') {
+        ghost.setGhostSource(next);
+      }
+      try {
+        localStorage.setItem(GHOST_SOURCE_STORAGE_KEY, next);
+      } catch (e) {
+        console.warn('[ApexGP] failed to save ghost source:', (e && e.message) || e);
+      }
+      applyGhostVisualStyle();
+      syncGhostHud();
+      if (next === 'global') {
+        loadGlobalTopGhostForTrack(state.trackId);
+      }
+      if (hud && typeof hud.showToast === 'function') {
+        hud.showToast(
+          next === 'global' ? '👑 글로벌 1위 고스트 모드' : '👻 내 베스트 고스트 모드',
+          2.0
+        );
+      }
+    },
+    onMpQuickChat(text) {
+      sendMpQuickChat(text);
+    },
+    onMpSpectateCycle(delta) {
+      cycleMpSpectate(typeof delta === 'number' ? delta : 1);
+    },
+    onMpSpectateToggleResults(showResults) {
+      toggleMpSpectateResults(!!showResults);
     }
   });
 
@@ -1391,10 +1668,16 @@
     hud.setScreen('garage');
     hud.renderGarageOptions(state);
     hud.syncTuningControls(state.carId, state.tuning, getRuntimeHudMeta());
+    if (state.mode === 'time_attack') {
+      loadGlobalTopGhostForTrack(state.trackId);
+    } else {
+      syncGhostHud();
+    }
   }
 
   function returnToTitle() {
     wasSoloOverlayPaused = false;
+    clearMpSpectate(true);
     if (ApexGP.Records) ApexGP.Records.flushTelemetry();
     sound.silence();
     if (sound.clearRemoteVehicles) sound.clearRemoteVehicles();
@@ -1414,6 +1697,7 @@
     clearAI();
     state.screen = 'title';
     applyEffectiveWeather(true);
+    syncGhostHud();
     hud.renderTitleLobby(state);
     hud.setScreen('title');
   }
@@ -1438,6 +1722,7 @@
     syncWetnessToPhysics();
     state.playerPhys.resetToGrid(0, 0);
     world.setPlayerCar(carDef, state.paintHex);
+    applyGhostVisualStyle();
     world.syncCarMesh(world.playerCar, state.playerPhys, 0.016, null);
   }
 
@@ -1537,6 +1822,7 @@
     sound.unlock();
 
     state.mpActive = true;
+    clearMpSpectate(true);
     state.mpRoomState = mpState;
     state.mpSessionPrepared = true;
     state.mpFinishReported = false;
@@ -1654,6 +1940,7 @@
   }
 
   function cleanupMultiplayerSession(clearMode) {
+    clearMpSpectate(true);
     state.mpActive = false;
     state.mpSessionPrepared = false;
     state.mpFinishReported = false;
@@ -2274,6 +2561,10 @@
       }
       if (state.screen === 'finish' && state.mode === 'multi_race') {
         hud.showMultiplayerFinish(buildMultiplayerFinishReport());
+        if (state.mpSpectateId) {
+          const fm = (hud && hud.el && hud.el.finishModal) || document.getElementById('finish-modal');
+          if (fm) fm.classList.add('hidden');
+        }
       }
     });
 
@@ -2311,7 +2602,11 @@
 
     ApexGP.Multiplayer.onChatOrToast((ev) => {
       if (ev && ev.text) {
-        hud.showToast(ev.text, 2.5);
+        if (ev.type === 'chat' && hud && typeof hud.pushMpChatMessage === 'function') {
+          hud.pushMpChatMessage(ev);
+        } else {
+          hud.showToast(ev.text, 2.5);
+        }
       }
     });
 
@@ -2493,7 +2788,14 @@
     ) {
       state.mode = 'free_drive';
     }
+    clearMpSpectate(true);
     applyEffectiveWeather(true);
+    if (state.mode === 'time_attack') {
+      loadGlobalTopGhostForTrack(state.trackId);
+    } else {
+      applyGhostVisualStyle();
+      syncGhostHud();
+    }
     if (state.mode === 'time_attack') {
       state.totalLaps = Math.max(1, Number(state.track.raceLaps || 2));
     } else if (state.mode === 'free_drive') {
@@ -2734,7 +3036,13 @@
     state.playerPhys.resetToGrid(0, 0);
     world.setGarageMode(true, state.playerPhys);
     world.syncCarMesh(world.playerCar, state.playerPhys, 0.016, null);
+    clearMpSpectate(true);
     applyEffectiveWeather(true);
+    if (state.mode === 'time_attack') {
+      loadGlobalTopGhostForTrack(state.trackId);
+    } else {
+      syncGhostHud();
+    }
     hud.renderGarageOptions(state);
     hud.syncTuningControls(state.carId, state.tuning, getRuntimeHudMeta());
   }
@@ -3267,6 +3575,31 @@
       if (!window.APEX_MOBILE) state.playerPhys.shiftUp();
     } else if (e.code === 'KeyQ' && state.screen === 'racing') {
       if (!window.APEX_MOBILE) state.playerPhys.shiftDown();
+    } else if (
+      e.code === 'Tab' &&
+      isMultiplayerMode() &&
+      (state.screen === 'finish' || (state.playerPhys && state.playerPhys.raceFinished))
+    ) {
+      e.preventDefault();
+      if (state.mpSpectateId) {
+        cycleMpSpectate(1);
+      } else {
+        cycleMpSpectate(0);
+      }
+    } else if (
+      isMultiplayerMode() &&
+      (state.screen === 'racing' || state.screen === 'countdown' || state.screen === 'finish') &&
+      !(hud.isRecordsModalOpen && hud.isRecordsModalOpen()) &&
+      /^Digit[1-6]$/.test(e.code)
+    ) {
+      const idx = Number(e.code.charAt(5)) - 1;
+      const presets =
+        ApexGP.Multiplayer && Array.isArray(ApexGP.Multiplayer.QUICK_CHAT_PRESETS)
+          ? ApexGP.Multiplayer.QUICK_CHAT_PRESETS
+          : FALLBACK_QUICK_CHAT_PRESETS;
+      if (presets[idx]) {
+        sendMpQuickChat(presets[idx]);
+      }
     } else if (isSpectatorBattleMode() && state.screen !== 'garage' && state.screen !== 'title') {
       const cnt = state.aiDrivers.length;
       const digitMap = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Digit6: 5, Digit7: 6 };
@@ -3532,6 +3865,58 @@
           const isNewCarBest = recRes ? !!recRes.isNewCarBest : !!completed.isNewBest;
           const isNewTrackBest = recRes ? !!recRes.isNewTrackBest : false;
           if (!isModded) {
+            const isPracticeTa = !!(
+              ApexGP.Tracks &&
+              ApexGP.Tracks.isPracticeTrack &&
+              ApexGP.Tracks.isPracticeTrack(state.track.id)
+            );
+            const isDryCanonical = getEffectiveWeather() === 'track';
+            const knownGlobalLap =
+              state.globalGhostMeta &&
+              typeof state.globalGhostMeta.lapTime === 'number' &&
+              isFinite(state.globalGhostMeta.lapTime)
+                ? state.globalGhostMeta.lapTime
+                : null;
+            const beatPersonal = isNewCarBest || isNewTrackBest || prevBestLap === null;
+            const beatGlobal = knownGlobalLap !== null && finishTime < knownGlobalLap;
+            if (
+              isDryCanonical &&
+              !isPracticeTa &&
+              (beatPersonal || beatGlobal) &&
+              Array.isArray(ghost.recording) &&
+              ghost.recording.length >= 12 &&
+              typeof ghost.exportCompact === 'function' &&
+              ApexGP.Leaderboard &&
+              typeof ApexGP.Leaderboard.uploadTopGhost === 'function'
+            ) {
+              const compact = ghost.exportCompact();
+              if (compact && Array.isArray(compact.samples) && compact.samples.length >= 12 * 6) {
+                const uploadTrackId = state.track.id;
+                ApexGP.Leaderboard.uploadTopGhost({
+                  playerId: ApexGP.Leaderboard.getPlayerId(),
+                  nickname: ApexGP.Leaderboard.getNickname(),
+                  trackId: uploadTrackId,
+                  carId: state.carId,
+                  lapTime: finishTime,
+                  formatVersion: 1,
+                  samples: compact.samples
+                })
+                  .then((gRes) => {
+                    if (gRes && gRes.ok && gRes.updatedAll) {
+                      if (hud && typeof hud.showToast === 'function') {
+                        hud.showToast('👑 글로벌 #1 고스트 기록 갱신!', 3.0);
+                      }
+                      if (state.trackId === uploadTrackId) {
+                        loadGlobalTopGhostForTrack(uploadTrackId);
+                      }
+                    }
+                  })
+                  .catch((err) => {
+                    console.warn('[ApexGP] uploadTopGhost failed:', (err && err.message) || err);
+                  });
+              }
+            }
+
             const beatGhost = !ghost.bestSamples || isNewCarBest || state.taBestGhostTime === null || finishTime < state.taBestGhostTime;
             if (beatGhost) {
               ghost.commitLap(true);
@@ -3786,6 +4171,7 @@
           state.playerPhys.carDef = curCar;
           state.playerPhys.setTuning(state.tuning);
           world.setPlayerCar(curCar, state.paintHex, keepMpPaint);
+          applyGhostVisualStyle();
           world.syncCarMesh(world.playerCar, state.playerPhys, 0.016, null);
         }
       }
@@ -3794,6 +4180,7 @@
       } else if (state.screen === 'garage') {
         if (state.garageLoaded && state.track && curCar) {
           world.setPlayerCar(curCar, state.paintHex);
+          applyGhostVisualStyle();
         }
         hud.renderGarageOptions(state);
         hud.syncTuningControls(state.carId, state.tuning, getRuntimeHudMeta());
@@ -3851,6 +4238,7 @@
             state.paintHex = curCar.defaultColor;
           }
           world.setPlayerCar(curCar, state.paintHex, keepMpPaint);
+          applyGhostVisualStyle();
           world.syncCarMesh(world.playerCar, state.playerPhys, 0.016, null);
         }
       } else if (kind === 'all' || kind === 'cars' || kind === 'apex_circuit_live_cars_v1') {
@@ -4439,10 +4827,31 @@
       }
       world.updateGhost(ghostSample);
 
+      let camFocusPhys = focusPhys;
+      if (
+        isMultiplayerMode() &&
+        state.mpSpectateId &&
+        (state.screen === 'finish' || (state.playerPhys && state.playerPhys.raceFinished))
+      ) {
+        const proxy =
+          world && typeof world.getRemoteCarProxy === 'function'
+            ? world.getRemoteCarProxy(state.mpSpectateId)
+            : null;
+        if (proxy) {
+          camFocusPhys = proxy;
+        } else {
+          clearMpSpectate(true);
+          const finishModal = (hud && hud.el && hud.el.finishModal) || document.getElementById('finish-modal');
+          if (finishModal && state.screen === 'finish') {
+            finishModal.classList.remove('hidden');
+          }
+        }
+      }
+
       if (isBattle && state.spectatorTarget === 'overview') {
         world.updateOverviewCamera(frameDt, state.aiDrivers.map((a) => a.phys));
       } else {
-        world.updateRaceCamera(frameDt, focusPhys, !!keys['KeyV'] && !isBattle);
+        world.updateRaceCamera(frameDt, camFocusPhys, !!keys['KeyV'] && !isBattle && camFocusPhys === focusPhys);
       }
 
       const fxScaleNow = world.getSpeedFxScale ? world.getSpeedFxScale() : 1.0;
@@ -4579,10 +4988,26 @@
         }
       }
       state.position = derivedPos;
+      const mpNetQualityNow =
+        mpNow && ApexGP.Multiplayer && typeof ApexGP.Multiplayer.getNetworkQuality === 'function'
+          ? ApexGP.Multiplayer.getNetworkQuality()
+          : null;
+      const effIsMp = mpNow || !!(_qaMpInjectState && _qaMpInjectState.active);
+      const effMpNetQuality =
+        _qaMpInjectState && _qaMpInjectState.active
+          ? {
+              rttMs: _qaMpInjectState.rttMs,
+              jitterMs: 0,
+              quality: _qaMpInjectState.quality,
+              staleCount: _qaMpInjectState.quality === 'poor' ? 1 : 0
+            }
+          : mpNetQualityNow;
       hud.updateInRace(frameDt, {
         track: state.track,
         mode: state.mode,
         effectiveWeather: getEffectiveWeather(),
+        isMultiplayer: effIsMp,
+        mpNetQuality: effMpNetQuality,
         raceDifficulty: state.raceDifficulty,
         position: state.position,
         totalCars: state.totalCars,
@@ -4697,6 +5122,68 @@
     applyEffectiveWeather(true);
     return getEffectiveWeather();
   };
+  window.__apexPhase3State = () => {
+    const chatFeedEl = document.getElementById('hud-mp-chat-feed');
+    const mpLiveQual =
+      isMultiplayerMode() &&
+      ApexGP.Multiplayer &&
+      typeof ApexGP.Multiplayer.getNetworkQuality === 'function'
+        ? ApexGP.Multiplayer.getNetworkQuality()
+        : null;
+    const effQual =
+      _qaMpInjectState && _qaMpInjectState.active
+        ? {
+            rttMs: _qaMpInjectState.rttMs,
+            jitterMs: 0,
+            quality: _qaMpInjectState.quality,
+            staleCount: _qaMpInjectState.quality === 'poor' ? 1 : 0
+          }
+        : mpLiveQual;
+    return {
+      ghostSource: state.ghostSource,
+      hasGlobalGhost: !!(ghost && typeof ghost.hasExternalGhost === 'function' && ghost.hasExternalGhost()),
+      globalGhostMeta: state.globalGhostMeta ? Object.assign({}, state.globalGhostMeta) : null,
+      mpPingQuality: effQual,
+      mpSpectateId: state.mpSpectateId || null,
+      chatFeedCount: chatFeedEl ? chatFeedEl.children.length : 0
+    };
+  };
+  window.__apexInjectMpTest = (opts) => {
+    const o = opts || {};
+    if (o.active === false) {
+      _qaMpInjectState = null;
+      if (hud && typeof hud.updateMpPingBadge === 'function') {
+        hud.updateMpPingBadge(null, false);
+      }
+      const qchatEl = document.getElementById('hud-mp-quickchat');
+      if (qchatEl && !isMpRoomActive()) {
+        qchatEl.classList.add('hidden');
+      }
+    } else if (o.active === true) {
+      const rttMs = typeof o.rttMs === 'number' && isFinite(o.rttMs) ? o.rttMs : 42;
+      const quality = o.quality === 'good' || o.quality === 'fair' || o.quality === 'poor' ? o.quality : 'good';
+      _qaMpInjectState = { active: true, rttMs, quality };
+      if (hud && typeof hud.updateMpPingBadge === 'function') {
+        hud.updateMpPingBadge(
+          { rttMs, jitterMs: 4, quality, staleCount: quality === 'poor' ? 1 : 0 },
+          true
+        );
+      }
+      const qchatEl = document.getElementById('hud-mp-quickchat');
+      if (qchatEl) qchatEl.classList.remove('hidden');
+    }
+    if (o.chatMessage != null && hud && typeof hud.pushMpChatMessage === 'function') {
+      const msg =
+        typeof o.chatMessage === 'string'
+          ? { senderName: 'QA', text: o.chatMessage, type: 'chat' }
+          : o.chatMessage;
+      hud.pushMpChatMessage(msg);
+    }
+    if (typeof o.spectateVisible === 'boolean' && hud && typeof hud.updateMpSpectateBar === 'function') {
+      hud.updateMpSpectateBar(o.spectateVisible, o.spectateLabel || '👁️ 관전 중');
+    }
+    return window.__apexPhase3State();
+  };
 
   if (hud.syncDriverNicknameUI) hud.syncDriverNicknameUI();
   const inviteRoomCode = ApexGP.Multiplayer && ApexGP.Multiplayer.getRoomCodeFromUrl
@@ -4708,6 +5195,7 @@
     if (hud.openMultiplayerModal) {
       hud.openMultiplayerModal({ tab: 'join', roomCode: inviteRoomCode });
     }
+    syncGhostHud();
   } else if (urlParams.get('autostart') === '1') {
     loadGarageScene();
     state.garageLoaded = true;
@@ -4717,6 +5205,11 @@
   } else {
     hud.renderTitleLobby(state);
     hud.setScreen('title');
+    if (state.mode === 'time_attack') {
+      loadGlobalTopGhostForTrack(state.trackId);
+    } else {
+      syncGhostHud();
+    }
   }
   if (
     ApexGP.Leaderboard &&

@@ -8783,6 +8783,7 @@
 
       this.playerCar = null;
       this.ghostCar = null;
+      this._ghostStyle = null;
       this.aiCars = [];
       this.remoteCars = new Map();
       this._lastRemoteEntries = [];
@@ -8892,6 +8893,8 @@
       if (changed) {
         if (this._lastPlayerCarSpec) {
           const prevVisible = this.playerCar && this.playerCar.root ? this.playerCar.root.visible : true;
+          const prevGhostStyle = this._ghostStyle ? Object.assign({}, this._ghostStyle) : null;
+          const prevGhostVis = this.ghostCar && this.ghostCar.root ? this.ghostCar.root.visible : false;
           this.setPlayerCar(
             this._lastPlayerCarSpec.carDef,
             this._lastPlayerCarSpec.colorHex,
@@ -8899,6 +8902,15 @@
           );
           if (this.playerCar && this.playerCar.root) {
             this.playerCar.root.visible = prevVisible;
+          }
+          if (prevGhostStyle) {
+            this.setGhostStyle(prevGhostStyle.carDef, prevGhostStyle.colorHex, prevGhostStyle.labelText);
+            if (this.ghostCar && this.ghostCar.root) {
+              this.ghostCar.root.visible = prevGhostVis;
+              if (this.ghostCar.nameTagSprite) {
+                this.ghostCar.nameTagSprite.visible = prevGhostVis && !this.garageMode;
+              }
+            }
           }
         }
         if (this._lastAiEntries && this._lastAiEntries.length > 0) {
@@ -11261,6 +11273,90 @@
       this.ghostCar = createCarMesh(carDef, '#38bdf8', true, true, this.lowSpecMode);
       this.ghostCar.root.visible = false;
       this.scene.add(this.ghostCar.root);
+      this._ghostStyle = {
+        carDef: carDef || null,
+        carId: carDef && carDef.id ? String(carDef.id) : '',
+        colorHex: '#38bdf8',
+        labelText: '',
+        lowSpecMode: !!this.lowSpecMode
+      };
+    }
+
+    setGhostStyle(carDef, colorHex, labelText) {
+      const resolvedCarDef =
+        carDef && typeof carDef === 'object'
+          ? carDef
+          : (typeof carDef === 'string' && carDef.trim()
+              ? resolveRemoteCarDef({ carId: carDef.trim() })
+              : ((this._ghostStyle && this._ghostStyle.carDef) ||
+                 (this._lastPlayerCarSpec && this._lastPlayerCarSpec.carDef) ||
+                 resolveRemoteCarDef(null)));
+      if (!resolvedCarDef) return;
+
+      const nextCarId = String(resolvedCarDef.id || '');
+      const rawColor = typeof colorHex === 'string' && colorHex.trim() ? colorHex.trim() : '#38bdf8';
+      const nextColor = /^#[0-9a-fA-F]{3,8}$/.test(rawColor) ? rawColor.toLowerCase() : '#38bdf8';
+      const nextLabel = labelText === undefined || labelText === null ? '' : String(labelText).trim();
+
+      const curStyle = this._ghostStyle;
+      const sameMesh =
+        !!this.ghostCar &&
+        !!curStyle &&
+        curStyle.carId === nextCarId &&
+        curStyle.colorHex === nextColor &&
+        curStyle.lowSpecMode === !!this.lowSpecMode;
+
+      if (!sameMesh) {
+        let prevVis = false;
+        let prevPos = null;
+        let prevRotY = 0;
+        let prevBodyPitch = 0;
+        let prevBodyRoll = 0;
+        if (this.ghostCar && this.ghostCar.root) {
+          prevVis = !!this.ghostCar.root.visible;
+          prevPos = this.ghostCar.root.position.clone();
+          prevRotY = this.ghostCar.root.rotation.y;
+          if (this.ghostCar.bodyTilt) {
+            prevBodyPitch = this.ghostCar.bodyTilt.rotation.x;
+            prevBodyRoll = this.ghostCar.bodyTilt.rotation.z;
+          }
+          this.scene.remove(this.ghostCar.root);
+          disposeObject3D(this.ghostCar.root);
+        }
+        this.ghostCar = createCarMesh(resolvedCarDef, nextColor, true, true, this.lowSpecMode);
+        if (prevPos) {
+          this.ghostCar.root.position.copy(prevPos);
+          this.ghostCar.root.rotation.y = prevRotY;
+          if (this.ghostCar.bodyTilt) {
+            this.ghostCar.bodyTilt.rotation.x = prevBodyPitch;
+            this.ghostCar.bodyTilt.rotation.z = prevBodyRoll;
+          }
+        }
+        this.ghostCar.root.visible = prevVis;
+        this.scene.add(this.ghostCar.root);
+      }
+
+      const labelChanged = !sameMesh || !curStyle || curStyle.labelText !== nextLabel;
+      if (labelChanged) {
+        // attachNameTag disposes any previous sprite via disposeObject3D and clears when label is empty
+        attachNameTag(this.ghostCar, nextLabel, {
+          tagColor: nextColor,
+          badge: '',
+          isHost: false,
+          isAi: false
+        });
+      }
+      if (this.ghostCar && this.ghostCar.nameTagSprite) {
+        this.ghostCar.nameTagSprite.visible = !!this.ghostCar.root.visible && !this.garageMode;
+      }
+
+      this._ghostStyle = {
+        carDef: resolvedCarDef,
+        carId: nextCarId,
+        colorHex: nextColor,
+        labelText: nextLabel,
+        lowSpecMode: !!this.lowSpecMode
+      };
     }
 
     setAICars(aiEntries) {
@@ -11314,6 +11410,9 @@
         y: 0,
         z: 0,
         heading: 0,
+        vLong: 0,
+        vLat: 0,
+        longG: 0,
         pitch: 0,
         roll: 0,
         slopePitch: 0,
@@ -11332,9 +11431,17 @@
         surface: 'asphalt',
         airborne: false,
         normalLoad: 1.0,
+        track: this.currentTrack || null,
+        splineIndex: 0,
+        trackInfo: {
+          index: 0,
+          s: 0,
+          centerPoint: { x: 0, y: 0, z: 0 },
+          tangent: { x: 0, y: 0, z: 1 }
+        },
         _speedKmh: 0,
         getSpeedKmh() {
-          return this._speedKmh || 0;
+          return isFinite(this._speedKmh) ? this._speedKmh : 0;
         }
       };
     }
@@ -11554,6 +11661,7 @@
         let y = 0;
         let surface = st.surface || 'asphalt';
         let slopePitch = 0;
+        let trackQuery = null;
         if (typeof st.y === 'number' && isFinite(st.y)) {
           y = st.y;
         } else if (this.currentTrack && typeof this.currentTrack.query === 'function') {
@@ -11561,6 +11669,7 @@
             ? this.currentTrack.query(x, z, rec.hintIndex, this._tmpRemoteQueryOut)
             : this.currentTrack.query(x, z, rec.hintIndex);
           if (q) {
+            trackQuery = q;
             if (!this._tmpRemoteQueryOut && q.centerPoint && q.tangent && q.right) {
               this._tmpRemoteQueryOut = {
                 index: q.index,
@@ -11630,14 +11739,27 @@
           rec.flameTimer = st.flameTimer;
         }
 
+        const safeX = isFinite(x) ? x : 0;
+        const safeY = isFinite(y) ? y : 0;
+        const safeZ = isFinite(z) ? z : 0;
+        const safeHeading = isFinite(heading) ? heading : 0;
+        const safeSpeedKmh = isFinite(speedKmh) ? speedKmh : 0;
+        const sinH = Math.sin(safeHeading);
+        const cosH = Math.cos(safeHeading);
+        const vLongRaw = hasVel ? (st.vx * sinH + st.vz * cosH) : (safeSpeedKmh / 3.6);
+        const vLatRaw = hasVel ? (-st.vx * cosH + st.vz * sinH) : 0;
+
         const p = rec.physProxy;
-        p.x = x;
-        p.y = y;
-        p.z = z;
-        p.heading = heading;
-        p.pitch = typeof st.pitch === 'number' && isFinite(st.pitch) ? st.pitch : (brake > 0.15 && speedKmh > 15 ? 0.024 * Math.min(1, brake) : 0);
-        p.roll = typeof st.roll === 'number' && isFinite(st.roll) ? st.roll : Math.max(-0.045, Math.min(0.045, steerAngle * Math.min(1, speedKmh / 110) * 0.11));
-        p.slopePitch = slopePitch;
+        p.x = safeX;
+        p.y = safeY;
+        p.z = safeZ;
+        p.heading = safeHeading;
+        p.vLong = isFinite(vLongRaw) ? vLongRaw : 0;
+        p.vLat = isFinite(vLatRaw) ? vLatRaw : 0;
+        p.longG = 0;
+        p.pitch = typeof st.pitch === 'number' && isFinite(st.pitch) ? st.pitch : (brake > 0.15 && safeSpeedKmh > 15 ? 0.024 * Math.min(1, brake) : 0);
+        p.roll = typeof st.roll === 'number' && isFinite(st.roll) ? st.roll : Math.max(-0.045, Math.min(0.045, steerAngle * Math.min(1, safeSpeedKmh / 110) * 0.11));
+        p.slopePitch = isFinite(slopePitch) ? slopePitch : 0;
         p.slopeRoll = 0;
         p.steerAngle = steerAngle;
         p.wheelSpin = wheelSpin;
@@ -11651,7 +11773,41 @@
         p.flameTimer = rec.flameTimer;
         p.collisionGhostTimer = Number(st.collisionGhostTimer) || 0;
         p.surface = surface;
-        p._speedKmh = speedKmh;
+        p._speedKmh = safeSpeedKmh;
+        p.track = this.currentTrack || null;
+        if (!p.trackInfo || !p.trackInfo.centerPoint || !p.trackInfo.tangent) {
+          p.trackInfo = {
+            index: 0,
+            s: 0,
+            centerPoint: { x: safeX, y: safeY, z: safeZ },
+            tangent: { x: sinH, y: 0, z: cosH }
+          };
+        }
+        if (trackQuery && trackQuery.centerPoint) {
+          const qIdx = isFinite(trackQuery.index) ? trackQuery.index : 0;
+          p.splineIndex = qIdx;
+          p.trackInfo.index = qIdx;
+          p.trackInfo.s = isFinite(trackQuery.s) ? trackQuery.s : 0;
+          p.trackInfo.centerPoint.x = isFinite(trackQuery.centerPoint.x) ? trackQuery.centerPoint.x : safeX;
+          p.trackInfo.centerPoint.y = isFinite(trackQuery.centerPoint.y) ? trackQuery.centerPoint.y : safeY;
+          p.trackInfo.centerPoint.z = isFinite(trackQuery.centerPoint.z) ? trackQuery.centerPoint.z : safeZ;
+          if (trackQuery.tangent) {
+            p.trackInfo.tangent.x = isFinite(trackQuery.tangent.x) ? trackQuery.tangent.x : sinH;
+            p.trackInfo.tangent.y = isFinite(trackQuery.tangent.y) ? trackQuery.tangent.y : 0;
+            p.trackInfo.tangent.z = isFinite(trackQuery.tangent.z) ? trackQuery.tangent.z : cosH;
+          }
+          rec._trackInfoFresh = true;
+        } else {
+          p.splineIndex = typeof rec.hintIndex === 'number' && isFinite(rec.hintIndex) ? rec.hintIndex : 0;
+          p.trackInfo.index = p.splineIndex;
+          p.trackInfo.centerPoint.x = safeX;
+          p.trackInfo.centerPoint.y = safeY;
+          p.trackInfo.centerPoint.z = safeZ;
+          p.trackInfo.tangent.x = sinH;
+          p.trackInfo.tangent.y = 0;
+          p.trackInfo.tangent.z = cosH;
+          rec._trackInfoFresh = false;
+        }
 
         this.syncCarMesh(
           rec.mesh,
@@ -11674,6 +11830,65 @@
           }
         });
       }
+    }
+
+    getRemoteCarProxy(peerId) {
+      if (!this.remoteCars || peerId === undefined || peerId === null) return null;
+      const rec = this.remoteCars.get(String(peerId));
+      if (!rec || !rec.physProxy) return null;
+      const p = rec.physProxy;
+      p.x = isFinite(p.x) ? p.x : 0;
+      p.y = isFinite(p.y) ? p.y : 0;
+      p.z = isFinite(p.z) ? p.z : 0;
+      p.heading = isFinite(p.heading) ? p.heading : 0;
+      p.vLong = isFinite(p.vLong) ? p.vLong : 0;
+      p.vLat = isFinite(p.vLat) ? p.vLat : 0;
+      p.longG = isFinite(p.longG) ? p.longG : 0;
+      p.pitch = isFinite(p.pitch) ? p.pitch : 0;
+      p.roll = isFinite(p.roll) ? p.roll : 0;
+      p.slopePitch = isFinite(p.slopePitch) ? p.slopePitch : 0;
+      p._speedKmh = isFinite(p._speedKmh) ? p._speedKmh : 0;
+      p.track = this.currentTrack || null;
+      if (!p.trackInfo || !p.trackInfo.centerPoint || !p.trackInfo.tangent) {
+        p.trackInfo = {
+          index: typeof rec.hintIndex === 'number' && isFinite(rec.hintIndex) ? rec.hintIndex : 0,
+          s: 0,
+          centerPoint: { x: p.x, y: p.y, z: p.z },
+          tangent: { x: Math.sin(p.heading), y: 0, z: Math.cos(p.heading) }
+        };
+      }
+      if (!rec._trackInfoFresh && this.currentTrack && typeof this.currentTrack.query === 'function') {
+        const q = this._tmpRemoteQueryOut
+          ? this.currentTrack.query(p.x, p.z, rec.hintIndex, this._tmpRemoteQueryOut)
+          : this.currentTrack.query(p.x, p.z, rec.hintIndex);
+        if (q && q.centerPoint) {
+          if (!this._tmpRemoteQueryOut && q.tangent && q.right) {
+            this._tmpRemoteQueryOut = {
+              index: q.index,
+              s: q.s,
+              centerPoint: { x: q.centerPoint.x, y: q.centerPoint.y, z: q.centerPoint.z },
+              tangent: { x: q.tangent.x, y: q.tangent.y, z: q.tangent.z },
+              right: { x: q.right.x, y: q.right.y || 0, z: q.right.z }
+            };
+          }
+          const qIdx = isFinite(q.index) ? q.index : 0;
+          rec.hintIndex = qIdx;
+          p.splineIndex = qIdx;
+          p.trackInfo.index = qIdx;
+          p.trackInfo.s = isFinite(q.s) ? q.s : 0;
+          p.trackInfo.centerPoint.x = isFinite(q.centerPoint.x) ? q.centerPoint.x : p.x;
+          p.trackInfo.centerPoint.y = isFinite(q.centerPoint.y) ? q.centerPoint.y : p.y;
+          p.trackInfo.centerPoint.z = isFinite(q.centerPoint.z) ? q.centerPoint.z : p.z;
+          if (q.tangent) {
+            p.trackInfo.tangent.x = isFinite(q.tangent.x) ? q.tangent.x : Math.sin(p.heading);
+            p.trackInfo.tangent.y = isFinite(q.tangent.y) ? q.tangent.y : 0;
+            p.trackInfo.tangent.z = isFinite(q.tangent.z) ? q.tangent.z : Math.cos(p.heading);
+          }
+          rec._trackInfoFresh = true;
+        }
+      }
+      if (!isFinite(p.trackInfo.centerPoint.y)) p.trackInfo.centerPoint.y = p.y;
+      return p;
     }
 
     _updateOneNameTag(meshObj) {
@@ -11710,6 +11925,9 @@
     }
 
     _updateNameTagSprites() {
+      if (this.ghostCar && this.ghostCar.nameTagSprite) {
+        this._updateOneNameTag(this.ghostCar);
+      }
       if (this.remoteCars && this.remoteCars.size > 0) {
         this.remoteCars.forEach((rec) => {
           if (rec && rec.mesh) this._updateOneNameTag(rec.mesh);
@@ -12024,9 +12242,15 @@
       if (!this.ghostCar) return;
       if (!sample) {
         this.ghostCar.root.visible = false;
+        if (this.ghostCar.nameTagSprite) {
+          this.ghostCar.nameTagSprite.visible = false;
+        }
         return;
       }
       this.ghostCar.root.visible = true;
+      if (this.ghostCar.nameTagSprite && !this.garageMode) {
+        this.ghostCar.nameTagSprite.visible = true;
+      }
       this.ghostCar.root.position.set(sample.x || 0, sample.y || 0, sample.z || 0);
       const heading = typeof sample.heading === 'number' ? sample.heading : (sample.h || 0);
       this.ghostCar.root.rotation.y = heading;

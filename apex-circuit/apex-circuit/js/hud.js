@@ -690,7 +690,23 @@
         mpLobbyPaintSwatches: document.getElementById('mp-lobby-paint-swatches'),
         mpLobbyHint: document.getElementById('mp-lobby-hint'),
         mpReadyToggleBtn: document.getElementById('mp-ready-toggle-btn'),
-        mpStartSessionBtn: document.getElementById('mp-start-session-btn')
+        mpStartSessionBtn: document.getElementById('mp-start-session-btn'),
+        // Phase 3: Global #1 Ghost & Multiplayer 2.0
+        ghostToggleBtns: document.querySelectorAll('[data-ghost-toggle]'),
+        hudGhostBadge: document.getElementById('hud-ghost-badge'),
+        hudMpPingBadge: document.getElementById('hud-mp-ping-badge'),
+        hudMpPingVal: document.getElementById('hud-mp-ping-val'),
+        hudMpQuickchat: document.getElementById('hud-mp-quickchat'),
+        hudMpChatToggle: document.getElementById('hud-mp-chat-toggle'),
+        hudMpChatBar: document.getElementById('hud-mp-chat-bar'),
+        hudMpChatFeed: document.getElementById('hud-mp-chat-feed'),
+        mpQchatBtns: document.querySelectorAll('.mp-qchat-btn[data-qchat-idx]'),
+        mpSpectateBar: document.getElementById('mp-spectate-bar'),
+        mpSpecPrev: document.getElementById('mp-spec-prev'),
+        mpSpecLabel: document.getElementById('mp-spec-label'),
+        mpSpecNext: document.getElementById('mp-spec-next'),
+        mpSpecResultsBtn: document.getElementById('mp-spec-results-btn'),
+        finishMpSpectateBtn: document.getElementById('finish-mp-spectate-btn')
       };
 
       this.telemetryCtx = this.el.telemetryCanvas ? this.el.telemetryCanvas.getContext('2d') : null;
@@ -751,6 +767,15 @@
       this._aeroHydroOn = null;
       this._aeroAnyOn = null;
       this._aeroDraftPct = -1;
+      this._mpPingVisible = null;
+      this._mpPingQuality = '';
+      this._mpPingRtt = -1;
+      this._mpQuickchatVisible = null;
+      this._ghostBadgeVisible = null;
+      this._ghostSource = 'personal';
+      this._ghostActiveMeta = null;
+      this._mpSpectateVisible = null;
+      this._mpSpectateLabel = '';
       this._effectiveWeather = 'track';
       this._currentMode = 'race';
       this._mpEntryWeather = 'track';
@@ -2531,6 +2556,88 @@
           if (this.cb.onHapticChange) this.cb.onHapticChange(!!optHapticEl.checked);
         });
       }
+      // Phase 3: Global #1 Ghost toggle buttons
+      const ghostToggleBtns = document.querySelectorAll('[data-ghost-toggle]');
+      if (ghostToggleBtns && ghostToggleBtns.length > 0) {
+        this.el.ghostToggleBtns = ghostToggleBtns;
+        ghostToggleBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (this.cb.onGhostSourceToggle) this.cb.onGhostSourceToggle();
+            btn.blur();
+          });
+        });
+      }
+      // Phase 3: Multiplayer quick-chat controls
+      const mpChatToggleEl = this.el.hudMpChatToggle || document.getElementById('hud-mp-chat-toggle');
+      if (mpChatToggleEl) {
+        this.el.hudMpChatToggle = mpChatToggleEl;
+        mpChatToggleEl.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const barEl = this.el.hudMpChatBar || document.getElementById('hud-mp-chat-bar');
+          if (barEl) {
+            this.el.hudMpChatBar = barEl;
+            barEl.classList.toggle('hidden');
+          }
+          mpChatToggleEl.blur();
+        });
+      }
+      const mpQchatBtns = document.querySelectorAll('.mp-qchat-btn[data-qchat-idx]');
+      if (mpQchatBtns && mpQchatBtns.length > 0) {
+        this.el.mpQchatBtns = mpQchatBtns;
+        const fallbackPresets = ['출발! 🏁', '나이스! 🔥', '조심! ⚠️', 'GG! 👏', '리매치? 🔄', 'ㅋㅋ 😂'];
+        mpQchatBtns.forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const idx = Number(btn.dataset.qchatIdx);
+            const presets = (ApexGP.Multiplayer && Array.isArray(ApexGP.Multiplayer.QUICK_CHAT_PRESETS))
+              ? ApexGP.Multiplayer.QUICK_CHAT_PRESETS
+              : fallbackPresets;
+            const text = (Number.isInteger(idx) && idx >= 0 && idx < presets.length) ? presets[idx] : '';
+            if (text && this.cb.onMpQuickChat) {
+              this.cb.onMpQuickChat(text);
+            }
+            const barEl = this.el.hudMpChatBar || document.getElementById('hud-mp-chat-bar');
+            if (barEl) {
+              this.el.hudMpChatBar = barEl;
+              barEl.classList.add('hidden');
+            }
+            btn.blur();
+          });
+        });
+      }
+      // Phase 3: Multiplayer post-finish spectator controls
+      const finishSpecBtn = this.el.finishMpSpectateBtn || document.getElementById('finish-mp-spectate-btn');
+      if (finishSpecBtn) {
+        this.el.finishMpSpectateBtn = finishSpecBtn;
+        finishSpecBtn.addEventListener('click', () => {
+          if (this.cb.onMpSpectateCycle) this.cb.onMpSpectateCycle(0);
+          finishSpecBtn.blur();
+        });
+      }
+      const mpSpecPrev = this.el.mpSpecPrev || document.getElementById('mp-spec-prev');
+      if (mpSpecPrev) {
+        this.el.mpSpecPrev = mpSpecPrev;
+        mpSpecPrev.addEventListener('click', () => {
+          if (this.cb.onMpSpectateCycle) this.cb.onMpSpectateCycle(-1);
+          mpSpecPrev.blur();
+        });
+      }
+      const mpSpecNext = this.el.mpSpecNext || document.getElementById('mp-spec-next');
+      if (mpSpecNext) {
+        this.el.mpSpecNext = mpSpecNext;
+        mpSpecNext.addEventListener('click', () => {
+          if (this.cb.onMpSpectateCycle) this.cb.onMpSpectateCycle(1);
+          mpSpecNext.blur();
+        });
+      }
+      const mpSpecResultsBtn = this.el.mpSpecResultsBtn || document.getElementById('mp-spec-results-btn');
+      if (mpSpecResultsBtn) {
+        this.el.mpSpecResultsBtn = mpSpecResultsBtn;
+        mpSpecResultsBtn.addEventListener('click', () => {
+          if (this.cb.onMpSpectateToggleResults) this.cb.onMpSpectateToggleResults(true);
+          mpSpecResultsBtn.blur();
+        });
+      }
       if (this.el.lowSpecBtns) {
         this.el.lowSpecBtns.forEach((btn) => {
           btn.addEventListener('click', () => {
@@ -2686,6 +2793,161 @@
       if (el) {
         this.el.optHapticChk = el;
         el.checked = !!enabled;
+      }
+    }
+
+    syncGhostUI(source, activeMeta, mode) {
+      const src = source === 'global' ? 'global' : 'personal';
+      if (mode !== undefined && mode !== null) {
+        this._currentMode = mode;
+      }
+      this._ghostSource = src;
+      this._ghostActiveMeta = activeMeta || null;
+      const isTA = this._currentMode === 'time_attack';
+      const isGlobal = src === 'global';
+      const btnText = isGlobal ? '👑 글로벌 1위 고스트' : '👻 내 베스트 고스트';
+
+      const btns = this.el.ghostToggleBtns || document.querySelectorAll('[data-ghost-toggle]');
+      if (btns && btns.length > 0) {
+        this.el.ghostToggleBtns = btns;
+        btns.forEach((btn) => {
+          btn.classList.toggle('hidden', !isTA);
+          btn.classList.toggle('is-global', isGlobal);
+          btn.textContent = btnText;
+        });
+      }
+
+      const badge = this.el.hudGhostBadge || document.getElementById('hud-ghost-badge');
+      if (badge) {
+        this.el.hudGhostBadge = badge;
+        this._ghostBadgeVisible = isTA;
+        badge.classList.toggle('hidden', !isTA);
+        badge.classList.toggle('is-global', isGlobal);
+        if (isGlobal) {
+          const hasGlobalMeta = !!(
+            activeMeta &&
+            (activeMeta.source === 'global_top' ||
+              activeMeta.isGlobal ||
+              (activeMeta.nickname && activeMeta.lapTime !== undefined && activeMeta.lapTime !== null))
+          );
+          if (hasGlobalMeta) {
+            const nick = String(activeMeta.nickname || 'TOP').trim().slice(0, 16) || 'TOP';
+            const tVal = Number(activeMeta.lapTime);
+            const tStr = Number.isFinite(tVal) && tVal > 0 ? formatTime(tVal) : '--:--.---';
+            badge.textContent = `👑 #1 ${nick} (${tStr})`;
+          } else {
+            badge.textContent = '👻 서버 고스트 대기중';
+          }
+        } else {
+          badge.textContent = '👻 내 기록';
+        }
+      }
+    }
+
+    pushMpChatMessage(payload) {
+      const feed = this.el.hudMpChatFeed || document.getElementById('hud-mp-chat-feed');
+      if (!feed) return;
+      this.el.hudMpChatFeed = feed;
+
+      let senderName = '';
+      let text = '';
+      let type = 'chat';
+      if (typeof payload === 'string') {
+        text = payload;
+      } else if (payload && typeof payload === 'object') {
+        senderName = payload.senderName != null
+          ? String(payload.senderName)
+          : (payload.sender != null ? String(payload.sender) : (payload.name != null ? String(payload.name) : ''));
+        text = payload.text != null
+          ? String(payload.text)
+          : (payload.message != null ? String(payload.message) : '');
+        type = payload.type === 'system' ? 'system' : 'chat';
+      } else {
+        return;
+      }
+
+      if (!text.trim()) return;
+
+      const row = document.createElement('div');
+      row.className = type === 'system' ? 'mp-chat-item is-system' : 'mp-chat-item';
+      if (senderName) {
+        const senderEl = document.createElement('span');
+        senderEl.className = 'mp-chat-sender';
+        senderEl.textContent = senderName + ': ';
+        row.appendChild(senderEl);
+      }
+      const textEl = document.createElement('span');
+      textEl.className = 'mp-chat-text';
+      textEl.textContent = text;
+      row.appendChild(textEl);
+
+      while (feed.children.length >= 4) {
+        feed.removeChild(feed.firstElementChild);
+      }
+      feed.appendChild(row);
+
+      window.setTimeout(() => {
+        if (row.parentNode === feed) {
+          feed.removeChild(row);
+        }
+      }, 5000);
+    }
+
+    updateMpPingBadge(netQual, isMp) {
+      const badge = this.el.hudMpPingBadge || document.getElementById('hud-mp-ping-badge');
+      if (!badge) return;
+      this.el.hudMpPingBadge = badge;
+
+      const show = !!(isMp && netQual && typeof netQual === 'object');
+      if (this._mpPingVisible !== show) {
+        this._mpPingVisible = show;
+        badge.classList.toggle('hidden', !show);
+      }
+      if (!show) return;
+
+      const qRaw = String(netQual.quality || 'good').toLowerCase();
+      const qual = qRaw === 'poor' || qRaw === 'fair' || qRaw === 'good' ? qRaw : 'good';
+      const rttNum = Number(netQual.rttMs);
+      const rtt = Number.isFinite(rttNum) ? Math.max(0, Math.round(rttNum)) : -1;
+
+      if (this._mpPingQuality !== qual) {
+        this._mpPingQuality = qual;
+        badge.classList.remove('good', 'fair', 'poor');
+        badge.classList.add(qual);
+      }
+      if (this._mpPingRtt !== rtt) {
+        this._mpPingRtt = rtt;
+        const valEl =
+          this.el.hudMpPingVal ||
+          document.getElementById('hud-mp-ping-val') ||
+          badge.querySelector('.ping-text');
+        if (valEl) {
+          this.el.hudMpPingVal = valEl;
+          valEl.textContent = rtt >= 0 ? `${rtt}ms` : '--ms';
+        }
+      }
+    }
+
+    updateMpSpectateBar(visible, targetLabel) {
+      const bar = this.el.mpSpectateBar || document.getElementById('mp-spectate-bar');
+      if (!bar) return;
+      this.el.mpSpectateBar = bar;
+
+      const show = !!visible;
+      if (this._mpSpectateVisible !== show) {
+        this._mpSpectateVisible = show;
+        bar.classList.toggle('hidden', !show);
+      }
+      if (show && targetLabel !== undefined && targetLabel !== null) {
+        const lblText = String(targetLabel);
+        if (this._mpSpectateLabel !== lblText) {
+          this._mpSpectateLabel = lblText;
+          const lblEl = this.el.mpSpecLabel || document.getElementById('mp-spec-label');
+          if (lblEl) {
+            this.el.mpSpecLabel = lblEl;
+            lblEl.textContent = lblText;
+          }
+        }
       }
     }
 
@@ -4409,6 +4671,9 @@
         if (this.hudEditMode) this.toggleHudEditMode(false, true);
         this.hideLapBanner();
         if (this.toggleRaceUiHidden) this.toggleRaceUiHidden(false);
+        this.updateMpSpectateBar(false);
+        const qcBar = this.el.hudMpChatBar || document.getElementById('hud-mp-chat-bar');
+        if (qcBar) qcBar.classList.add('hidden');
       }
       if (screen !== 'title' && screen !== 'garage') {
         this.applyAllHudLayouts();
@@ -4603,6 +4868,11 @@
       if (this.el.finishGarageBtn) {
         this.el.finishGarageBtn.textContent = '차고로 이동';
       }
+      const specBtnSingle = this.el.finishMpSpectateBtn || document.getElementById('finish-mp-spectate-btn');
+      if (specBtnSingle) {
+        this.el.finishMpSpectateBtn = specBtnSingle;
+        specBtnSingle.classList.add('hidden');
+      }
 
       this.setScreen('finish');
     }
@@ -4614,6 +4884,11 @@
       if (this.el.finishBroadcastBody) this.el.finishBroadcastBody.classList.add('hidden');
       if (this.el.finishContinueBtn) this.el.finishContinueBtn.classList.add('hidden');
       if (this.el.finishTaAutoWrap) this.el.finishTaAutoWrap.classList.add('hidden');
+      const specBtnSim = this.el.finishMpSpectateBtn || document.getElementById('finish-mp-spectate-btn');
+      if (specBtnSim) {
+        this.el.finishMpSpectateBtn = specBtnSim;
+        specBtnSim.classList.add('hidden');
+      }
       if (this.el.finishRetryBtn) {
         this.el.finishRetryBtn.classList.remove('hidden');
         this.el.finishRetryBtn.textContent = '다시 달리기';
@@ -4737,6 +5012,12 @@
       }
       if (this.el.finishGarageBtn) {
         this.el.finishGarageBtn.textContent = report.isHost ? '🚪 방 닫고 나가기' : '🚪 방 나가기';
+      }
+      const specBtnMp = this.el.finishMpSpectateBtn || document.getElementById('finish-mp-spectate-btn');
+      if (specBtnMp) {
+        this.el.finishMpSpectateBtn = specBtnMp;
+        const canSpectate = !report.isTimeAttack && report.mode !== 'time_attack';
+        specBtnMp.classList.toggle('hidden', !canSpectate);
       }
 
       this.setScreen('finish');
@@ -5798,6 +6079,33 @@
         if (aeroEl) {
           this.el.hudAeroStatus = aeroEl;
           aeroEl.classList.toggle('hidden', !anyAeroOn);
+        }
+      }
+
+      const isMpActive = !!state.isMultiplayer;
+      this.updateMpPingBadge(state.mpNetQuality, isMpActive);
+      if (this._mpQuickchatVisible !== isMpActive) {
+        this._mpQuickchatVisible = isMpActive;
+        const qcEl = this.el.hudMpQuickchat || document.getElementById('hud-mp-quickchat');
+        if (qcEl) {
+          this.el.hudMpQuickchat = qcEl;
+          qcEl.classList.toggle('hidden', !isMpActive);
+        }
+        if (!isMpActive) {
+          const barEl = this.el.hudMpChatBar || document.getElementById('hud-mp-chat-bar');
+          if (barEl) {
+            this.el.hudMpChatBar = barEl;
+            barEl.classList.add('hidden');
+          }
+        }
+      }
+      const showGhostBadge = state.mode === 'time_attack';
+      if (this._ghostBadgeVisible !== showGhostBadge) {
+        this._ghostBadgeVisible = showGhostBadge;
+        const gbEl = this.el.hudGhostBadge || document.getElementById('hud-ghost-badge');
+        if (gbEl) {
+          this.el.hudGhostBadge = gbEl;
+          gbEl.classList.toggle('hidden', !showGhostBadge);
         }
       }
 

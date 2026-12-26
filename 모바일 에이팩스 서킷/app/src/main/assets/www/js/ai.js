@@ -1085,6 +1085,13 @@
       this.bestSamples = null;
       this.lastSampleTime = -1;
       this.sampleInterval = 0.05;
+      this.externalSamples = null;
+      this.externalMeta = null;
+      this.ghostSource = 'personal';
+      try {
+        const saved = typeof localStorage !== 'undefined' && localStorage.getItem('apex_circuit_ghost_source_v1');
+        if (saved === 'global') this.ghostSource = 'global';
+      } catch (e) {}
     }
 
     resetCurrentLap() {
@@ -1096,6 +1103,167 @@
       this.recording = [];
       this.bestSamples = null;
       this.lastSampleTime = -1;
+    }
+
+    clearExternalGhost() {
+      this.externalSamples = null;
+      this.externalMeta = null;
+    }
+
+    setGhostSource(source) {
+      const next = source === 'global' ? 'global' : 'personal';
+      this.ghostSource = next;
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('apex_circuit_ghost_source_v1', next);
+        }
+      } catch (e) {}
+      return this.ghostSource;
+    }
+
+    getGhostSource() {
+      return this.ghostSource === 'global' ? 'global' : 'personal';
+    }
+
+    hasExternalGhost() {
+      return Array.isArray(this.externalSamples) && this.externalSamples.length >= 2;
+    }
+
+    getActiveGhostMeta() {
+      if (this.ghostSource === 'global' && this.hasExternalGhost() && this.externalMeta) {
+        return {
+          nickname: this.externalMeta.nickname,
+          carId: this.externalMeta.carId,
+          lapTime: this.externalMeta.lapTime,
+          group: this.externalMeta.group,
+          source: 'global_top'
+        };
+      }
+      if (this.bestSamples && this.bestSamples.length >= 2) {
+        const last = this.bestSamples[this.bestSamples.length - 1];
+        return {
+          nickname: '',
+          carId: '',
+          lapTime: last ? last.t : 0,
+          group: 'personal',
+          source: 'personal'
+        };
+      }
+      return null;
+    }
+
+    exportCompact(maxSamples = 2400) {
+      const src = this.recording.length >= 6 ? this.recording : this.bestSamples;
+      if (!src || src.length === 0) {
+        return { formatVersion: 1, sampleCount: 0, samples: [] };
+      }
+      const limit = Math.max(2, Math.min(2400, Math.round(Number(maxSamples) || 2400)));
+
+      // Thin ~20Hz recordings down to ~10Hz while preserving t=0 and the finish sample
+      let picked = [];
+      if (src.length > 12) {
+        picked.push(src[0]);
+        let lastT = Number(src[0].t) || 0;
+        for (let i = 1; i < src.length - 1; i++) {
+          const t = Number(src[i].t) || 0;
+          if (t - lastT >= 0.095) {
+            picked.push(src[i]);
+            lastT = t;
+          }
+        }
+        picked.push(src[src.length - 1]);
+        if (picked.length < 12) {
+          picked = src.slice();
+        }
+      } else {
+        picked = src.slice();
+      }
+
+      if (picked.length > limit) {
+        const resampled = [];
+        const denom = Math.max(1, limit - 1);
+        const lastIdx = picked.length - 1;
+        for (let i = 0; i < limit; i++) {
+          const idx = Math.round((i * lastIdx) / denom);
+          resampled.push(picked[idx]);
+        }
+        picked = resampled;
+      }
+
+      const samples = new Array(picked.length * 6);
+      let prevTMs = 0;
+      for (let i = 0; i < picked.length; i++) {
+        const s = picked[i];
+        let tMs = i === 0 ? 0 : Math.max(0, Math.round((Number(s.t) || 0) * 1000));
+        if (tMs < prevTMs) tMs = prevTMs;
+        prevTMs = tMs;
+        const base = i * 6;
+        samples[base] = tMs;
+        samples[base + 1] = Math.round((Number(s.x) || 0) * 100);
+        samples[base + 2] = Math.round((Number(s.y) || 0) * 100);
+        samples[base + 3] = Math.round((Number(s.z) || 0) * 100);
+        samples[base + 4] = Math.round((Number(s.h) || 0) * 1000);
+        samples[base + 5] = Math.round((Number(s.st) || 0) * 1000);
+      }
+
+      return {
+        formatVersion: 1,
+        sampleCount: picked.length,
+        samples
+      };
+    }
+
+    loadExternalGhost(compact, meta) {
+      if (!compact || typeof compact !== 'object') return false;
+      if (compact.formatVersion !== undefined && Number(compact.formatVersion) !== 1) return false;
+      const flat = compact.samples;
+      if (!Array.isArray(flat) || flat.length < 12 || flat.length % 6 !== 0) return false;
+
+      const count = flat.length / 6;
+      const decoded = new Array(count);
+      let prevTMs = -1;
+      for (let i = 0; i < count; i++) {
+        const base = i * 6;
+        const tMs = Number(flat[base]);
+        const xCm = Number(flat[base + 1]);
+        const yCm = Number(flat[base + 2]);
+        const zCm = Number(flat[base + 3]);
+        const hMrad = Number(flat[base + 4]);
+        const stMrad = Number(flat[base + 5]);
+        if (
+          !Number.isFinite(tMs) ||
+          !Number.isFinite(xCm) ||
+          !Number.isFinite(yCm) ||
+          !Number.isFinite(zCm) ||
+          !Number.isFinite(hMrad) ||
+          !Number.isFinite(stMrad) ||
+          tMs < 0 ||
+          tMs < prevTMs
+        ) {
+          return false;
+        }
+        prevTMs = tMs;
+        decoded[i] = {
+          t: tMs / 1000,
+          x: xCm / 100,
+          y: yCm / 100,
+          z: zCm / 100,
+          h: hMrad / 1000,
+          st: stMrad / 1000
+        };
+      }
+
+      const m = meta && typeof meta === 'object' ? meta : {};
+      const lastT = decoded[decoded.length - 1].t;
+      this.externalSamples = decoded;
+      this.externalMeta = {
+        nickname: typeof m.nickname === 'string' && m.nickname ? m.nickname : 'DRIVER',
+        carId: typeof m.carId === 'string' ? m.carId : '',
+        lapTime: Number.isFinite(Number(m.lapTime)) && Number(m.lapTime) > 0 ? Number(m.lapTime) : lastT,
+        group: typeof m.group === 'string' && m.group ? m.group : 'all',
+        source: 'global_top'
+      };
+      return true;
     }
 
     record(timeSec, phys) {
@@ -1134,8 +1302,12 @@
     }
 
     sampleAt(lapTime) {
-      if (!this.bestSamples || this.bestSamples.length < 2) return null;
-      const arr = this.bestSamples;
+      const useExternal =
+        this.ghostSource === 'global' &&
+        this.externalSamples &&
+        this.externalSamples.length >= 2;
+      const arr = useExternal ? this.externalSamples : this.bestSamples;
+      if (!arr || arr.length < 2) return null;
       if (lapTime <= arr[0].t) return arr[0];
       const last = arr[arr.length - 1];
       if (lapTime >= last.t) return last;
