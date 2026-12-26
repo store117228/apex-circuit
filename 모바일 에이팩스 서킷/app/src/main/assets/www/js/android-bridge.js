@@ -695,6 +695,43 @@
       camBtn.setAttribute('aria-label', '시점 변경');
       camBtn.innerHTML =
         '<span class="mqb-ico" aria-hidden="true">📷</span><span class="mqb-lbl">시점</span>';
+      if (!camBtn._multiTouchBound) {
+        camBtn._multiTouchBound = true;
+        var lastCamTouchAt = 0;
+        var camAllowSynthetic = false;
+        camBtn.addEventListener('pointerdown', function (e) {
+          if (raceHud.classList.contains('hud-edit-mode')) return;
+          if (e.pointerType === 'touch') {
+            e.stopPropagation();
+          }
+        });
+        camBtn.addEventListener('pointerup', function (e) {
+          if (e.pointerType !== 'touch') return;
+          if (raceHud.classList.contains('hud-edit-mode')) return;
+          var now = Date.now();
+          e.preventDefault();
+          e.stopPropagation();
+          if (now - lastCamTouchAt < 260) return;
+          lastCamTouchAt = now;
+          camAllowSynthetic = true;
+          try {
+            camBtn.click();
+          } finally {
+            camAllowSynthetic = false;
+          }
+          camBtn.blur();
+        });
+        camBtn.addEventListener(
+          'click',
+          function (e) {
+            if (!camAllowSynthetic && Date.now() - lastCamTouchAt < 350) {
+              e.preventDefault();
+              e.stopImmediatePropagation();
+            }
+          },
+          true
+        );
+      }
       raceHud.appendChild(camBtn);
     }
 
@@ -712,16 +749,36 @@
       resetBtn.setAttribute('aria-label', '트랙 복귀');
       resetBtn.innerHTML =
         '<span class="mqb-ico" aria-hidden="true">↺</span><span class="mqb-lbl">복귀</span>';
-      resetBtn.addEventListener('click', function (e) {
+      var lastResetTap = 0;
+      var triggerReset = function (e) {
         if (raceHud.classList.contains('hud-edit-mode')) {
-          e.preventDefault();
-          e.stopImmediatePropagation();
+          if (e) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+          }
           return;
         }
+        var now = Date.now();
+        if (e) e.stopPropagation();
+        if (now - lastResetTap < 260) return;
+        lastResetTap = now;
         closeInRaceMenuPopup();
         window.ApexTouchInput.pressOnce('KeyR');
         resetBtn.blur();
+      };
+      resetBtn.addEventListener('pointerdown', function (e) {
+        if (raceHud.classList.contains('hud-edit-mode')) return;
+        if (e.pointerType === 'touch') {
+          e.stopPropagation();
+        }
       });
+      resetBtn.addEventListener('pointerup', function (e) {
+        if (e.pointerType === 'touch' && !raceHud.classList.contains('hud-edit-mode')) {
+          e.preventDefault();
+          triggerReset(e);
+        }
+      });
+      resetBtn.addEventListener('click', triggerReset);
       raceHud.appendChild(resetBtn);
     }
 
