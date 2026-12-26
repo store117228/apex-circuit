@@ -836,10 +836,17 @@ async function handleAdminDeleteRecord(req, res) {
   // Single-field query avoids composite index
   const snap = await db.collection(RECORDS_COL).where('trackId', '==', trackId).get();
   const toDelete = [];
+  let remainingAll = 0;
+  const carGroup = CAR_GROUP_MAP[carId];
+  let remainingGroup = 0;
   snap.forEach((doc) => {
     const d = doc.data();
-    if (d && d.carId === carId && publicPlayerTag(d.playerId || '') === playerTag) {
+    const isMatch = d && d.carId === carId && publicPlayerTag(d.playerId || '') === playerTag;
+    if (isMatch) {
       toDelete.push(doc.ref);
+    } else if (d) {
+      remainingAll += 1;
+      if (d.carId && CAR_GROUP_MAP[d.carId] === carGroup) remainingGroup += 1;
     }
   });
   if (toDelete.length > 0) {
@@ -847,7 +854,34 @@ async function handleAdminDeleteRecord(req, res) {
     toDelete.forEach((ref) => batch.delete(ref));
     await batch.commit();
   }
-  return sendJson(res, 200, { ok: true, deletedCount: toDelete.length });
+
+  // Delete matching or orphaned #1 ghost docs and clear server ghostCache immediately
+  const ghostTargets = [
+    { docId: `${trackId}__all`, remaining: remainingAll },
+    { docId: `${trackId}__${carGroup}`, remaining: remainingGroup },
+  ];
+  const ghostRefsToDelete = [];
+  for (const tgt of ghostTargets) {
+    const gRef = db.collection(GHOSTS_COL).doc(tgt.docId);
+    const gSnap = await gRef.get();
+    if (gSnap.exists) {
+      const gd = gSnap.data() || {};
+      const ownerMatch = gd.carId === carId && gd.playerTag === playerTag;
+      if (ownerMatch || tgt.remaining === 0) {
+        ghostRefsToDelete.push(gRef);
+      }
+    }
+    invalidateGhostCacheEntry(tgt.docId);
+  }
+  let deletedGhosts = 0;
+  if (ghostRefsToDelete.length > 0) {
+    const gBatch = db.batch();
+    ghostRefsToDelete.forEach((ref) => gBatch.delete(ref));
+    await gBatch.commit();
+    deletedGhosts = ghostRefsToDelete.length;
+  }
+
+  return sendJson(res, 200, { ok: true, deletedCount: toDelete.length, deletedGhosts });
 }
 
 async function handleAdminClearTrack(req, res) {
@@ -872,7 +906,25 @@ async function handleAdminClearTrack(req, res) {
     await batch.commit();
     deletedCount += chunk.length;
   }
-  return sendJson(res, 200, { ok: true, trackId, deletedCount });
+
+  // Delete all 4 ghost docs (all + 3 vehicle classes) for this track and invalidate server ghostCache
+  const ghostRefsToDelete = [];
+  for (const grp of VALID_GROUPS) {
+    const docId = `${trackId}__${grp}`;
+    const gRef = db.collection(GHOSTS_COL).doc(docId);
+    const gSnap = await gRef.get();
+    if (gSnap.exists) ghostRefsToDelete.push(gRef);
+    invalidateGhostCacheEntry(docId);
+  }
+  let deletedGhosts = 0;
+  if (ghostRefsToDelete.length > 0) {
+    const gBatch = db.batch();
+    ghostRefsToDelete.forEach((ref) => gBatch.delete(ref));
+    await gBatch.commit();
+    deletedGhosts = ghostRefsToDelete.length;
+  }
+
+  return sendJson(res, 200, { ok: true, trackId, deletedCount, deletedGhosts });
 }
 
 async function handleGetStudioConfig(res) {
