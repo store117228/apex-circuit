@@ -1,0 +1,70 @@
+{
+  "$schema": "../schema/track-blueprint.schema.json",
+  "schemaVersion": 1,
+  "id": "wangan_bay_loop",
+  "name": "완간 베이쇼어 루프",
+  "badge": "WANGAN LOOP",
+  "subtitle": "야간 · 해안 교량과 초장거리 직선으로 구성된 약 6.5km 고속 순환 고속화도로 (예시 블루프린트 · 기본 1L)",
+  "category": "street",
+  "theme": "night",
+  "weatherPreset": "night",
+  "isClosed": true,
+  "isSkidpad": false,
+  "isOpenArena": false,
+  "defaultLaps": 1,
+  "minSec": 70,
+  "width": 17.5,
+  "runoffWidth": 3.0,
+  "wallOffset": 11.8,
+  "samples": 960,
+  "maxCruise": 108,
+  "controlPoints": [
+    [0, 0.0, -520],
+    [0, 0.0, 0],
+    [0, 2.0, 620],
+    [45, 11.0, 1160],
+    [225, 22.0, 1480],
+    [560, 20.0, 1540],
+    [860, 9.0, 1320],
+    [980, 2.0, 860],
+    [980, 0.0, 260],
+    [960, 0.0, -340],
+    [900, 2.0, -880],
+    [640, 6.0, -1180],
+    [320, 4.0, -1180],
+    [80, 1.0, -940]
+  ],
+  "elevation": {
+    "mode": "highway",
+    "minY": 0,
+    "maxY": 22,
+    "maxGradePct": 3.8
+  },
+  "surface": {
+    "defaultType": "asphalt",
+    "zones": []
+  },
+  "bumps": [
+    { "s": 0.19, "widthM": 24, "height": 0.14 },
+    { "s": 0.37, "widthM": 24, "height": 0.16 },
+    { "s": 0.62, "widthM": 22, "height": 0.13 },
+    { "s": 0.85, "widthM": 24, "height": 0.15 }
+  ],
+  "bridgeRange": [0.22, 0.41],
+  "brakingZones": [
+    { "s": 0.21, "label": "베이 브리지 진입 고속 커브" },
+    { "s": 0.42, "label": "동부 램프 하강 스위퍼" },
+    { "s": 0.80, "label": "북측 해안 대교 선회 구간" }
+  ],
+  "landmarks": [
+    { "s": 0.0, "kind": "tollgate", "side": "overhead", "offsetM": 0, "label": "DAIKOKU START" },
+    { "s": 0.30, "kind": "bridge", "side": "overhead", "offsetM": 0, "label": "BAYSHORE SUSPENSION" },
+    { "s": 0.58, "kind": "tunnel", "side": "overhead", "offsetM": 0, "label": "EAST HARBOR TUNNEL" },
+    { "s": 0.84, "kind": "gantry", "side": "overhead", "offsetM": 0, "label": "RETURN STRAIGHT GANTRY" }
+  ],
+  "meta": {
+    "inspiration": "Tokyo Bayshore Route (Wangan) night highway loop",
+    "targetStatus": "example",
+    "notes": "Non-live Phase 4 reference blueprint in content/examples/. Closed-loop layout with safe anti-cheat minSec."
+  }
+}

@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://apex-circuit.local/schema/track-blueprint.schema.json",
+  "title": "APEX CIRCUIT Track Blueprint",
+  "description": "Declarative blueprint matching apex-circuit/apex-circuit/js/tracks.js and leaderboard-server/server.js content-registry.json constraints. Time Attack always enforces dry 'track' weather at runtime.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "badge",
+    "subtitle",
+    "category",
+    "theme",
+    "weatherPreset",
+    "isClosed",
+    "defaultLaps",
+    "width",
+    "runoffWidth",
+    "wallOffset",
+    "samples",
+    "controlPoints"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Optional JSON Schema reference URI."
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1,
+      "description": "Blueprint schema version."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_-]{2,48}$",
+      "description": "Canonical track ID matching leaderboard-server/server.js REGISTRY_ID_RE."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 60
+    },
+    "badge": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 24
+    },
+    "subtitle": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 160
+    },
+    "category": {
+      "type": "string",
+      "enum": ["circuit", "touge", "street", "practice"],
+      "description": "Declarative track category. 'circuit', 'touge', and 'street' are competitive (registered in content-registry.json); 'practice' maps to PRACTICE_IDS."
+    },
+    "theme": {
+      "type": "string",
+      "enum": ["daylight", "sunset", "night", "city_day", "coastal", "alpine_rally"],
+      "description": "Visual environment theme matching js/tracks.js TRACK_DEFS."
+    },
+    "weatherPreset": {
+      "type": "string",
+      "enum": ["track", "clear", "sunset", "night", "rain"],
+      "description": "Default weather preset matching VALID_WEATHER_PRESETS in js/hud.js and js/main.js. Time Attack always locks weather to 'track'."
+    },
+    "isClosed": {
+      "type": "boolean",
+      "description": "True for closed loop circuits; false maps to isPointToPoint: true in js/tracks.js."
+    },
+    "isSkidpad": {
+      "type": "boolean",
+      "default": false
+    },
+    "isOpenArena": {
+      "type": "boolean",
+      "default": false
+    },
+    "defaultLaps": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "description": "Default race laps (maps to raceLaps in js/tracks.js and laps in content-registry.json)."
+    },
+    "minSec": {
+      "type": "number",
+      "minimum": 5,
+      "maximum": 3600,
+      "description": "Server-side anti-cheat minimum finish time in seconds (matching leaderboard-server/server.js content-registry.json)."
+    },
+    "width": {
+      "type": "number",
+      "minimum": 7.5,
+      "maximum": 30.0,
+      "description": "Base asphalt road width in meters."
+    },
+    "runoffWidth": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 12.0,
+      "description": "Runoff shoulder width in meters."
+    },
+    "wallOffset": {
+      "type": "number",
+      "minimum": 5.0,
+      "maximum": 200.0,
+      "description": "Barrier wall half-offset from centerline in meters (must exceed width / 2 for spline tracks)."
+    },
+    "samples": {
+      "type": "integer",
+      "minimum": 120,
+      "maximum": 2400,
+      "description": "Uniform arc-length Catmull-Rom spline sample count."
+    },
+    "maxCruise": {
+      "type": "number",
+      "minimum": 40,
+      "maximum": 130,
+      "description": "Optional AI/ideal-speed cap in m/s (default 74 m/s in js/tracks.js)."
+    },
+    "controlPoints": {
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 80,
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          { "type": "number", "minimum": -10000, "maximum": 10000 },
+          { "type": "number", "minimum": -500, "maximum": 1000 },
+          { "type": "number", "minimum": -10000, "maximum": 10000 }
+        ],
+        "minItems": 3,
+        "maxItems": 3,
+        "items": false
+      },
+      "description": "3D Catmull-Rom control points [x, y, z] in meters."
+    },
+    "elevation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["flat", "rolling", "touge", "coastal", "highway"]
+        },
+        "minY": { "type": "number", "minimum": -500, "maximum": 1000 },
+        "maxY": { "type": "number", "minimum": -500, "maximum": 1000 },
+        "maxGradePct": { "type": "number", "minimum": 0, "maximum": 25 }
+      }
+    },
+    "surface": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "defaultType": {
+          "type": "string",
+          "enum": ["asphalt", "concrete", "sand", "gravel"]
+        },
+        "zones": {
+          "type": "array",
+          "description": "Maps to surfaceZones in js/tracks.js.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from", "to", "type"],
+            "properties": {
+              "from": { "type": "number", "minimum": 0, "maximum": 1 },
+              "to": { "type": "number", "minimum": 0, "maximum": 1 },
+              "type": { "type": "string", "enum": ["asphalt", "sand", "gravel"] },
+              "density": { "type": "number", "minimum": 0, "maximum": 1 }
+            }
+          }
+        }
+      }
+    },
+    "widthZones": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["s", "w"],
+        "properties": {
+          "s": { "type": "number", "minimum": 0, "maximum": 1 },
+          "w": { "type": "number", "minimum": 7.5, "maximum": 32 }
+        }
+      }
+    },
+    "bumps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["s", "widthM", "height"],
+        "properties": {
+          "s": { "type": "number", "minimum": 0, "maximum": 1 },
+          "widthM": { "type": "number", "minimum": 4, "maximum": 60 },
+          "height": { "type": "number", "minimum": 0.05, "maximum": 0.65 }
+        }
+      }
+    },
+    "bridgeRange": {
+      "type": "array",
+      "prefixItems": [
+        { "type": "number", "minimum": 0, "maximum": 1 },
+        { "type": "number", "minimum": 0, "maximum": 1 }
+      ],
+      "minItems": 2,
+      "maxItems": 2,
+      "items": false
+    },
+    "brakingZones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["s", "label"],
+        "properties": {
+          "s": { "type": "number", "minimum": 0, "maximum": 1 },
+          "label": { "type": "string", "minLength": 1, "maxLength": 48 }
+        }
+      }
+    },
+    "landmarks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["s", "kind", "label"],
+        "properties": {
+          "s": { "type": "number", "minimum": 0, "maximum": 1 },
+          "kind": {
+            "type": "string",
+            "enum": ["gantry", "bridge", "tunnel", "tower", "overpass", "grandstand", "tollgate", "bay_arch"]
+          },
+          "side": { "type": "string", "enum": ["left", "right", "overhead"] },
+          "offsetM": { "type": "number", "minimum": 0, "maximum": 120 },
+          "label": { "type": "string", "minLength": 1, "maxLength": 48 }
+        }
+      }
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "inspiration": { "type": "string", "maxLength": 120 },
+        "targetStatus": { "type": "string", "enum": ["example", "planned", "live"] },
+        "notes": { "type": "string", "maxLength": 400 }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "category": { "enum": ["circuit", "touge", "street"] }
+        },
+        "required": ["category"]
+      },
+      "then": {
+        "required": ["minSec"],
+        "properties": {
+          "isOpenArena": { "const": false }
+        }
+      }
+    }
+  ]
+}

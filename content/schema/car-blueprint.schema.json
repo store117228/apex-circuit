@@ -1,0 +1,550 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://apex-circuit.local/schema/car-blueprint.schema.json",
+  "title": "APEX CIRCUIT Car Blueprint",
+  "description": "Declarative blueprint matching apex-circuit/apex-circuit/js/cars.js, js/cars-config.js, js/engine-sound-config.js, and leaderboard-server/server.js content-registry.json constraints. Realistic physics only (no arcade boost).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "group",
+    "concept",
+    "name",
+    "category",
+    "cylindersLabel",
+    "engineSpec",
+    "desc",
+    "drivetrain",
+    "induction",
+    "inductionLabel",
+    "cylinders",
+    "mass",
+    "baseHP",
+    "baseTorqueNm",
+    "redline",
+    "idleRpm",
+    "baseFrontGrip",
+    "baseRearGrip",
+    "baseTurnIn",
+    "baseAero",
+    "baseDriftBias",
+    "baseSuspension",
+    "suspensionType",
+    "suspensionLabel",
+    "baseBrakeBalance",
+    "baseFinalDrive",
+    "transmissionLabel",
+    "transmissionName",
+    "gearCount",
+    "gearRatios",
+    "baseAeroDownforce",
+    "defaultColor",
+    "colorName",
+    "style",
+    "audio"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Optional JSON Schema reference URI."
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1,
+      "description": "Blueprint schema version."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_-]{2,48}$",
+      "description": "Canonical car ID matching leaderboard-server/server.js REGISTRY_ID_RE."
+    },
+    "group": {
+      "type": "string",
+      "enum": ["standard", "performance", "extreme"],
+      "description": "Competitive class matching CAR_GROUPS and VALID_CAR_GROUPS: standard (<300 HP), performance (300-500 HP), extreme (500+ HP)."
+    },
+    "concept": {
+      "type": "string",
+      "enum": ["straight", "corner", "drift", "balance"],
+      "description": "Handling archetype matching CAR_CONCEPTS in js/cars.js."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 40,
+      "description": "Display name shown in garage and HUD."
+    },
+    "category": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 80,
+      "description": "Short drivetrain and engine summary label (e.g. '사륜(AWD) · 1.6L 직렬 3기통 터보')."
+    },
+    "cylindersLabel": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 40
+    },
+    "engineSpec": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 100
+    },
+    "desc": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 240
+    },
+    "drivetrain": {
+      "type": "string",
+      "enum": ["FF", "FR", "MR", "RR", "AWD"]
+    },
+    "induction": {
+      "type": "string",
+      "enum": ["na", "turbo", "supercharger"]
+    },
+    "inductionLabel": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 32
+    },
+    "cylinders": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 16
+    },
+    "mass": {
+      "type": "number",
+      "minimum": 650,
+      "maximum": 2800,
+      "description": "Curb mass in kg."
+    },
+    "baseHP": {
+      "type": "number",
+      "minimum": 80,
+      "maximum": 1500,
+      "description": "Stock engine peak horsepower (PS/HP)."
+    },
+    "baseTorqueNm": {
+      "type": "number",
+      "minimum": 100,
+      "maximum": 1800,
+      "description": "Stock engine peak torque in Nm."
+    },
+    "redline": {
+      "type": "integer",
+      "minimum": 4500,
+      "maximum": 11500,
+      "description": "Engine redline RPM."
+    },
+    "idleRpm": {
+      "type": "integer",
+      "minimum": 500,
+      "maximum": 1800,
+      "description": "Engine idle RPM."
+    },
+    "baseFrontGrip": {
+      "type": "number",
+      "minimum": 0.8,
+      "maximum": 1.45
+    },
+    "baseRearGrip": {
+      "type": "number",
+      "minimum": 0.8,
+      "maximum": 1.45
+    },
+    "baseTurnIn": {
+      "type": "number",
+      "minimum": 0.8,
+      "maximum": 1.45
+    },
+    "baseAero": {
+      "type": "number",
+      "minimum": 0.7,
+      "maximum": 1.55
+    },
+    "baseDriftBias": {
+      "type": "number",
+      "minimum": 10,
+      "maximum": 95
+    },
+    "baseSuspension": {
+      "type": "number",
+      "minimum": 25,
+      "maximum": 95
+    },
+    "suspensionType": {
+      "type": "string",
+      "enum": [
+        "macpherson_solid_axle",
+        "macpherson_multilink",
+        "macpherson_wishbone",
+        "rally_macpherson_dw",
+        "double_wishbone",
+        "double_wishbone_multilink",
+        "gt_wishbone_multilink",
+        "track_double_wishbone",
+        "supercar_wishbone"
+      ],
+      "description": "Matches SUSPENSION_ARCHITECTURES keys in js/cars.js."
+    },
+    "suspensionLabel": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 80
+    },
+    "baseBrakeBalance": {
+      "type": "number",
+      "minimum": 40,
+      "maximum": 72
+    },
+    "baseFinalDrive": {
+      "type": "number",
+      "minimum": 4,
+      "maximum": 98,
+      "description": "Normalized slider mapped by computeFinalDriveRatio(): 0 -> 5.00, 100 -> 2.50."
+    },
+    "transmissionLabel": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 12
+    },
+    "transmissionName": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 48
+    },
+    "gearCount": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 8
+    },
+    "gearRatios": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 9,
+      "prefixItems": [
+        {
+          "type": "number",
+          "const": 0
+        }
+      ],
+      "items": {
+        "type": "number",
+        "exclusiveMinimum": 0.35,
+        "exclusiveMaximum": 6.8
+      },
+      "description": "Index 0 is neutral (0); indices 1..gearCount are strictly descending forward gear ratios matching js/cars-config.js."
+    },
+    "baseAeroDownforce": {
+      "type": "number",
+      "minimum": 10,
+      "maximum": 98
+    },
+    "defaultColor": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "colorName": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 48
+    },
+    "defaultTuning": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ecu": { "type": "string", "enum": ["stock", "topspeed", "spurt"] },
+        "tire": { "type": "string", "enum": ["stock", "track", "drift", "offroad"] },
+        "suspension": { "type": "string", "enum": ["stock", "hard", "soft"] },
+        "cg": { "type": "string", "enum": ["stock", "high", "low"] }
+      }
+    },
+    "style": {
+      "$ref": "#/$defs/styleConfig"
+    },
+    "fascia": {
+      "$ref": "#/$defs/fasciaConfig"
+    },
+    "audio": {
+      "$ref": "#/$defs/audioConfig"
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "inspiration": { "type": "string", "maxLength": 120 },
+        "targetStatus": { "type": "string", "enum": ["example", "planned", "live"] },
+        "notes": { "type": "string", "maxLength": 400 }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "group": { "const": "standard" } }, "required": ["group"] },
+      "then": {
+        "properties": {
+          "baseHP": { "type": "number", "minimum": 80, "exclusiveMaximum": 300 }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "group": { "const": "performance" } }, "required": ["group"] },
+      "then": {
+        "properties": {
+          "baseHP": { "type": "number", "minimum": 300, "maximum": 500 }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "group": { "const": "extreme" } }, "required": ["group"] },
+      "then": {
+        "properties": {
+          "baseHP": { "type": "number", "exclusiveMinimum": 500, "maximum": 1500 }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "hexColor": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "styleConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Matches STYLE_NUM_KEYS, STYLE_STR_KEYS, and hood flags in js/cars-config.js.",
+      "required": [
+        "bodyLen",
+        "bodyWidth",
+        "bodyHeight",
+        "wingStyle",
+        "exhaustLayout",
+        "wheelStyle",
+        "cabinSeats"
+      ],
+      "properties": {
+        "bodyLen": { "type": "number", "minimum": 3.4, "maximum": 5.3 },
+        "bodyWidth": { "type": "number", "minimum": 1.6, "maximum": 2.2 },
+        "bodyHeight": { "type": "number", "minimum": 1.0, "maximum": 1.65 },
+        "lowerBodyHeight": { "type": "number", "minimum": -0.2, "maximum": 0.25 },
+        "cabinHeight": { "type": "number", "minimum": -0.25, "maximum": 0.25 },
+        "cabinLen": { "type": "number", "minimum": 0.65, "maximum": 1.8 },
+        "cabinRearLen": { "type": "number", "minimum": -0.35, "maximum": 0.45 },
+        "cabinFrontAngle": { "type": "number", "minimum": -0.45, "maximum": 0.45 },
+        "cabinRearAngle": { "type": "number", "minimum": -0.45, "maximum": 0.45 },
+        "cabinTumble": { "type": "number", "minimum": -0.2, "maximum": 0.2 },
+        "cabinFrontCurve": { "type": "number", "minimum": -0.25, "maximum": 0.3 },
+        "cabinRearCurve": { "type": "number", "minimum": -0.25, "maximum": 0.3 },
+        "cabinRoofSlope": { "type": "number", "minimum": -0.2, "maximum": 0.2 },
+        "noseSlope": { "type": "number", "minimum": 0.05, "maximum": 0.65 },
+        "cabinBack": { "type": "number", "minimum": -0.5, "maximum": 0.25 },
+        "dashToAxle": { "type": "number", "minimum": -0.35, "maximum": 0.35 },
+        "frontOverhang": { "type": "number", "minimum": -0.3, "maximum": 0.3 },
+        "hoodHeight": { "type": "number", "minimum": -0.15, "maximum": 0.25 },
+        "noseTaper": { "type": "number", "minimum": 0.2, "maximum": 2.5 },
+        "hoodCrown": { "type": "number", "minimum": 0.0, "maximum": 3.0 },
+        "rearOverhang": { "type": "number", "minimum": -0.35, "maximum": 0.3 },
+        "trunkHeight": { "type": "number", "minimum": -0.2, "maximum": 0.2 },
+        "trunkSlope": { "type": "number", "minimum": -0.2, "maximum": 0.25 },
+        "trunkTaper": { "type": "number", "minimum": 0.3, "maximum": 2.2 },
+        "fenderFrontWidth": { "type": "number", "minimum": -0.15, "maximum": 0.2 },
+        "fenderRearWidth": { "type": "number", "minimum": -0.15, "maximum": 0.2 },
+        "wingScale": { "type": "number", "minimum": 0.4, "maximum": 1.6 },
+        "wingPosZ": { "type": "number", "minimum": -0.25, "maximum": 0.25 },
+        "wingPosY": { "type": "number", "minimum": -0.2, "maximum": 0.2 },
+        "wheelScale": { "type": "number", "minimum": 0.78, "maximum": 1.2 },
+        "wheelWidthScale": { "type": "number", "minimum": 0.75, "maximum": 1.3 },
+        "rideHeightDelta": { "type": "number", "minimum": -0.1, "maximum": 0.15 },
+        "camberDeg": { "type": "number", "minimum": -10, "maximum": 2 },
+        "trackOffset": { "type": "number", "minimum": -0.1, "maximum": 0.12 },
+        "windowTint": { "type": "number", "minimum": 0, "maximum": 100 },
+        "splitterScale": { "type": "number", "minimum": 0.6, "maximum": 1.75 },
+        "diffuserScale": { "type": "number", "minimum": 0.6, "maximum": 1.6 },
+        "diffuserWidth": { "type": "number", "minimum": 0.6, "maximum": 1.4 },
+        "diffuserHeight": { "type": "number", "minimum": 0.6, "maximum": 1.6 },
+        "diffuserDepth": { "type": "number", "minimum": 0.3, "maximum": 1.5 },
+        "exhaustScale": { "type": "number", "minimum": 0.5, "maximum": 1.6 },
+        "exhaustLength": { "type": "number", "minimum": -0.15, "maximum": 0.15 },
+        "exhaustSpacing": { "type": "number", "minimum": -0.2, "maximum": 0.2 },
+        "exhaustPosY": { "type": "number", "minimum": -0.12, "maximum": 0.12 },
+        "caliperSize": { "type": "number", "minimum": 0.6, "maximum": 1.5 },
+        "blowerScoop": { "type": "boolean" },
+        "hoodScoop": { "type": "boolean" },
+        "wingStyle": {
+          "type": "string",
+          "enum": ["none", "lip", "m_lip", "ducktail", "gt", "rally", "roof_wing", "swan", "wicker"]
+        },
+        "exhaustLayout": {
+          "type": "string",
+          "enum": ["center", "dual", "quad", "twin"]
+        },
+        "exhaustTipStyle": {
+          "type": "string",
+          "enum": ["black", "carbon", "chrome", "oval", "titanium"]
+        },
+        "diffuserStyle": {
+          "type": "string",
+          "enum": ["street", "gt_fins", "mesh_nismo"]
+        },
+        "plateStyle": {
+          "type": "string",
+          "enum": ["model"]
+        },
+        "hoodStyle": {
+          "type": "string",
+          "enum": ["clean", "scoop", "blower"]
+        },
+        "paintFinish": {
+          "type": "string",
+          "enum": ["gloss", "matte", "metallic", "satin"]
+        },
+        "rimColor": { "$ref": "#/$defs/hexColor" },
+        "caliperColor": { "$ref": "#/$defs/hexColor" },
+        "diffuserColor": { "$ref": "#/$defs/hexColor" },
+        "exhaustColor": { "$ref": "#/$defs/hexColor" },
+        "wheelStyle": {
+          "type": "string",
+          "enum": ["mesh_10", "multi_10", "muscle_5", "petal_5", "te37_6", "twin_5", "y_split"]
+        },
+        "roofStyle": {
+          "type": "string",
+          "enum": ["auto", "body", "carbon", "black", "custom"]
+        },
+        "roofColor": { "$ref": "#/$defs/hexColor" },
+        "sunroof": {
+          "type": "string",
+          "enum": ["none", "standard", "panoramic"]
+        },
+        "headlightTint": {
+          "type": "string",
+          "enum": ["clear", "smoke", "yellow"]
+        },
+        "taillightTint": {
+          "type": "string",
+          "enum": ["clear", "ruby", "smoke"]
+        },
+        "cabinSeats": {
+          "type": "string",
+          "enum": ["2", "4"]
+        }
+      }
+    },
+    "fasciaConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional procedural fascia profile metadata for factory fallback / car-fascia-assets integration.",
+      "properties": {
+        "templateId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{2,48}$"
+        },
+        "headlightStyle": { "type": "string", "maxLength": 32 },
+        "grilleStyle": { "type": "string", "maxLength": 32 },
+        "taillightStyle": { "type": "string", "maxLength": 32 },
+        "bumperStyle": { "type": "string", "maxLength": 32 },
+        "badgeText": { "type": "string", "maxLength": 16 }
+      }
+    },
+    "audioConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Matches ApexGP.DualSoundConfig entries in js/engine-sound-config.js and audio keys in js/cars.js.",
+      "required": ["soundType", "popcornStyle", "popcornIntensity", "enginePitchBase"],
+      "properties": {
+        "soundType": {
+          "type": "string",
+          "enum": [
+            "boxer4_na",
+            "boxer4_t",
+            "flat6_na",
+            "i4_amg",
+            "i4_n",
+            "i4_na",
+            "i4_vtec",
+            "i6_tt",
+            "rotary_t",
+            "v10_na",
+            "v6_sc",
+            "v6_tt",
+            "v8_na",
+            "v8_sc"
+          ]
+        },
+        "popcornStyle": {
+          "type": "string",
+          "enum": [
+            "exotic_bark",
+            "n_machinegun",
+            "na_light",
+            "rally_antilag",
+            "rotary_gunshot",
+            "sc_burble",
+            "turbo_crackle",
+            "v8_thunder"
+          ]
+        },
+        "popcornIntensity": { "type": "number", "minimum": 0, "maximum": 1.6 },
+        "enginePitchBase": { "type": "number", "minimum": 30, "maximum": 120 },
+        "idleDonor": {
+          "type": "string",
+          "enum": ["mx5", "gt86", "s2k"]
+        },
+        "idleSoundType": {
+          "type": "string",
+          "enum": ["i4_na", "boxer4_na", "i4_vtec", "i4_amg"]
+        },
+        "idle": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "targetRpm": { "type": "number", "minimum": 500, "maximum": 1500 },
+            "volume": { "type": "number", "minimum": 0.2, "maximum": 2.0 },
+            "body": { "type": "number", "minimum": 0.3, "maximum": 2.0 },
+            "pitchSemis": { "type": "number", "minimum": -12, "maximum": 12 },
+            "warmthHz": { "type": "number", "minimum": 80, "maximum": 600 },
+            "lopeDepth": { "type": "number", "minimum": 0, "maximum": 0.6 },
+            "lopeIntervalMs": { "type": "number", "minimum": 100, "maximum": 800 },
+            "pitchMult": { "type": "number", "minimum": 0.4, "maximum": 2.0 }
+          }
+        },
+        "rev": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "volume": { "type": "number", "minimum": 0.2, "maximum": 2.0 },
+            "pitchSemis": { "type": "number", "minimum": -16, "maximum": 12 },
+            "drive": { "type": "number", "minimum": 0.2, "maximum": 2.5 },
+            "toneOpen": { "type": "number", "minimum": 0.2, "maximum": 2.0 },
+            "tipIn": { "type": "number", "minimum": 0.1, "maximum": 2.5 },
+            "inductionGain": { "type": "number", "minimum": 0.0, "maximum": 3.0 },
+            "crackleVolume": { "type": "number", "minimum": 0.0, "maximum": 2.5 },
+            "crackleFreq": { "type": "number", "minimum": 0.0, "maximum": 2.0 },
+            "pitchMult": { "type": "number", "minimum": 0.35, "maximum": 2.0 },
+            "mix": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "core": { "type": "number", "minimum": 0, "maximum": 1.5 },
+                "exhaust": { "type": "number", "minimum": 0, "maximum": 1.5 },
+                "intake": { "type": "number", "minimum": 0, "maximum": 1.5 },
+                "mech": { "type": "number", "minimum": 0, "maximum": 1.5 },
+                "space": { "type": "number", "minimum": 0, "maximum": 1.5 }
+              }
+            }
+          }
+        },
+        "crossfade": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "spanRpm": { "type": "number", "minimum": 200, "maximum": 1200 },
+            "curveMode": { "type": "string", "enum": ["early_rev", "idle_hold", "linear"] },
+            "throttleAssist": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        }
+      }
+    }
+  }
+}
