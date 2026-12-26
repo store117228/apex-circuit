@@ -621,7 +621,10 @@
       <section class="col">
         <div class="panel scroll" style="height:100%;">
           <!-- One-Click Car Character Presets -->
-          <div class="sec-title"><span>⚡ 원클릭 차량 세팅 프리셋</span></div>
+          <div class="sec-title">
+            <span>⚡ 원클릭 차량 세팅 프리셋</span>
+            <button type="button" id="btnResetVehicleSpec" style="padding:3px 9px; font-size:10.5px;">↩️ 차량 · 기어비 순정</button>
+          </div>
           <div class="preset-grid-4" id="carPresetBtns">
             <button class="preset-card active-red" data-cpreset="stock"><span class="p-title">🏁 순정 스펙</span><span class="p-sub">제조사 기본값</span></button>
             <button class="preset-card" data-cpreset="touge"><span class="p-title">🏔️ 와인딩</span><span class="p-sub">경량·크로스기어</span></button>
@@ -656,7 +659,13 @@
 
           <!-- Collapsible Expert Car Specs & 6-Speed Individual Gears -->
           <details class="expert">
-            <summary><span>⚙️ 전문가 상세 설정 (실차 개별 기어비 · 구동방식 · 레드라인 · 그립)</span><span style="font-size:10.5px;color:#64748b;">펼치기 ▾</span></summary>
+            <summary>
+              <span>⚙️ 전문가 상세 설정 (실차 개별 기어비 · 구동방식 · 레드라인 · 그립)</span>
+              <span style="display:inline-flex; align-items:center; gap:8px;">
+                <button type="button" id="btnResetExpertSpec" style="padding:2px 8px; font-size:10px; line-height:1.4;">↩️ 상세 · 기어비 순정</button>
+                <span style="font-size:10.5px;color:#64748b;">펼치기 ▾</span>
+              </span>
+            </summary>
             <div style="display:flex; flex-direction:column; gap:9px;">
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
                 <div class="chip-row" id="dtBtns">
@@ -2774,6 +2783,44 @@
     syncDesignUI(); syncVehicleUI(); syncPhysUI(); syncSoundUI();
     if (autoSync) pushLiveToGame('cars', false, true);
     showToast(`↩️ ${car.name} 순정 제원 · 외장 모델링 복원 완료!`);
+  };
+  document.getElementById('btnResetVehicleSpec').onclick = () => {
+    const def = ApexGP.getCarDefaults(activeCarId); if (!def) return;
+    const car = getCarDef(activeCarId);
+    const keepColor = car.defaultColor, keepColorName = car.colorName, keepStyle = clone(car.style);
+    Object.assign(car, clone(def));
+    car.defaultColor = keepColor; car.colorName = keepColorName; car.style = keepStyle;
+    ApexGP.Cars.saveTuning(activeCarId, { tire: 'stock', aero: 'stock', weight: 'stock', cg: 'stock' });
+    editTireId = 'stock';
+    if (soundMap[activeCarId]) {
+      soundMap[activeCarId].redline = car.redline;
+      soundMap[activeCarId].induction = car.induction;
+    }
+    carSpecsMap = ApexGP.exportAllCurrentSpecs();
+    modifiedCars.add(activeCarId);
+    document.querySelectorAll('#carPresetBtns .preset-card').forEach((x) => x.classList.toggle('active-red', x.dataset.cpreset === 'stock'));
+    syncVehicleUI(); syncPhysUI(); syncSoundUI();
+    if (autoSync) pushLiveToGame('all', false, true);
+    showToast(`↩️ ${car.name} 차량 제원 · 기어비 순정 복원 완료! (외장 유지)`);
+  };
+  document.getElementById('btnResetExpertSpec').onclick = (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const def = ApexGP.getCarDefaults(activeCarId); if (!def) return;
+    const car = getCarDef(activeCarId);
+    ['drivetrain', 'induction', 'inductionLabel', 'gearRatios', 'gearCount', 'transmissionName',
+     'redline', 'idleRpm', 'baseFrontGrip', 'baseRearGrip', 'baseTurnIn', 'baseDriftBias'].forEach((k) => {
+      if (def[k] !== undefined) car[k] = clone(def[k]);
+    });
+    if (soundMap[activeCarId]) {
+      soundMap[activeCarId].redline = car.redline;
+      soundMap[activeCarId].induction = car.induction;
+    }
+    carSpecsMap = ApexGP.exportAllCurrentSpecs();
+    modifiedCars.add(activeCarId);
+    syncVehicleUI(); syncPhysUI(); syncSoundUI();
+    if (autoSync) pushLiveToGame('all', false, true);
+    showToast(`↩️ ${car.name} 전문가 상세 설정 · 개별 기어비 순정 복원 완료!`);
   };
 
   // ==================== V14 DRIFT & GLOBAL ALL-CAR PHYSICS UI + SANDBOX ====================

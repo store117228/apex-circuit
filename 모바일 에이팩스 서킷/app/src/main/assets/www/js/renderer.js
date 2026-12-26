@@ -5366,16 +5366,16 @@
       ? Math.min(wid * 0.43, sampleGeoHalfW(bodyGeo, rearValenceZ + 0.18, 0.18, 0.36) + 0.008)
       : 0;
     const diffW = isI6nDiff
-      ? i6RearHalfW * 1.88
+      ? i6RearHalfW * 1.88 * Math.max(0.35, diffWScale)
       : wid * (isStandard ? 0.78 : isExtreme ? 0.90 : 0.86) * Math.max(0.35, diffWScale);
     const diffH = isI6nDiff
-      ? 0.115
+      ? 0.115 * diffHScale
       : (isStandard ? 0.12 : isExtreme ? 0.17 : 0.145) * diffHScale;
     const diffD = isI6nDiff
-      ? 0.16
+      ? 0.16 * diffDScale
       : (isExtreme ? 0.38 : isStandard ? 0.24 : 0.30) * diffDScale;
     const diffCenterY = isI6nDiff
-      ? 0.215
+      ? 0.215 + Math.min(0.05, (diffH - 0.115) * 0.28)
       : 0.20 + Math.min(0.06, (diffH - 0.12) * 0.28);
 
     const diffColOpt = style.diffuserColor || '#151922';
@@ -5401,8 +5401,8 @@
       const diffArch = new THREE.Mesh(
         new THREE.BoxGeometry(
           isI6nDiff ? diffW + 0.012 : diffW + 0.06 * Math.min(1.1, diffWScale),
-          isI6nDiff ? 0.026 : 0.036 * Math.min(1.25, diffHScale),
-          isI6nDiff ? 0.045 : 0.12 * Math.min(1.2, diffDScale)
+          isI6nDiff ? 0.026 * Math.min(1.25, diffHScale) : 0.036 * Math.min(1.25, diffHScale),
+          isI6nDiff ? 0.045 * Math.min(1.2, diffDScale) : 0.12 * Math.min(1.2, diffDScale)
         ),
         diffuserMat
       );
@@ -5417,32 +5417,32 @@
           : isStandard
             ? (id === 'avante_n' || id === 'wrx' ? [-0.24, -0.08, 0.08, 0.24] : [-0.18, 0.18])
             : [-0.32, -0.12, 0.12, 0.32];
-      const finH = isI6nDiff ? 0.098 : (isExtreme ? 0.17 : isStandard ? 0.105 : 0.14) * diffHScale;
-      const finD = isI6nDiff ? 0.115 : (isExtreme ? 0.36 : isStandard ? 0.22 : 0.30) * diffDScale;
+      const finH = isI6nDiff ? 0.098 * diffHScale : (isExtreme ? 0.17 : isStandard ? 0.105 : 0.14) * diffHScale;
+      const finD = isI6nDiff ? 0.115 * diffDScale : (isExtreme ? 0.36 : isStandard ? 0.22 : 0.30) * diffDScale;
       finFracs.forEach((frac) => {
         const fin = new THREE.Mesh(new THREE.BoxGeometry(isI6nDiff ? 0.018 : 0.026, finH, finD), diffuserMat);
         const finX = isI6nDiff ? diffW * 1.15 * frac : wid * frac * Math.max(0.35, diffWScale);
-        const finZ = isI6nDiff ? rearValenceZ + finD * 0.50 : rearValenceZ + finD * 0.28 - 0.03 * diffDScale;
+        const finZ = isI6nDiff ? rearValenceZ + finD * 0.50 - 0.015 * diffDScale : rearValenceZ + finD * 0.28 - 0.03 * diffDScale;
         fin.position.set(finX, diffCenterY - (isI6nDiff ? 0.008 : 0.005), finZ);
         fin.rotation.x = isI6nDiff ? 0.10 : 0.20;
         bodyTilt.add(fin);
       });
 
       // 4) Left & right rear bumper corner aero spats
-      const spatW = isI6nDiff ? 0.048 : 0.11 * Math.min(1.15, Math.max(0.65, diffWScale));
+      const spatW = isI6nDiff ? 0.048 * Math.min(1.2, Math.max(0.65, diffWScale)) : 0.11 * Math.min(1.15, Math.max(0.65, diffWScale));
       [-1, 1].forEach((side) => {
         const spat = new THREE.Mesh(
           new THREE.BoxGeometry(
             spatW,
-            isI6nDiff ? 0.095 : (isExtreme ? 0.13 : 0.095) * Math.min(1.35, diffHScale),
-            isI6nDiff ? 0.085 : 0.20 * Math.min(1.25, diffDScale)
+            isI6nDiff ? 0.095 * Math.min(1.35, diffHScale) : (isExtreme ? 0.13 : 0.095) * Math.min(1.35, diffHScale),
+            isI6nDiff ? 0.085 * Math.min(1.25, diffDScale) : 0.20 * Math.min(1.25, diffDScale)
           ),
           diffColOpt === 'body' ? bodyMat : (isStandard && !style.diffuserColor ? bodyMat : diffuserMat)
         );
         spat.position.set(
           side * (isI6nDiff ? diffW * 0.5 - spatW * 0.3 : diffW * 0.5 + spatW * 0.36),
           diffCenterY,
-          isI6nDiff ? rearValenceZ + 0.052 : rearValenceZ + 0.08
+          isI6nDiff ? rearValenceZ + 0.052 * Math.min(1.2, diffDScale) : rearValenceZ + 0.08
         );
         bodyTilt.add(spat);
       });
@@ -6349,21 +6349,32 @@
         bodyTilt.add(ep);
       });
     } else if (id === 'ioniq6n' && (wStyle === 'swan' || wStyle === 'rally')) {
-      // Hyundai IONIQ 6 N real-car low wide two-tone swan-neck wing (handles both local 'swan' and cloud-saved 'rally')
+      // Hyundai IONIQ 6 N real-car low wide two-tone swan-neck wing (responsive width + deck-to-blade locked pylons + zero floating gaps!)
+      const wingWScale = Math.min(1.24, 0.38 + 0.62 * wingScale);
       const wingH = Math.max(0.06, 0.140 * wingScale + wingPosY);
-      const wingTopY = pylonDeckY + wingH;
-      const wingBladeZ = pylonZ - 0.08;
-      const wingW = wid * 0.88;
+      const wingW = wid * 0.88 * wingWScale;
       const wingChord = 0.23 * Math.max(0.45, Math.min(1.25, wingScale));
       const bladeThick = 0.024 * Math.max(0.7, Math.min(1.15, wingScale));
-      const pylonX = Math.min(0.44, wingW * 0.29);
+      const wingBladeZ = pylonZ - 0.065;
+      const pylonX = Math.min(wingW * 0.34, Math.max(0.14, wingW * 0.29));
+      const baseSampleZ = Math.max(rearTailZ + 0.06, Math.min(glassRearZ + 0.16, pylonZ));
+      const deckYAtSide = sampleGeoTopY(bodyGeo, baseSampleZ, Math.max(0.10, pylonX));
+      const wingTopY = Math.max(pylonDeckY, deckYAtSide) + wingH;
 
-      // Slender forward-leaning swan-neck uprights tucked cleanly beneath the wing blade (no top protrusion, no bulky sail)
-      const pGeo = new THREE.BoxGeometry(0.024, wingH + 0.008, 0.068);
+      // Vector-locked slender swan-neck pylons spanning continuously from inside the rear deck up into the wing blade underside (zero air gap at any scale/pos!)
+      const pTopZ = wingBladeZ + Math.min(0.02, wingChord * 0.08);
+      const pTopY = wingTopY - bladeThick * 0.05;
+      const pBotZ = baseSampleZ;
+      const pBotY = deckYAtSide - 0.036;
+      const pDx = pTopZ - pBotZ;
+      const pDy = pTopY - pBotY;
+      const pLen = Math.max(0.08, Math.hypot(pDx, pDy) + 0.014);
+      const pTiltX = Math.atan2(pDx, pDy);
+      const pGeo = new THREE.BoxGeometry(0.024 * Math.max(0.75, Math.min(1.15, wingScale)), pLen, 0.062 * Math.max(0.75, Math.min(1.2, wingScale)));
       [-1, 1].forEach((side) => {
         const pylon = new THREE.Mesh(pGeo, glossBlackMat);
-        pylon.position.set(side * pylonX, pylonDeckY + wingH * 0.5 - 0.012, pylonZ - 0.018);
-        pylon.rotation.x = 0.26;
+        pylon.position.set(side * pylonX, (pBotY + pTopY) * 0.5, (pBotZ + pTopZ) * 0.5);
+        pylon.rotation.x = pTiltX;
         bodyTilt.add(pylon);
       });
 
@@ -6378,23 +6389,21 @@
       wingTop.rotation.x = -0.09;
       wingTop.castShadow = !isGhost;
 
-      // Sleek downturned outer airfoil tip extensions (-side * 0.52 drops outer tips DOWN into /¯¯¯\ hawk profile)
-      const tipLen = 0.088;
+      // Edge-pivoted downturned outer airfoil tip extensions (zero seam gap at ANY wingScale/wingPosZ/wingPosY!)
+      const tipLen = 0.088 * Math.max(0.45, Math.min(1.24, 0.40 + 0.60 * wingScale));
       const tipGeo = new THREE.BoxGeometry(tipLen, bladeThick * 0.62, wingChord * 0.88);
       const tipTopGeo = new THREE.BoxGeometry(tipLen * 0.98, bladeThick * 0.46, wingChord * 0.85);
       [-1, 1].forEach((side) => {
-        const dropAngle = -side * 0.52;
-        const dx = Math.cos(0.52) * (tipLen * 0.44);
-        const dy = Math.sin(0.52) * (tipLen * 0.44);
+        const tipPivot = new THREE.Group();
+        tipPivot.position.set(side * (wingW * 0.5 - 0.004), wingTopY, wingBladeZ);
+        tipPivot.rotation.x = -0.09;
+        tipPivot.rotation.z = -side * 0.52;
         const tipUnder = new THREE.Mesh(tipGeo, glossBlackMat);
-        tipUnder.position.set(side * (wingW * 0.5 + dx - 0.010), wingTopY - bladeThick * 0.22 - dy, wingBladeZ);
-        tipUnder.rotation.x = -0.09;
-        tipUnder.rotation.z = dropAngle;
+        tipUnder.position.set(side * (tipLen * 0.5 - 0.004), -bladeThick * 0.22, 0);
         const tipTop = new THREE.Mesh(tipTopGeo, bodyMat);
-        tipTop.position.set(side * (wingW * 0.5 + dx - 0.010), wingTopY + bladeThick * 0.20 - dy, wingBladeZ + 0.002);
-        tipTop.rotation.x = -0.09;
-        tipTop.rotation.z = dropAngle;
-        bodyTilt.add(tipUnder, tipTop);
+        tipTop.position.set(side * (tipLen * 0.5 - 0.004), bladeThick * 0.20, 0.002);
+        tipPivot.add(tipUnder, tipTop);
+        bodyTilt.add(tipPivot);
       });
 
       bodyTilt.add(wingUnder, wingTop);
