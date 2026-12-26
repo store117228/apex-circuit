@@ -1910,6 +1910,7 @@
     }
 
     const sharedMats = getSharedCarMats();
+    const isStreamliner = id === 'ioniq6n';
     const bodyMat = isGhost
       ? new THREE.MeshStandardMaterial({
           color: 0x38bdf8,
@@ -1921,8 +1922,9 @@
         })
       : (() => {
           const fin = style.paintFinish || (id === 'hellcat' ? 'matte' : id === 'm4' ? 'satin' : id === 'gt3' ? 'gloss' : 'metallic');
-          const pSpec =
-            fin === 'matte'
+          const pSpec = isStreamliner && (fin === 'metallic' || fin === 'gloss')
+            ? { metalness: 0.68, roughness: 0.14, clearcoat: 1.0, clearcoatRoughness: 0.03, envMapIntensity: 1.62 }
+            : fin === 'matte'
               ? { metalness: 0.22, roughness: 0.68, clearcoat: 0.05, clearcoatRoughness: 0.60, envMapIntensity: 0.72 }
               : fin === 'satin'
                 ? { metalness: 0.62, roughness: 0.34, clearcoat: 0.45, clearcoatRoughness: 0.28, envMapIntensity: 1.18 }
@@ -2500,10 +2502,10 @@
     );
 
     // PASS 1: Sculpted Automotive Plan-View Nose/Tail Taper + Hood Crown + Tiered Flank Volume & Shoulder Lift!
-    const noseSweep = (isMuscle ? 0.068 : isMidWedge ? 0.124 : is911 ? 0.116 : 0.100) * noseTaperMult;
-    const tailSweep = (isMuscle ? 0.025 : 0.048) * trunkTaperMult;
+    const noseSweep = (isStreamliner ? 0.170 : isMuscle ? 0.068 : isMidWedge ? 0.124 : is911 ? 0.116 : 0.100) * noseTaperMult;
+    const tailSweep = (isStreamliner ? 0.101 : isMuscle ? 0.025 : 0.048) * trunkTaperMult;
     const rearNarrowFrac = Math.max(-0.035, Math.min(0.095, (trunkTaperMult - 1.0) * 0.072));
-    const hoodCrown = (isMuscle ? 0.024 : 0.032) * hoodCrownMult;
+    const hoodCrown = (isStreamliner ? 0.042 : isMuscle ? 0.024 : 0.032) * hoodCrownMult;
     const noseNarrowFrac = Math.max(-0.04, Math.min(0.10, (noseTaperMult - 1.0) * 0.075));
     const frontStartZ = Math.min(glassFrontZ, frontNoseZ * 0.22);
     const frontSpanZ = Math.max(0.45, frontNoseZ - frontStartZ);
@@ -2530,21 +2532,31 @@
         const x2 = xNorm * xNorm;
         if (vz > frontStartZ) {
           const fFrac = Math.min(1.0, (vz - frontStartZ) / frontSpanZ);
-          vz -= noseSweep * Math.pow(fFrac, 1.45) * x2;
+          vz -= noseSweep * Math.pow(fFrac, isStreamliner ? 1.38 : 1.45) * x2;
           if (Math.abs(noseNarrowFrac) > 0.001) {
-            vx *= 1.0 - noseNarrowFrac * Math.pow(fFrac, 1.8);
+            vx *= 1.0 - noseNarrowFrac * Math.pow(fFrac, isStreamliner ? 1.65 : 1.8);
           }
           if (vy > 0.34) {
             const topW = Math.min(1.0, (vy - 0.34) / 0.20);
             vy += hoodCrown * Math.sin(fFrac * Math.PI) * (1 - x2) * topW;
           }
+          if (isStreamliner) {
+            // Smooth front bumper upper/lower corner curl (eliminates flat extruded box ends)
+            vy += 0.028 * Math.pow(fFrac, 1.85) * x2 * smooth01(0.36 - vy, 0.0, 0.16);
+            vy -= 0.022 * Math.pow(fFrac, 1.65) * x2 * smooth01(vy, 0.38, 0.62);
+          }
         } else if (vz < rearTailZ * 0.38) {
           const rStart = -rearTailZ * 0.38;
           const rSpan = Math.max(0.45, -rearTailZ - rStart);
           const rFrac = Math.min(1.0, (-vz - rStart) / rSpan);
-          vz += tailSweep * Math.pow(rFrac, 1.60) * x2 * xNorm;
+          vz += tailSweep * Math.pow(rFrac, isStreamliner ? 1.42 : 1.60) * x2 * xNorm;
           if (Math.abs(rearNarrowFrac) > 0.001) {
-            vx *= 1.0 - rearNarrowFrac * Math.pow(rFrac, 1.75);
+            vx *= 1.0 - rearNarrowFrac * Math.pow(rFrac, isStreamliner ? 1.55 : 1.75);
+          }
+          if (isStreamliner) {
+            // Smooth rear deck/diffuser corner Y-tuck for teardrop tail taper
+            vy += 0.032 * Math.pow(rFrac, 1.80) * x2 * smooth01(0.38 - vy, 0.0, 0.16);
+            vy -= 0.028 * Math.pow(rFrac, 1.65) * x2 * smooth01(vy, 0.44, 0.70);
           }
         }
         // Integrated organic flank/hip swell & gentle wheel-shoulder lift
@@ -2560,6 +2572,14 @@
           const dr = (vz - rearZ) / 0.62;
           const rBell = Math.exp(-dr * dr * 1.10) * smooth01(vz - rearTailZ, 0.02, 0.24);
           vx += sgnX * effBodyFlareR * rBell * sideW * yW;
+          if (isStreamliner) {
+            // Continuous streamliner barrel section + smooth upper beltline tumble-in
+            const endFade = smooth01(frontNoseZ - vz, 0.06, 0.50) * smooth01(vz - rearTailZ, 0.06, 0.50);
+            const barrelW = Math.exp(-Math.pow((vy - 0.42) / 0.18, 2));
+            vx += sgnX * 0.016 * barrelW * sideW * endFade;
+            const beltTumble = smooth01(vy, 0.46, 0.72);
+            vx -= sgnX * 0.024 * beltTumble * sideW * endFade;
+          }
           if (vy > 0.40) {
             const shTopW = smooth01(vy, 0.40, 0.58) * smooth01(xNorm, 0.50, 0.96);
             if (frontShoulderGap > 0.004) {
@@ -2858,14 +2878,15 @@
     const cabinFrontAngleDelta = Math.max(-0.24, Math.min(0.30, typeof style.cabinFrontAngle === 'number' && isFinite(style.cabinFrontAngle) ? style.cabinFrontAngle : 0.0));
     const cabinRearAngleDelta = Math.max(-0.28, Math.min(0.28, typeof style.cabinRearAngle === 'number' && isFinite(style.cabinRearAngle) ? style.cabinRearAngle : 0.0));
     const cabinTumbleDelta = Math.max(-0.18, Math.min(0.18, typeof style.cabinTumble === 'number' && isFinite(style.cabinTumble) ? style.cabinTumble : 0.0));
-    const cabinFrontCurveDelta = Math.max(0.0, Math.min(0.16, typeof style.cabinFrontCurve === 'number' && isFinite(style.cabinFrontCurve) ? style.cabinFrontCurve : 0.0));
-    const cabinRearCurveDelta = Math.max(0.0, Math.min(0.16, typeof style.cabinRearCurve === 'number' && isFinite(style.cabinRearCurve) ? style.cabinRearCurve : 0.0));
+    const cabinCurveMax = isStreamliner ? 0.28 : 0.16;
+    const cabinFrontCurveDelta = Math.max(0.0, Math.min(cabinCurveMax, typeof style.cabinFrontCurve === 'number' && isFinite(style.cabinFrontCurve) ? style.cabinFrontCurve : 0.0));
+    const cabinRearCurveDelta = Math.max(0.0, Math.min(cabinCurveMax, typeof style.cabinRearCurve === 'number' && isFinite(style.cabinRearCurve) ? style.cabinRearCurve : 0.0));
     const cabinRoofSlopeDelta = Math.max(-0.16, Math.min(0.16, typeof style.cabinRoofSlope === 'number' && isFinite(style.cabinRoofSlope) ? style.cabinRoofSlope : 0.0));
 
-    const baseRoofFrontFrac = isMidWedge ? 0.36 : is911 ? 0.31 : isSedan ? 0.31 : isHatch ? 0.30 : 0.34;
-    const baseRoofRearFrac = is911 ? 0.62 : isHatch ? 0.80 : isSedan ? 0.74 : isMidWedge ? 0.68 : 0.67;
+    const baseRoofFrontFrac = isStreamliner ? 0.32 : isMidWedge ? 0.36 : is911 ? 0.31 : isSedan ? 0.31 : isHatch ? 0.30 : 0.34;
+    const baseRoofRearFrac = isStreamliner ? 0.56 : is911 ? 0.62 : isHatch ? 0.80 : isSedan ? 0.74 : isMidWedge ? 0.68 : 0.67;
     const rawFrontFrac = (is4Seat ? Math.max(0.26, baseRoofFrontFrac - 0.03) : baseRoofFrontFrac) + cabinFrontAngleDelta * 0.62;
-    const rawRearFrac = (isHatch ? Math.min(0.84, baseRoofRearFrac) : is4Seat ? Math.min(0.80, baseRoofRearFrac + 0.05) : Math.max(0.58, baseRoofRearFrac - 0.02)) - cabinRearAngleDelta * 0.62;
+    const rawRearFrac = (isStreamliner ? baseRoofRearFrac : isHatch ? Math.min(0.84, baseRoofRearFrac) : is4Seat ? Math.min(0.80, baseRoofRearFrac + 0.05) : Math.max(0.58, baseRoofRearFrac - 0.02)) - cabinRearAngleDelta * 0.62;
     let effRoofFrontFrac = Math.max(0.08, Math.min(0.62, rawFrontFrac));
     let effRoofRearFrac = Math.max(0.38, Math.min(0.94, rawRearFrac));
     if (effRoofRearFrac - effRoofFrontFrac < 0.14) {
@@ -2876,11 +2897,13 @@
     const roofFrontZ = glassFrontZ + (glassRearZ - glassFrontZ) * effRoofFrontFrac;
     const roofRearZ = glassFrontZ + (glassRearZ - glassFrontZ) * effRoofRearFrac;
     const roofMidZ = (roofFrontZ + roofRearZ) * 0.5;
-    const baseRoofRearY = is911
-      ? (is4Seat ? roofPeakY - 0.032 : roofPeakY - 0.052)
-      : isMidWedge
-        ? roofPeakY - 0.022
-        : roofPeakY - 0.013;
+    const baseRoofRearY = isStreamliner
+      ? roofPeakY - 0.068
+      : is911
+        ? (is4Seat ? roofPeakY - 0.032 : roofPeakY - 0.052)
+        : isMidWedge
+          ? roofPeakY - 0.022
+          : roofPeakY - 0.013;
 
     // Parametric surface builder (smooth compound curves with exact averaged normals)
     const buildParametricSurface = (segU, segV, evalFn, flipWinding) => {
@@ -3078,19 +3101,19 @@
 
     const botHalfMid = Math.min(wid * 0.40, sampleGeoHalfW(bodyGeo, roofMidZ, cabinBaseY - 0.02, cabinBaseY + 0.16) - 0.015);
     const botHalfFront = botHalfMid * (isMidWedge ? 0.94 : 0.96);
-    const botHalfRear = botHalfMid * (is911 ? 0.94 : isMidWedge ? 0.93 : 0.965);
-    const tumbleRatio = Math.max(0.56, Math.min(0.95, (isMidWedge ? 0.74 : is911 ? 0.76 : isHatch ? 0.84 : isSedan ? 0.83 : 0.78) + cabinTumbleDelta));
+    const botHalfRear = botHalfMid * (isStreamliner ? 0.92 : is911 ? 0.94 : isMidWedge ? 0.93 : 0.965);
+    const tumbleRatio = Math.max(0.56, Math.min(0.95, (isStreamliner ? 0.76 : isMidWedge ? 0.74 : is911 ? 0.76 : isHatch ? 0.84 : isSedan ? 0.83 : 0.78) + cabinTumbleDelta));
     const topHalfFront = botHalfFront * tumbleRatio;
     const topHalfMid = botHalfMid * (tumbleRatio + 0.008);
-    const topHalfRear = botHalfRear * (is911 ? tumbleRatio - 0.015 : tumbleRatio - 0.004);
+    const topHalfRear = botHalfRear * (isStreamliner ? tumbleRatio - 0.024 : is911 ? tumbleRatio - 0.015 : tumbleRatio - 0.004);
 
-    const cowlBow = isMidWedge ? 0.075 : is911 ? 0.068 : 0.058;
-    const frontHeaderBow = isMidWedge ? 0.050 : 0.040;
-    const rearHeaderBow = is911 ? 0.048 : 0.036;
-    const rearDeckBow = is911 ? 0.058 : 0.042;
-    const roofCrown = is911 ? 0.036 : isHatch ? 0.026 : isSedan ? 0.028 : 0.032;
+    const cowlBow = isStreamliner ? 0.078 : isMidWedge ? 0.075 : is911 ? 0.068 : 0.058;
+    const frontHeaderBow = isStreamliner ? 0.052 : isMidWedge ? 0.050 : 0.040;
+    const rearHeaderBow = isStreamliner ? 0.058 : is911 ? 0.048 : 0.036;
+    const rearDeckBow = isStreamliner ? 0.072 : is911 ? 0.058 : 0.042;
+    const roofCrown = isStreamliner ? 0.042 : is911 ? 0.036 : isHatch ? 0.026 : isSedan ? 0.028 : 0.032;
     const hasDoubleBubble = id === 'm4' || id === 'gt3' || id === 'rx7' || id === 'exige' || id === 'huracan';
-    const tumbleBulge = isSedan || isHatch ? 0.010 : 0.014;
+    const tumbleBulge = isStreamliner ? 0.018 : isSedan || isHatch ? 0.010 : 0.014;
 
     const aBaseY = sampleGeoTopY(bodyGeo, glassFrontZ, 0.18) - 0.028;
     const midBeltY = sampleGeoTopY(bodyGeo, roofMidZ, 0.22) - 0.022;
@@ -3107,10 +3130,11 @@
     const qBez = (a, b, c, t) => (1 - t) * (1 - t) * a + 2 * (1 - t) * t * b + t * t * c;
 
     // C1 tangent-continuous quadratic Bezier corner fillets at A-pillar<->Roof and C-pillar<->Roof intersections
-    const kF = Math.max(0, Math.min(1, cabinFrontCurveDelta / 0.14));
-    const kR = Math.max(0, Math.min(1, cabinRearCurveDelta / 0.14));
-    const filletF = 0.56 * kF;
-    const filletR = 0.56 * kR;
+    const filletDenom = isStreamliner ? 0.28 : 0.14;
+    const kF = Math.max(0, Math.min(1, cabinFrontCurveDelta / filletDenom));
+    const kR = Math.max(0, Math.min(1, cabinRearCurveDelta / filletDenom));
+    const filletF = (isStreamliner ? 0.78 : 0.56) * kF;
+    const filletR = (isStreamliner ? 0.86 : 0.56) * kR;
     const roofMidRailY = 0.25 * roofRearY + 0.50 * (roofMidY + 0.010) + 0.25 * roofFrontY;
     const qAZ = roofFrontZ + (glassFrontZ - roofFrontZ) * filletF;
     const qAY = roofFrontY + (aBaseY - roofFrontY) * filletF;
@@ -4364,7 +4388,9 @@
     const skirtFrontZ = frontZ - wheelRadius - 0.05;
     const skirtLen = Math.max(0.85, skirtFrontZ - skirtBackZ);
     const skirtMidZ = (skirtBackZ + skirtFrontZ) * 0.5;
-    const skirtMat = isStandard ? bodyMat : carbonMat;
+    const skirtMat = isStreamliner && !isGhost
+      ? new THREE.MeshStandardMaterial({ color: 0x1e2530, metalness: 0.28, roughness: 0.42 })
+      : (isStandard ? bodyMat : carbonMat);
     const skirtY = isStandard ? 0.23 : 0.19;
     const bodySideX = sampleGeoHalfW(bodyGeo, skirtMidZ, 0.16, 0.46);
     const skirtW = isExtreme ? 0.17 : 0.145;
