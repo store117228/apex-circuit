@@ -1175,17 +1175,20 @@
     const PLATE_MODELS = {
       gtr: 'NISSAN GT-R', m4: 'BMW M4 GT', a45: 'AMG A45 S', gt3: '911 GT3 RS', huracan: 'V10 CORSA',
       hellcat: 'HELLFIRE V8', boss_v8: 'BOSS 5.0 V8', rx7: 'MAZDA RX-7', exige: 'LOTUS EXIGE',
-      avante_n: 'AVANTE N', wrx: 'WRX STI', s2k: 'HONDA S2000', gt86: 'TOYOTA GT86', mx5: 'MAZDA MX-5'
+      avante_n: 'AVANTE N', wrx: 'WRX STI', s2k: 'HONDA S2000', gt86: 'TOYOTA GT86', mx5: 'MAZDA MX-5',
+      ioniq6n: 'IONIQ 6 N'
     };
     const KR_PLATES = {
       gtr: '35우 0350', m4: '82무 4000', a45: '45어 0421', gt3: '91포 0911', huracan: '10라 6450',
       hellcat: '88하 0750', boss_v8: '50머 0302', rx7: '07로 1300', exige: '35로 0390',
-      avante_n: '28아 0280', wrx: '55스 0298', s2k: '20혼 9000', gt86: '86도 0086', mx5: '05마 0225'
+      avante_n: '28아 0280', wrx: '55스 0298', s2k: '20혼 9000', gt86: '86도 0086', mx5: '05마 0225',
+      ioniq6n: '06이 0650'
     };
     const EU_PLATES = {
       gtr: ['JP', 'R35 · NSM'], m4: ['D', 'M · GT 826'], a45: ['D', 'LB · A45S'], gt3: ['D', 'S · GT 911'], huracan: ['I', 'BO · V10'],
       hellcat: ['US', 'SRT · 750'], boss_v8: ['US', 'BOS · 302'], rx7: ['JP', 'FD3 · 13B'], exige: ['GB', 'LT · V6S'],
-      avante_n: ['KR', 'N · 280T'], wrx: ['JP', 'STI · 555'], s2k: ['JP', 'AP1 · 9K'], gt86: ['JP', 'ZN6 · 86'], mx5: ['JP', 'ND2 · MX5']
+      avante_n: ['KR', 'N · 280T'], wrx: ['JP', 'STI · 555'], s2k: ['JP', 'AP1 · 9K'], gt86: ['JP', 'ZN6 · 86'], mx5: ['JP', 'ND2 · MX5'],
+      ioniq6n: ['KR', 'N · 6EV']
     };
 
     // Brushed metallic aluminum plate base + crisp outer border
@@ -1263,6 +1266,108 @@
     tex.encoding = THREE.sRGBEncoding;
     applyCrispTexture(tex);
     _licensePlateTexCache[key] = tex;
+    return tex;
+  }
+
+  let _hyundaiHTex = null;
+  function getHyundaiHEmblemTexture() {
+    if (_hyundaiHTex) return _hyundaiHTex;
+    const c = document.createElement('canvas');
+    c.width = 160;
+    c.height = 80;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 160, 80);
+
+    // Subtle dark drop shadow behind chrome oval for crisp readability against Performance Blue Pearl
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 2;
+
+    const grad = ctx.createLinearGradient(0, 8, 0, 72);
+    grad.addColorStop(0, '#f8fafc');
+    grad.addColorStop(0.45, '#cbd5e1');
+    grad.addColorStop(0.55, '#e2e8f0');
+    grad.addColorStop(1, '#64748b');
+
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.ellipse(80, 40, 68, 30, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Stylized slanted Hyundai 'H'
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(56, 17);
+    ctx.lineTo(44, 63);
+    ctx.moveTo(116, 17);
+    ctx.lineTo(104, 63);
+    ctx.moveTo(50, 42);
+    ctx.lineTo(110, 38);
+    ctx.stroke();
+    ctx.restore();
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    applyCrispTexture(tex);
+    tex._sharedCache = true;
+    _hyundaiHTex = tex;
+    return tex;
+  }
+
+  let _nBadgeTex = null;
+  function getNBadgeTexture() {
+    if (_nBadgeTex) return _nBadgeTex;
+    const c = document.createElement('canvas');
+    c.width = 160;
+    c.height = 80;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 160, 80);
+
+    // Subtle dark backing outline for crisp legibility
+    ctx.save();
+    ctx.transform(1, 0, -0.22, 1, 14, 0);
+
+    // Bold motorsport N red slash accent (left/bottom-left dynamic stroke)
+    ctx.fillStyle = '#e11d48';
+    ctx.beginPath();
+    ctx.moveTo(26, 66);
+    ctx.lineTo(46, 16);
+    ctx.lineTo(64, 16);
+    ctx.lineTo(44, 66);
+    ctx.closePath();
+    ctx.fill();
+
+    // White stylized 'N' body
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 4;
+    ctx.lineJoin = 'round';
+
+    ctx.beginPath();
+    ctx.moveTo(52, 66);
+    ctx.lineTo(68, 16);
+    ctx.lineTo(88, 16);
+    ctx.lineTo(102, 46);
+    ctx.lineTo(114, 16);
+    ctx.lineTo(132, 16);
+    ctx.lineTo(116, 66);
+    ctx.lineTo(96, 66);
+    ctx.lineTo(82, 36);
+    ctx.lineTo(70, 66);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fill();
+    ctx.restore();
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    applyCrispTexture(tex);
+    tex._sharedCache = true;
+    _nBadgeTex = tex;
     return tex;
   }
 
@@ -2379,14 +2484,22 @@
       avante_n: { shape: 'wedge', xIn: 0.16, xOut: 0.400, yBot: 0.44, yTop: 0.55, riseOut: 0.018 },
       mx5:      { shape: 'cat',   xIn: 0.18, xOut: 0.395, yBot: 0.41, yTop: 0.52, riseOut: 0.018 },
       gt86:     { shape: 'cat',   xIn: 0.18, xOut: 0.400, yBot: 0.41, yTop: 0.53, riseOut: 0.020 },
-      s2k:      { shape: 'rect',  xIn: 0.17, xOut: 0.395, yBot: 0.42, yTop: 0.53, riseOut: 0.014 }
+      s2k:      { shape: 'rect',  xIn: 0.17, xOut: 0.395, yBot: 0.42, yTop: 0.53, riseOut: 0.014 },
+      ioniq6n:  { shape: 'slit',  xIn: 0.145, xOut: 0.410, yBot: 0.468, yTop: 0.520, riseOut: 0.020 }
     };
     const hs = hlSpecMap[id] || hlSpecMap.gtr;
     const hlYOff = noseTipShiftY * 0.55 + heightDelta * 0.26 + hoodHeightDelta * 0.78;
     const yBotAdj = Math.max(0.29, Math.min(hoodTopY - 0.12, hs.yBot + hlYOff));
-    const yTopAdj = Math.max(yBotAdj + 0.092, Math.min(hoodTopY - 0.02, hs.yTop + hlYOff));
+    const minHlH = id === 'ioniq6n' ? 0.052 : 0.092;
+    const yTopAdj = Math.max(yBotAdj + minHlH, Math.min(hoodTopY - 0.02, hs.yTop + hlYOff));
 
     const evalHlVBounds = (u) => {
+      if (hs.shape === 'slit') {
+        // Razor-thin aggressive EV slit-eye sweeping subtly upward toward the fender corner
+        const tilt = 0.06 * u;
+        const taper = 0.10 * Math.pow(Math.abs(u - 0.5) * 2, 3);
+        return [0.16 + taper + tilt * 0.4, 0.84 - taper + tilt * 0.4];
+      }
       if (hs.shape === 'oval') {
         const du = (u - 0.5) * 2;
         const span = Math.sqrt(Math.max(0.08, 1 - du * du * 0.84));
@@ -2414,6 +2527,7 @@
       rx7:      { full: true,  shape: 'bar',    xIn: 0.000, xOut: 0.420, halfH: 0.066, yOff: -0.106 },
       exige:    { full: false, shape: 'oval',   xIn: 0.155, xOut: 0.415, halfH: 0.068, yOff: -0.098 },
       avante_n: { full: true,  shape: 'hbar',   xIn: 0.000, xOut: 0.425, halfH: 0.072, yOff: -0.108 },
+      ioniq6n:  { full: true,  shape: 'bar',    xIn: 0.000, xOut: 0.425, halfH: 0.042, yOff: -0.100 },
       wrx:      { full: false, shape: 'cat',    xIn: 0.155, xOut: 0.415, halfH: 0.072, yOff: -0.108 },
       s2k:      { full: false, shape: 'cat',    xIn: 0.155, xOut: 0.415, halfH: 0.064, yOff: -0.102 },
       gt86:     { full: false, shape: 'blade',  xIn: 0.155, xOut: 0.415, halfH: 0.068, yOff: -0.102 },
@@ -3017,6 +3131,7 @@
     const roofStyleOpt = style.roofStyle || 'auto';
     const defaultCarbonRoof =
       id === 'gt3' || id === 'm4' || id === 'gt86' || id === 'avante_n' || id === 'rx7';
+    const defaultBlackRoof = id === 'ioniq6n';
     const useCarbonRoof =
       roofStyleOpt === 'carbon' || (roofStyleOpt === 'auto' && defaultCarbonRoof);
     const roofColorHex =
@@ -3050,7 +3165,7 @@
               envMapIntensity: 1.45
             });
       }
-    } else if (roofStyleOpt === 'black' || roofStyleOpt === 'custom') {
+    } else if (roofStyleOpt === 'black' || roofStyleOpt === 'custom' || (roofStyleOpt === 'auto' && defaultBlackRoof)) {
       if (isGhost) {
         roofFinalMat = bodyMat;
       } else if (isDefaultDarkRoof) {
@@ -3814,7 +3929,7 @@
       }
 
       if (!isGhost) {
-        const archMat = id === 'gtr' || id === 'avante_n' ? glossBlackMat : bodyMat;
+        const archMat = id === 'gtr' || id === 'avante_n' || id === 'ioniq6n' ? glossBlackMat : bodyMat;
         const cPillarMat = bodyMat;
 
         [-1, 1].forEach((side) => {
@@ -4364,7 +4479,7 @@
     const skirtFrontZ = frontZ - wheelRadius - 0.05;
     const skirtLen = Math.max(0.85, skirtFrontZ - skirtBackZ);
     const skirtMidZ = (skirtBackZ + skirtFrontZ) * 0.5;
-    const skirtMat = isStandard ? bodyMat : carbonMat;
+    const skirtMat = isStandard ? bodyMat : id === 'ioniq6n' ? glossBlackMat : carbonMat;
     const skirtY = isStandard ? 0.23 : 0.19;
     const bodySideX = sampleGeoHalfW(bodyGeo, skirtMidZ, 0.16, 0.46);
     const skirtW = isExtreme ? 0.17 : 0.145;
@@ -4379,8 +4494,9 @@
 
     if (!isGhost) {
       [-1, 1].forEach((side) => {
+        const skirtH = id === 'ioniq6n' ? 0.098 : (isStandard ? 0.082 : 0.068);
         const skirt = new THREE.Mesh(
-          new THREE.BoxGeometry(skirtW, isStandard ? 0.082 : 0.068, skirtLen),
+          new THREE.BoxGeometry(skirtW, skirtH, skirtLen),
           skirtMat
         );
         skirt.position.set(side * skirtCenterX, skirtY, skirtMidZ);
@@ -4419,7 +4535,11 @@
         const shellGeo = new THREE.SphereGeometry(0.066, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.54);
         shellGeo.rotateX(Math.PI * 0.5); // Dome faces +Z (front); open rim terminates cleanly at z = -0.0087m
         shellGeo.scale(1.26, 0.64, 1.05);
-        const mirShellMat = id === 'gtr' ? new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.35, roughness: 0.24 }) : bodyMat;
+        const mirShellMat = id === 'gtr'
+          ? new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.35, roughness: 0.24 })
+          : id === 'ioniq6n'
+            ? glossBlackMat
+            : bodyMat;
         const shellMesh = new THREE.Mesh(shellGeo, mirShellMat);
         shellMesh.castShadow = true;
         mirGrp.add(shellMesh);
@@ -5006,6 +5126,31 @@
             addSurfProjector(0.66, 0.58, 0.64, false);
             addSurfDrl([[0.10, 0.25], [0.46, 0.24], [0.86, 0.35], [0.90, 0.70]], 0.0048, 0.0042, hlDrlMat, 0.011);
             addSurfDrl([[0.82, 0.72], [0.90, 0.76]], 0.0042, 0.0038, amberLightMat, 0.010);
+          } else if (id === 'ioniq6n') {
+            // Hyundai IONIQ 6 N: sharp slit-eye housing with EXACTLY 4 distinct, bright, well-separated ice-white LED blocks per side
+            const ledBlockW = 0.062;
+            const ledBlockH = 0.017;
+            const ledBlockD = 0.008;
+            [0.18, 0.39, 0.61, 0.82].forEach((pu) => {
+              const pv = 0.50 + (pu - 0.5) * 0.06;
+              const pBack = evalHlOuter(pu, pv, 0.008);
+              const pLed = evalHlOuter(pu, pv, 0.012);
+              const bezel = new THREE.Mesh(
+                new THREE.BoxGeometry(ledBlockW + 0.012, ledBlockH + 0.008, 0.006),
+                glossBlackMat
+              );
+              bezel.position.copy(pBack);
+              bezel.rotation.y = side * (0.10 + pu * 0.12);
+              const ledBlock = new THREE.Mesh(
+                new THREE.BoxGeometry(ledBlockW, ledBlockH, ledBlockD),
+                hlCoreLedMat
+              );
+              ledBlock.position.copy(pLed);
+              ledBlock.rotation.y = side * (0.10 + pu * 0.12);
+              bodyTilt.add(bezel, ledBlock);
+            });
+            // Subtle thin chrome lower slit edge framing the 4 pixel LEDs
+            addSurfDrl([[0.09, 0.22], [0.91, 0.28]], 0.0020, 0.0018, hlChromeMat, 0.007);
           } else if (id === 'wrx') {
             addSurfProjector(0.54, 0.52, 0.80, false);
             addSurfDrl(
@@ -5204,10 +5349,22 @@
     const diffHScale = Math.max(0.45, Math.min(1.65, style.diffuserHeight !== undefined ? Number(style.diffuserHeight) : diffScaleLegacy));
     const diffDScale = Math.max(0.50, Math.min(1.55, style.diffuserDepth !== undefined ? Number(style.diffuserDepth) : diffScaleLegacy));
     const showDiffuser = diffWScale > 0.05;
-    const diffW = wid * (isStandard ? 0.78 : isExtreme ? 0.90 : 0.86) * Math.max(0.35, diffWScale);
-    const diffH = (isStandard ? 0.12 : isExtreme ? 0.17 : 0.145) * diffHScale;
-    const diffD = (isExtreme ? 0.38 : isStandard ? 0.24 : 0.30) * diffDScale;
-    const diffCenterY = 0.20 + Math.min(0.06, (diffH - 0.12) * 0.28);
+    const isI6nDiff = id === 'ioniq6n';
+    const i6RearHalfW = isI6nDiff
+      ? Math.min(wid * 0.43, sampleGeoHalfW(bodyGeo, rearValenceZ + 0.18, 0.18, 0.36) + 0.008)
+      : 0;
+    const diffW = isI6nDiff
+      ? i6RearHalfW * 1.88
+      : wid * (isStandard ? 0.78 : isExtreme ? 0.90 : 0.86) * Math.max(0.35, diffWScale);
+    const diffH = isI6nDiff
+      ? 0.115
+      : (isStandard ? 0.12 : isExtreme ? 0.17 : 0.145) * diffHScale;
+    const diffD = isI6nDiff
+      ? 0.16
+      : (isExtreme ? 0.38 : isStandard ? 0.24 : 0.30) * diffDScale;
+    const diffCenterY = isI6nDiff
+      ? 0.215
+      : 0.20 + Math.min(0.06, (diffH - 0.12) * 0.28);
 
     const diffColOpt = style.diffuserColor || '#151922';
     const diffuserMat = isGhost
@@ -5224,38 +5381,57 @@
     if (!isGhost && showDiffuser) {
       // 1) Recessed diffuser tunnel tray anchored into rear lower bumper (custom diffuserColor!)
       const diffTray = new THREE.Mesh(new THREE.BoxGeometry(diffW, diffH, diffD), diffuserMat);
-      diffTray.position.set(0, diffCenterY, rearValenceZ + diffD * 0.38);
-      diffTray.rotation.x = 0.12;
+      diffTray.position.set(0, diffCenterY, isI6nDiff ? rearValenceZ + diffD * 0.56 : rearValenceZ + diffD * 0.38);
+      diffTray.rotation.x = isI6nDiff ? 0.06 : 0.12;
       bodyTilt.add(diffTray);
 
       // 2) Upper sculpted surround trim bar framing the diffuser opening & exhaust ports
-      const diffArch = new THREE.Mesh(new THREE.BoxGeometry(diffW + 0.06 * Math.min(1.1, diffWScale), 0.036 * Math.min(1.25, diffHScale), 0.12 * Math.min(1.2, diffDScale)), diffuserMat);
-      diffArch.position.set(0, diffCenterY + diffH * 0.54, rearValenceZ + 0.015);
+      const diffArch = new THREE.Mesh(
+        new THREE.BoxGeometry(
+          isI6nDiff ? diffW + 0.012 : diffW + 0.06 * Math.min(1.1, diffWScale),
+          isI6nDiff ? 0.026 : 0.036 * Math.min(1.25, diffHScale),
+          isI6nDiff ? 0.045 : 0.12 * Math.min(1.2, diffDScale)
+        ),
+        diffuserMat
+      );
+      diffArch.position.set(0, diffCenterY + diffH * 0.54, isI6nDiff ? rearValenceZ + 0.026 : rearValenceZ + 0.015);
       bodyTilt.add(diffArch);
 
       // 3) Sloped aerodynamic vertical strake fins scaled cleanly with diffuserWidth / diffuserHeight / diffuserDepth
-      const finFracs = isExtreme
-        ? [-0.36, -0.22, -0.08, 0.08, 0.22, 0.36]
-        : isStandard
-          ? (id === 'avante_n' || id === 'wrx' ? [-0.24, -0.08, 0.08, 0.24] : [-0.18, 0.18])
-          : [-0.32, -0.12, 0.12, 0.32];
-      const finH = (isExtreme ? 0.17 : isStandard ? 0.105 : 0.14) * diffHScale;
-      const finD = (isExtreme ? 0.36 : isStandard ? 0.22 : 0.30) * diffDScale;
+      const finFracs = isI6nDiff
+        ? [-0.30, -0.18, -0.06, 0.06, 0.18, 0.30]
+        : isExtreme
+          ? [-0.36, -0.22, -0.08, 0.08, 0.22, 0.36]
+          : isStandard
+            ? (id === 'avante_n' || id === 'wrx' ? [-0.24, -0.08, 0.08, 0.24] : [-0.18, 0.18])
+            : [-0.32, -0.12, 0.12, 0.32];
+      const finH = isI6nDiff ? 0.098 : (isExtreme ? 0.17 : isStandard ? 0.105 : 0.14) * diffHScale;
+      const finD = isI6nDiff ? 0.115 : (isExtreme ? 0.36 : isStandard ? 0.22 : 0.30) * diffDScale;
       finFracs.forEach((frac) => {
-        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.026, finH, finD), diffuserMat);
-        fin.position.set(wid * frac * Math.max(0.35, diffWScale), diffCenterY - 0.005, rearValenceZ + finD * 0.28 - 0.03 * diffDScale);
-        fin.rotation.x = 0.20;
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(isI6nDiff ? 0.018 : 0.026, finH, finD), diffuserMat);
+        const finX = isI6nDiff ? diffW * 1.15 * frac : wid * frac * Math.max(0.35, diffWScale);
+        const finZ = isI6nDiff ? rearValenceZ + finD * 0.50 : rearValenceZ + finD * 0.28 - 0.03 * diffDScale;
+        fin.position.set(finX, diffCenterY - (isI6nDiff ? 0.008 : 0.005), finZ);
+        fin.rotation.x = isI6nDiff ? 0.10 : 0.20;
         bodyTilt.add(fin);
       });
 
       // 4) Left & right rear bumper corner aero spats
-      const spatW = 0.11 * Math.min(1.15, Math.max(0.65, diffWScale));
+      const spatW = isI6nDiff ? 0.048 : 0.11 * Math.min(1.15, Math.max(0.65, diffWScale));
       [-1, 1].forEach((side) => {
         const spat = new THREE.Mesh(
-          new THREE.BoxGeometry(spatW, (isExtreme ? 0.13 : 0.095) * Math.min(1.35, diffHScale), 0.20 * Math.min(1.25, diffDScale)),
+          new THREE.BoxGeometry(
+            spatW,
+            isI6nDiff ? 0.095 : (isExtreme ? 0.13 : 0.095) * Math.min(1.35, diffHScale),
+            isI6nDiff ? 0.085 : 0.20 * Math.min(1.25, diffDScale)
+          ),
           diffColOpt === 'body' ? bodyMat : (isStandard && !style.diffuserColor ? bodyMat : diffuserMat)
         );
-        spat.position.set(side * (diffW * 0.5 + spatW * 0.36), diffCenterY, rearValenceZ + 0.08);
+        spat.position.set(
+          side * (isI6nDiff ? diffW * 0.5 - spatW * 0.3 : diffW * 0.5 + spatW * 0.36),
+          diffCenterY,
+          isI6nDiff ? rearValenceZ + 0.052 : rearValenceZ + 0.08
+        );
         bodyTilt.add(spat);
       });
 
@@ -5324,7 +5500,7 @@
         embY = (tlYBot + plateZoneHi) * 0.5;
         embR = 0.021;
       }
-      if (embY !== null) {
+      if (embY !== null && id !== 'ioniq6n') {
         const embPt = projectPointOntoRear(0, embY);
         const emblemRing = new THREE.Mesh(new THREE.CylinderGeometry(embR, embR * 1.05, 0.010, 20), rimMat);
         emblemRing.rotation.x = Math.PI * 0.5;
@@ -5336,7 +5512,7 @@
       }
 
       // Aerodynamic Roof Sharkfin Antenna on modern coupes, sedans & hatchbacks
-      if (!isRoadster && (id === 'gtr' || id === 'm4' || id === 'a45' || id === 'avante_n' || id === 'wrx' || id === 'gt86' || id === 'hellcat')) {
+      if (!isRoadster && (id === 'gtr' || id === 'm4' || id === 'a45' || id === 'avante_n' || id === 'ioniq6n' || id === 'wrx' || id === 'gt86' || id === 'hellcat')) {
         const antV = id === 'a45' ? 0.24 : 0.14;
         const antPt = evalRoofSurface(0.5, antV, 0.006);
         const antProf = [
@@ -5355,7 +5531,7 @@
     // V25.5 Hybrid Bold-Silhouette + Deep-Carved 3D Optical Taillight Assemblies (All 13 Real Cars!)
     // Combines v25.3's unmistakable bold real-car silhouettes with real -9.0cm carved 3D optical chambers,
     // stepped chrome reflectors, multi-depth LED light-guides, and crystal-clear flush outer lens covers!
-    const tlTint = style.taillightTint || (id === 'rx7' || id === 'hellcat' ? 'smoke' : 'ruby');
+    const tlTint = style.taillightTint || (id === 'rx7' || id === 'hellcat' || id === 'ioniq6n' ? 'smoke' : 'ruby');
     const isSmokeTl = tlTint === 'smoke';
     const isClearTl = tlTint === 'clear';
 
@@ -5641,6 +5817,18 @@
           if (!isGhost) {
             addSurfRearTube([[0.11, 0.72], [0.20, 0.72]], 0.0044, tlReverseMat, -0.010, false);
             addSurfRearTube([[0.80, 0.72], [0.89, 0.72]], 0.0044, tlReverseMat, -0.010, false);
+          }
+        } else if (id === 'ioniq6n') {
+          // Hyundai IONIQ 6 N: sleek full-width Parametric Pixel taillight bar (outer corner pixel blocks + center dotted pixel array)
+          [0.04, 0.075, 0.11, 0.145, 0.855, 0.89, 0.925, 0.96].forEach((pu) => {
+            addSurfRearBlade(pu, 0.52, 0.036, 0.030, 0, brakeLightMat, -0.011, false);
+          });
+          for (let i = 0; i < 11; i++) {
+            const pu = 0.21 + (i / 10) * 0.58;
+            addSurfRearBlade(pu, 0.52, 0.024, 0.015, 0, brakeLightMat, -0.010, false);
+          }
+          if (!isGhost) {
+            addSurfRearTube([[0.03, 0.20], [0.97, 0.20]], 0.0028, tlChromeMat, -0.007, false);
           }
         } else if (id === 'wrx') {
           addSurfRearTube([[0.16, 0.78], [0.76, 0.78], [0.88, 0.52], [0.76, 0.24], [0.16, 0.24]], 0.0074, brakeLightMat, -0.011, false);
@@ -6236,10 +6424,13 @@
         bodyTilt.add(stab);
       });
     } else {
-      const wingH = Math.max(0.06, (wStyle === 'swan' ? 0.32 : 0.24) * wingScale + wingPosY);
+      const isI6nWing = id === 'ioniq6n';
+      const wingH = Math.max(0.06, (wStyle === 'swan' ? (isI6nWing ? 0.24 : 0.32) : 0.24) * wingScale + wingPosY);
       const wingTopY = pylonDeckY + wingH;
       const wingBladeZ = pylonZ - 0.08;
-      const wingW = wid * 0.94 * Math.min(1.24, 0.38 + 0.62 * wingScale);
+      const wingW = isI6nWing
+        ? wid * 0.80
+        : wid * 0.94 * Math.min(1.24, 0.38 + 0.62 * wingScale);
       const pylonX = Math.min(0.38, wingW * 0.28);
       const pylonDepth = 0.19 * Math.max(0.55, Math.min(1.20, 0.45 + 0.55 * wingScale));
       const pylonGeo = new THREE.BoxGeometry(0.044 * Math.max(0.65, Math.min(1.15, wingScale)), wingH + 0.09, pylonDepth);
@@ -6254,17 +6445,26 @@
         pylonR.position.z = pylonZ - 0.03;
       }
 
-      const wingBladeChord = 0.34 * Math.max(0.42, Math.min(1.30, wingScale));
+      const wingBladeChord = (isI6nWing ? 0.30 : 0.34) * Math.max(0.42, Math.min(1.30, wingScale));
       const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(wingW, 0.040 * Math.max(0.65, Math.min(1.18, wingScale)), wingBladeChord), carbonMat);
       wingBlade.position.set(0, wingTopY, wingBladeZ);
       wingBlade.rotation.x = -0.10;
       wingBlade.castShadow = !isGhost;
 
-      const epGeo = new THREE.BoxGeometry(0.032, Math.max(0.055, 0.17 * wingScale), 0.40 * Math.max(0.50, Math.min(1.26, 0.38 + 0.62 * wingScale)));
-      const epL = new THREE.Mesh(epGeo, bodyMat);
-      epL.position.set(wingW * 0.5, wingTopY - 0.01, wingBladeZ);
-      const epR = new THREE.Mesh(epGeo, bodyMat);
-      epR.position.set(-wingW * 0.5, wingTopY - 0.01, wingBladeZ);
+      const epW = isI6nWing ? 0.024 : 0.032;
+      const epH = isI6nWing ? 0.115 : Math.max(0.055, 0.17 * wingScale);
+      const epD = isI6nWing ? 0.34 : 0.40 * Math.max(0.50, Math.min(1.26, 0.38 + 0.62 * wingScale));
+      const epGeo = new THREE.BoxGeometry(epW, epH, epD);
+      const epMat = isI6nWing ? glossBlackMat : bodyMat;
+      const epX = isI6nWing ? wingW * 0.5 - epW * 0.35 : wingW * 0.5;
+      const epL = new THREE.Mesh(epGeo, epMat);
+      epL.position.set(epX, wingTopY - 0.008, wingBladeZ);
+      const epR = new THREE.Mesh(epGeo, epMat);
+      epR.position.set(-epX, wingTopY - 0.008, wingBladeZ);
+      if (isI6nWing) {
+        epL.rotation.x = -0.10;
+        epR.rotation.x = -0.10;
+      }
       bodyTilt.add(pylonL, pylonR, wingBlade, epL, epR);
       aeroWingKind = 'wing';
       aeroWingHalfW = wingW * 0.505;
@@ -6349,6 +6549,110 @@
           sRed.position.set(side * (skirtCenterX + skirtW * 0.5), skirtY, skirtMidZ);
           bodyTilt.add(sRed);
         });
+      } else if (id === 'ioniq6n') {
+        // Hyundai IONIQ 6 N: 3-side gloss-black lower cladding + N red pinstripe + flush Hyundai H & N badges
+        // 1) Front carbon/gloss-black splitter edge + crisp thin N red line across the lower front lip
+        const i6LipY = hasFrontSplitter ? splitterY - 0.004 : frontBumperBotY + 0.010;
+        const fRedPts = [];
+        for (let i = 0; i <= 14; i++) {
+          const s = (i / 14) * 2 - 1;
+          const fx = s * wid * 0.435;
+          if (hasFrontSplitter) {
+            const xN = Math.min(1.0, Math.abs(fx) / Math.max(0.4, wid * 0.455));
+            const cTuck = 0.014 * Math.pow(Math.abs(s), 4);
+            fRedPts.push(new THREE.Vector3(fx, i6LipY, frontValenceZ + spFrontLead + 0.007 - noseSweep * 0.90 * xN * xN - cTuck));
+          } else {
+            const hit = projectPointOntoFront(fx, i6LipY);
+            fRedPts.push(new THREE.Vector3(hit.x, hit.y, hit.z + 0.007));
+          }
+        }
+        addCurvedTube(fRedPts, 0.0072, 18, 6, redTrimMat);
+
+        // Crisp gloss-black EV lower bumper band across the front nose
+        const i6BandPts = [];
+        for (let i = 0; i <= 12; i++) {
+          const s = (i / 12) * 2 - 1;
+          const bx = s * wid * 0.415;
+          const hit = projectPointOntoFront(bx, frontBumperBotY + 0.068);
+          i6BandPts.push(new THREE.Vector3(hit.x, hit.y, hit.z + 0.005));
+        }
+        addCurvedTube(i6BandPts, 0.013, 16, 6, glossBlackMat);
+
+        // 2) Side thick gloss-black rocker skirt cladding + continuous N red horizontal stripe between wheel arches
+        [-1, 1].forEach((side) => {
+          const sClad = new THREE.Mesh(new THREE.BoxGeometry(skirtW + 0.012, 0.052, skirtLen + 0.02), glossBlackMat);
+          sClad.position.set(side * (skirtCenterX + 0.004), skirtY + 0.042, skirtMidZ);
+          const sRed = new THREE.Mesh(new THREE.BoxGeometry(0.020, 0.015, skirtLen + 0.015), redTrimMat);
+          sRed.position.set(side * (skirtCenterX + skirtW * 0.5 + 0.009), skirtY - 0.004, skirtMidZ);
+          bodyTilt.add(sClad, sRed);
+        });
+
+        // 3) Rear EV gloss-black diffuser trim bar + crisp N red corner accent lines flush on the visible rear diffuser face (ZERO exhaust pipes)
+        if (showDiffuser) {
+          [-1, 1].forEach((side) => {
+            const cornerRed = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.28, 0.016, 0.016), redTrimMat);
+            cornerRed.position.set(side * (diffW * 0.34), diffCenterY + diffH * 0.30, rearValenceZ - 0.004);
+            bodyTilt.add(cornerRed);
+          });
+          const rValBar = new THREE.Mesh(new THREE.BoxGeometry(diffW, 0.024, 0.028), glossBlackMat);
+          rValBar.position.set(0, diffCenterY + diffH * 0.44, rearValenceZ + 0.006);
+          bodyTilt.add(rValBar);
+        }
+
+        // 4) Flush Hyundai oval 'H' emblem & 'N' badge decals (lightweight cached canvas textures)
+        const hTex = getHyundaiHEmblemTexture();
+        const nTex = getNBadgeTexture();
+        if (hTex && nTex) {
+          const hMat = new THREE.MeshStandardMaterial({
+            map: hTex,
+            transparent: true,
+            alphaTest: 0.1,
+            roughness: 0.18,
+            metalness: 0.72,
+            polygonOffset: true,
+            polygonOffsetFactor: -3,
+            polygonOffsetUnits: -3
+          });
+          const nMat = new THREE.MeshStandardMaterial({
+            map: nTex,
+            transparent: true,
+            alphaTest: 0.1,
+            roughness: 0.24,
+            metalness: 0.35,
+            polygonOffset: true,
+            polygonOffsetFactor: -3,
+            polygonOffsetUnits: -3
+          });
+          // Front nose center Hyundai 'H' emblem (above the slit headlights / black bumper band)
+          const fEmbY = Math.min(hoodTopY - 0.024, yTopAdj + 0.044);
+          const fEmbPt = projectPointOntoFront(0, fEmbY);
+          const fEmb = new THREE.Mesh(new THREE.PlaneGeometry(0.118, 0.059), hMat);
+          fEmb.position.set(0, fEmbY, fEmbPt.z + 0.012);
+          fEmb.rotation.x = -0.30;
+          bodyTilt.add(fEmb);
+
+          // Front bumper upper-left 'N' badge (facing +Z, viewer's left = +X)
+          const fNbPt = projectPointOntoFront(wid * 0.20, yBotAdj - 0.040);
+          const fNb = new THREE.Mesh(new THREE.PlaneGeometry(0.088, 0.044), nMat);
+          fNb.position.set(fNbPt.x, fNbPt.y, fNbPt.z + 0.012);
+          fNb.rotation.y = 0.08;
+          bodyTilt.add(fNb);
+
+          // Rear deck center Hyundai 'H' emblem (above full-width pixel taillight bar)
+          const rEmbY = Math.min(deckTopY - 0.022, tlYTop + 0.044);
+          const rEmbPt = projectPointOntoRear(0, rEmbY);
+          const rEmb = new THREE.Mesh(new THREE.PlaneGeometry(0.118, 0.059), hMat);
+          rEmb.position.set(0, rEmbY, rEmbPt.z - 0.012);
+          rEmb.rotation.y = Math.PI;
+          bodyTilt.add(rEmb);
+
+          // Rear taillight panel right side 'N' badge (facing -Z, viewer's right = -X)
+          const rNbPt = projectPointOntoRear(-wid * 0.27, tlCenterY);
+          const rNb = new THREE.Mesh(new THREE.PlaneGeometry(0.084, 0.042), nMat);
+          rNb.position.set(rNbPt.x, rNbPt.y, rNbPt.z - 0.026);
+          rNb.rotation.y = Math.PI;
+          bodyTilt.add(rNb);
+        }
       } else if (id === 'exige') {
         // Lotus Exige V6: sleek aerodynamic teardrop roof snorkel + smooth surface-conforming yellow hood & roof stripe
         addCurvedHoodPanel(0, 0.10, Math.max(glassFrontZ + 0.08, frontNoseZ * 0.34), frontNoseZ - 0.16, yellowStripeMat, 0.0055, 6, 12);

@@ -131,15 +131,15 @@
       fogKind: 'none'
     },
     ioniq6n: {
-      pattern: 'parametric',
-      bgColor: '#192230',
-      shadowColor: '#070b12',
-      meshColor: '#354861',
+      pattern: 'ev_sealed',
+      bgColor: '#0c1017',
+      shadowColor: '#05070b',
+      meshColor: '#1a2230',
       hiColor: '#63a3d8',
-      accent: 'n_red',
-      badgeText: '6N',
+      accent: 'ioniq6n_ev',
+      badgeText: 'N',
       badgeBg: '#e11d48',
-      fogKind: 'horiz_led'
+      fogKind: 'none'
     },
     s2k: {
       pattern: 'honeycomb',
@@ -1083,8 +1083,546 @@
     };
   }
 
+  function drawHyundaiHEmblem(ctx, cx, cy, rx, ry) {
+    ctx.save();
+    // Dark gloss-black oval recess
+    ctx.fillStyle = '#070a0f';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Brushed metallic silver oval ring
+    const ringGrad = ctx.createLinearGradient(cx - rx, cy - ry, cx + rx, cy + ry);
+    ringGrad.addColorStop(0.0, '#e2e8f0');
+    ringGrad.addColorStop(0.45, '#94a3b8');
+    ringGrad.addColorStop(1.0, '#cbd5e1');
+    ctx.strokeStyle = ringGrad;
+    ctx.lineWidth = Math.max(2, ry * 0.22);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx - ctx.lineWidth * 0.45, ry - ctx.lineWidth * 0.45, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Stylized slanted Hyundai 'H'
+    const tilt = rx * 0.14;
+    const hw = rx * 0.48;
+    const hh = ry * 0.56;
+    ctx.strokeStyle = ringGrad;
+    ctx.lineWidth = Math.max(2.2, ry * 0.24);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    // Left vertical slanted leg
+    ctx.moveTo(cx - hw + tilt * 0.6, cy - hh);
+    ctx.lineTo(cx - hw - tilt * 0.6, cy + hh);
+    // Right vertical slanted leg
+    ctx.moveTo(cx + hw + tilt * 0.6, cy - hh);
+    ctx.lineTo(cx + hw - tilt * 0.6, cy + hh);
+    // Curved diagonal crossbar
+    ctx.moveTo(cx - hw + tilt * 0.1, cy + hh * 0.08);
+    ctx.quadraticCurveTo(cx, cy - hh * 0.16, cx + hw - tilt * 0.1, cy - hh * 0.08);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawHyundaiNBadge(ctx, cx, cy, size, darkPlate) {
+    ctx.save();
+    if (darkPlate) {
+      const pw = size * 1.95;
+      const ph = size * 1.15;
+      ctx.fillStyle = 'rgba(7, 10, 15, 0.94)';
+      roundedRectPath(ctx, cx - pw * 0.5, cy - ph * 0.5, pw, ph, 3);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    ctx.translate(cx, cy);
+    // Subtle italic skew mimicking Hyundai N monogram
+    ctx.transform(1, 0, -0.24, 1, 0, 0);
+    // Tiny N crimson slash accent on leading edge
+    ctx.fillStyle = '#e11d48';
+    ctx.fillRect(-size * 0.72, -size * 0.36, size * 0.16, size * 0.72);
+    // Crisp white stylized N
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `900 ${Math.round(size * 0.92)}px "Segoe UI", "Arial Black", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('N', size * 0.08, size * 0.04);
+    ctx.restore();
+  }
+
+  function buildIoniq6nHeadlightBackingTexture(tint) {
+    const W = 512;
+    const H = 256;
+    const isSmoke = tint === 'smoke';
+
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+
+    const e = document.createElement('canvas');
+    e.width = W;
+    e.height = H;
+    const ectx = e.getContext('2d');
+    ectx.fillStyle = '#000000';
+    ectx.fillRect(0, 0, W, H);
+
+    // Deep gloss-black EV housing backdrop
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0.0, '#04060a');
+    bg.addColorStop(0.45, isSmoke ? '#090d16' : '#0f1522');
+    bg.addColorStop(0.65, '#070a10');
+    bg.addColorStop(1.0, '#030508');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Razor-thin slanted slit-eye channel across the housing
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(22, H * 0.44);
+    ctx.lineTo(W - 22, H * 0.24);
+    ctx.lineTo(W - 22, H * 0.62);
+    ctx.lineTo(22, H * 0.78);
+    ctx.closePath();
+
+    const chGrad = ctx.createLinearGradient(0, H * 0.24, 0, H * 0.78);
+    chGrad.addColorStop(0.0, '#141c2b');
+    chGrad.addColorStop(0.45, '#0b1019');
+    chGrad.addColorStop(1.0, '#05070c');
+    ctx.fillStyle = chGrad;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Upper & lower gloss-black aggressive eyelid rim
+    ctx.strokeStyle = '#05070b';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(14, H * 0.40);
+    ctx.lineTo(W - 14, H * 0.20);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(14, H * 0.82);
+    ctx.lineTo(W - 14, H * 0.66);
+    ctx.stroke();
+
+    // EXACTLY 4 crisp, brightly glowing, well-separated ice-white LED pixel blocks
+    const pixelCount = 4;
+    const xStart = 58;
+    const xEnd = W - 58;
+    const totalSpan = xEnd - xStart;
+    const slotW = totalSpan / pixelCount;
+    const pxW = slotW * 0.64; // wide dark gap for unmistakable 4-dot separation
+    const pxH = 44;
+
+    for (let i = 0; i < pixelCount; i++) {
+      const t = (i + 0.5) / pixelCount;
+      const cx = xStart + t * totalSpan;
+      // Follow the sharp upward outward slant of the slit-eye housing
+      const cy = H * (0.61 - 0.18 * t);
+      const ang = -0.095;
+
+      // Subtle ice-blue halo on both map and emissiveMap
+      [
+        { target: ctx, r: pxW * 0.82, col0: 'rgba(186, 230, 253, 0.52)', col1: 'rgba(14, 165, 233, 0.0)' },
+        { target: ectx, r: pxW * 0.88, col0: 'rgba(224, 242, 254, 0.85)', col1: 'rgba(56, 189, 248, 0.0)' }
+      ].forEach(({ target, r, col0, col1 }) => {
+        const halo = target.createRadialGradient(cx, cy, 4, cx, cy, r);
+        halo.addColorStop(0.0, col0);
+        halo.addColorStop(1.0, col1);
+        target.fillStyle = halo;
+        target.beginPath();
+        target.arc(cx, cy, r, 0, Math.PI * 2);
+        target.fill();
+      });
+
+      // Individual dark bezel recess around each pixel
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#030508';
+      roundedRectPath(ctx, -pxW * 0.5 - 6, -pxH * 0.5 - 6, pxW + 12, pxH + 12, 6);
+      ctx.fill();
+
+      // Bright crisp ice-white LED pixel core
+      const ledGrad = ctx.createLinearGradient(0, -pxH * 0.5, 0, pxH * 0.5);
+      ledGrad.addColorStop(0.0, '#ffffff');
+      ledGrad.addColorStop(0.55, '#f0f9ff');
+      ledGrad.addColorStop(1.0, '#bae6fd');
+      ctx.fillStyle = ledGrad;
+      roundedRectPath(ctx, -pxW * 0.5, -pxH * 0.5, pxW, pxH, 4);
+      ctx.fill();
+      ctx.restore();
+
+      // Matching crisp block on emissiveMap
+      ectx.save();
+      ectx.translate(cx, cy);
+      ectx.rotate(ang);
+      ectx.fillStyle = '#f0f9ff';
+      roundedRectPath(ectx, -pxW * 0.5, -pxH * 0.5, pxW, pxH, 4);
+      ectx.fill();
+      ectx.restore();
+    }
+    ctx.restore();
+
+    // Crisp outer perimeter frame
+    ctx.strokeStyle = '#06080d';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, W - 10, H - 10);
+
+    return {
+      map: markSharedTex(new THREE.CanvasTexture(c)),
+      emissiveMap: markSharedTex(new THREE.CanvasTexture(e))
+    };
+  }
+
+  function buildIoniq6nCenterGrilleTexture() {
+    const W = 512;
+    const H = 256;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+
+    const b = document.createElement('canvas');
+    b.width = W;
+    b.height = H;
+    const bctx = b.getContext('2d');
+
+    // Sealed gloss-black wide EV aero bumper (ZERO honeycomb mesh)
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0.0, '#121824');
+    bg.addColorStop(0.18, '#0c1018');
+    bg.addColorStop(0.52, '#080b11');
+    bg.addColorStop(0.88, '#05070c');
+    bg.addColorStop(1.0, '#030407');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    bctx.fillStyle = '#202020';
+    bctx.fillRect(0, 0, W, H);
+
+    // Subtle upper nose bevel sheen (separates sealed EV upper fascia from lower intake flaps)
+    const upperSheen = ctx.createLinearGradient(0, 0, 0, H * 0.36);
+    upperSheen.addColorStop(0.0, 'rgba(148, 163, 184, 0.18)');
+    upperSheen.addColorStop(0.55, 'rgba(148, 163, 184, 0.04)');
+    upperSheen.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+    ctx.fillStyle = upperSheen;
+    ctx.fillRect(10, 6, W - 20, H * 0.34);
+
+    // Horizontal bumper crease bar separating sealed upper nose & active-flap cooling band
+    const midBarY = H * 0.36;
+    ctx.fillStyle = '#18202f';
+    ctx.fillRect(14, midBarY, W - 28, 10);
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.28)';
+    ctx.fillRect(14, midBarY, W - 28, 2);
+    bctx.fillStyle = '#a8a8a8';
+    bctx.fillRect(14, midBarY, W - 28, 10);
+
+    // Clean recessed horizontal active-flap EV aero slats (no mesh!)
+    const slatCount = 4;
+    const slatStartY = H * 0.44;
+    const slatEndY = H * 0.80;
+    const slatStep = (slatEndY - slatStartY) / slatCount;
+    for (let i = 0; i < slatCount; i++) {
+      const sy = slatStartY + i * slatStep;
+      // Dark recessed channel shadow
+      ctx.fillStyle = '#030406';
+      ctx.fillRect(26, sy, W - 52, slatStep * 0.46);
+      // Raised satin-black flap blade
+      const fg = ctx.createLinearGradient(0, sy + slatStep * 0.42, 0, sy + slatStep * 0.88);
+      fg.addColorStop(0.0, '#2a3447');
+      fg.addColorStop(0.28, '#141a26');
+      fg.addColorStop(1.0, '#090c12');
+      ctx.fillStyle = fg;
+      ctx.fillRect(22, sy + slatStep * 0.44, W - 44, slatStep * 0.44);
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.20)';
+      ctx.fillRect(22, sy + slatStep * 0.44, W - 44, 1.8);
+
+      bctx.fillStyle = '#000000';
+      bctx.fillRect(26, sy, W - 52, slatStep * 0.46);
+      bctx.fillStyle = '#9e9e9e';
+      bctx.fillRect(22, sy + slatStep * 0.44, W - 44, slatStep * 0.44);
+    }
+
+    // Subtle gloss-black center radar sensor square inside active-flap bay
+    ctx.fillStyle = '#0a0e16';
+    roundedRectPath(ctx, W * 0.5 - 32, H * 0.47, 64, 52, 6);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Note: H emblem & N badge are rendered as flush 3D canvas decals in renderer.js to avoid duplicates.
+
+    // Sharp N crimson red lower splitter stripe spanning full bottom edge
+    const redY = H * 0.855;
+    const redH = H * 0.088;
+    const rg = ctx.createLinearGradient(0, redY, 0, redY + redH);
+    rg.addColorStop(0.0, '#f43f5e');
+    rg.addColorStop(0.32, '#e11d48');
+    rg.addColorStop(1.0, '#9f1239');
+    ctx.fillStyle = rg;
+    ctx.fillRect(6, redY, W - 12, redH);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.fillRect(6, redY, W - 12, 2);
+
+    bctx.fillStyle = '#e0e0e0';
+    bctx.fillRect(6, redY, W - 12, redH);
+
+    // Slim beveled gloss-black outer frame
+    ctx.strokeStyle = '#070a10';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, W - 10, H - 10);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.26)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(11, 11, W - 22, H - 22);
+
+    bctx.strokeStyle = '#c0c0c0';
+    bctx.lineWidth = 10;
+    bctx.strokeRect(5, 5, W - 10, H - 10);
+
+    return {
+      map: markSharedTex(new THREE.CanvasTexture(c)),
+      bumpMap: markLinearTex(new THREE.CanvasTexture(b))
+    };
+  }
+
+  function buildIoniq6nSideIntakeTexture() {
+    const W = 256;
+    const H = 192;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+
+    const b = document.createElement('canvas');
+    b.width = W;
+    b.height = H;
+    const bctx = b.getContext('2d');
+
+    // Gloss-black sculpted EV corner air-curtain bezel (NO honeycomb mesh)
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0.0, '#131a27');
+    bg.addColorStop(0.45, '#0b0f17');
+    bg.addColorStop(1.0, '#05070b');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+    bctx.fillStyle = '#303030';
+    bctx.fillRect(0, 0, W, H);
+
+    // Sculpted diagonal vertical EV air-curtain duct opening
+    ctx.fillStyle = '#020305';
+    ctx.beginPath();
+    ctx.moveTo(W * 0.24, H * 0.14);
+    ctx.lineTo(W * 0.54, H * 0.14);
+    ctx.lineTo(W * 0.66, H * 0.78);
+    ctx.lineTo(W * 0.34, H * 0.78);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    bctx.fillStyle = '#000000';
+    bctx.beginPath();
+    bctx.moveTo(W * 0.24, H * 0.14);
+    bctx.lineTo(W * 0.54, H * 0.14);
+    bctx.lineTo(W * 0.66, H * 0.78);
+    bctx.lineTo(W * 0.34, H * 0.78);
+    bctx.closePath();
+    bctx.fill();
+
+    // Subtle gloss-black aero guide vanes inside corner duct
+    [0.38, 0.60].forEach((yf) => {
+      ctx.fillStyle = '#182130';
+      ctx.fillRect(14, H * yf, W - 28, 10);
+      ctx.fillStyle = 'rgba(203, 213, 225, 0.22)';
+      ctx.fillRect(14, H * yf, W - 28, 1.8);
+      bctx.fillStyle = '#a8a8a8';
+      bctx.fillRect(14, H * yf, W - 28, 10);
+    });
+
+    // Crisp N crimson red bottom lip accent spanning lower edge
+    const lipY = H * 0.83;
+    const lipH = H * 0.11;
+    const rg = ctx.createLinearGradient(0, lipY, 0, lipY + lipH);
+    rg.addColorStop(0.0, '#f43f5e');
+    rg.addColorStop(0.35, '#e11d48');
+    rg.addColorStop(1.0, '#9f1239');
+    ctx.fillStyle = rg;
+    ctx.fillRect(6, lipY, W - 12, lipH);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.fillRect(6, lipY, W - 12, 2);
+
+    bctx.fillStyle = '#e0e0e0';
+    bctx.fillRect(6, lipY, W - 12, lipH);
+
+    // Outer gloss-black beveled frame
+    ctx.strokeStyle = '#070a10';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, W - 10, H - 10);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(11, 11, W - 22, H - 22);
+
+    bctx.strokeStyle = '#c8c8c8';
+    bctx.lineWidth = 10;
+    bctx.strokeRect(5, 5, W - 10, H - 10);
+
+    return {
+      map: markSharedTex(new THREE.CanvasTexture(c)),
+      bumpMap: markLinearTex(new THREE.CanvasTexture(b)),
+      emissiveMap: null,
+      fogKind: 'none'
+    };
+  }
+
+  function buildIoniq6nTaillightBackingTexture(tint) {
+    const W = 512;
+    const H = 256;
+    const isSmoke = tint === 'smoke';
+
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+
+    const e = document.createElement('canvas');
+    e.width = W;
+    e.height = H;
+    const ectx = e.getContext('2d');
+    ectx.fillStyle = '#000000';
+    ectx.fillRect(0, 0, W, H);
+
+    // Full-width gloss-black smoked light bar panel
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0.0, '#07090f');
+    bg.addColorStop(0.28, isSmoke ? '#0b0e16' : '#131722');
+    bg.addColorStop(0.68, '#090c13');
+    bg.addColorStop(1.0, '#05070b');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle horizontal smoked glass clearcoat sheen
+    const sheen = ctx.createLinearGradient(0, H * 0.22, 0, H * 0.44);
+    sheen.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
+    sheen.addColorStop(0.5, 'rgba(226, 232, 240, 0.09)');
+    sheen.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(10, H * 0.22, W - 20, H * 0.22);
+
+    // Dark recessed pixel channel band across middle of rear panel
+    const bandY = H * 0.34;
+    const bandH = H * 0.30;
+    ctx.fillStyle = '#05070b';
+    ctx.fillRect(14, bandY, W - 28, bandH);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.20)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(14, bandY, W - 28, bandH);
+
+    // Outer left & right: bold glowing ruby-red 2-row Parametric Pixel LED blocks (5 per side × 2 rows)
+    const drawPixelCluster = (startX, dir) => {
+      const cols = 5;
+      const pw = 22;
+      const ph = 22;
+      const gapX = 9;
+      const rowY = [bandY + 12, bandY + bandH - 12 - ph];
+      for (let r = 0; r < 2; r++) {
+        for (let i = 0; i < cols; i++) {
+          const px = startX + dir * i * (pw + gapX);
+          const py = rowY[r];
+          const cx = px + pw * 0.5;
+          const cy = py + ph * 0.5;
+
+          // Subtle ruby glow halo
+          [
+            { target: ctx, rad: 22, c0: 'rgba(244, 63, 94, 0.58)', c1: 'rgba(225, 29, 72, 0.0)' },
+            { target: ectx, rad: 24, c0: 'rgba(255, 59, 92, 0.90)', c1: 'rgba(225, 29, 72, 0.0)' }
+          ].forEach(({ target, rad, c0, c1 }) => {
+            const g = target.createRadialGradient(cx, cy, 2, cx, cy, rad);
+            g.addColorStop(0.0, c0);
+            g.addColorStop(1.0, c1);
+            target.fillStyle = g;
+            target.beginPath();
+            target.arc(cx, cy, rad, 0, Math.PI * 2);
+            target.fill();
+          });
+
+          const pg = ctx.createLinearGradient(px, py, px, py + ph);
+          pg.addColorStop(0.0, '#fda4af');
+          pg.addColorStop(0.35, '#ff2a4f');
+          pg.addColorStop(1.0, '#be123c');
+          ctx.fillStyle = pg;
+          roundedRectPath(ctx, px, py, pw, ph, 3);
+          ctx.fill();
+
+          ectx.fillStyle = '#ff2a4f';
+          roundedRectPath(ectx, px, py, pw, ph, 3);
+          ectx.fill();
+        }
+      }
+    };
+    drawPixelCluster(22, 1);
+    drawPixelCluster(W - 22 - 22, -1);
+
+    // Center span: dark gloss black with subtle dim dotted red pixel line connecting left/right
+    const dotCount = 10;
+    const dotStart = 188;
+    const dotEnd = W - 188;
+    const dotY = bandY + bandH * 0.5 - 5;
+    for (let i = 0; i < dotCount; i++) {
+      const dx = dotStart + (i / (dotCount - 1)) * (dotEnd - dotStart) - 4;
+      ctx.fillStyle = 'rgba(225, 29, 72, 0.56)';
+      roundedRectPath(ctx, dx, dotY, 8, 10, 2);
+      ctx.fill();
+
+      ectx.fillStyle = 'rgba(190, 18, 60, 0.42)';
+      roundedRectPath(ectx, dx, dotY, 8, 10, 2);
+      ectx.fill();
+    }
+
+    // Note: H emblem & N badge are rendered as flush 3D canvas decals in renderer.js to avoid duplicates.
+
+    // Bottom EV gloss-black lower fascia band with crisp left/right N crimson red accent line (ZERO exhaust cutouts!)
+    const lowerY = H * 0.72;
+    ctx.fillStyle = '#070a10';
+    ctx.fillRect(0, lowerY, W, H - lowerY);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+    ctx.fillRect(10, lowerY, W - 20, 2);
+
+    // Left & right crisp N crimson red lower accent stripes
+    const redY = H * 0.855;
+    const redH = 12;
+    ctx.fillStyle = '#e11d48';
+    ctx.fillRect(14, redY, W * 0.34, redH);
+    ctx.fillRect(W - 14 - W * 0.34, redY, W * 0.34, redH);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+    ctx.fillRect(14, redY, W * 0.34, 2);
+    ctx.fillRect(W - 14 - W * 0.34, redY, W * 0.34, 2);
+
+    // Subtle center clean EV diffuser fins (NO exhaust cutouts)
+    for (let k = -1; k <= 1; k++) {
+      ctx.fillStyle = '#18202c';
+      ctx.fillRect(W * 0.5 + k * 28 - 4, lowerY + 12, 8, H - lowerY - 22);
+    }
+
+    ctx.strokeStyle = '#06080d';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, W - 10, H - 10);
+
+    return {
+      map: markSharedTex(new THREE.CanvasTexture(c)),
+      emissiveMap: markSharedTex(new THREE.CanvasTexture(e))
+    };
+  }
+
   function buildCarCenterGrilleTexture(carId) {
     if (carId === 'gtr') return buildGtrCenterGrilleTexture();
+    if (carId === 'ioniq6n') return buildIoniq6nCenterGrilleTexture();
     const theme = CAR_FASCIA_THEMES[carId] || CAR_FASCIA_THEMES.gtr;
     const W = 512;
     const H = 256;
@@ -1223,6 +1761,7 @@
 
   function buildCarSideIntakeTexture(carId) {
     if (carId === 'gtr') return buildGtrSideIntakeTexture();
+    if (carId === 'ioniq6n') return buildIoniq6nSideIntakeTexture();
     const theme = CAR_FASCIA_THEMES[carId] || CAR_FASCIA_THEMES.gtr;
     const W = 256;
     const H = 192;
@@ -1335,6 +1874,7 @@
 
   function buildCarHeadlightBackingTexture(carId, tint) {
     if (carId === 'gtr') return buildGtrHeadlightBackingTexture(tint);
+    if (carId === 'ioniq6n') return buildIoniq6nHeadlightBackingTexture(tint);
     const isYellow = tint === 'yellow';
     const isSmoke = tint === 'smoke';
     const W = 512;
@@ -1385,6 +1925,7 @@
 
   function buildCarTaillightBackingTexture(carId, tint) {
     if (carId === 'gtr') return buildGtrTaillightBackingTexture(tint);
+    if (carId === 'ioniq6n') return buildIoniq6nTaillightBackingTexture(tint);
     const isSmoke = tint === 'smoke';
     const isClear = tint === 'clear';
     const W = 512;
