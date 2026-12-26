@@ -1861,428 +1861,6 @@
     return stats;
   }
 
-  // Option 3 Prototype v2: Unified Parametric Cross-Section Lofted Shell (strictly gated to carDef.id === 'ioniq6n')
-  function buildLoftedIoniq6nShell(len, wid, ht, bodyMat, glassMat, trimMat, opts) {
-    const o = opts || {};
-    const halfL = len * 0.5;
-    const hScale = Math.max(0.75, Math.min(1.25, (ht || 1.38) / 1.38));
-    const frontZ = o.frontZ !== undefined ? o.frontZ : len * 0.31;
-    const rearZ = o.rearZ !== undefined ? o.rearZ : -len * 0.31;
-    const wheelRadius = o.wheelRadius !== undefined ? o.wheelRadius : 0.342;
-    const wheelWidth = o.wheelWidth !== undefined ? o.wheelWidth : 0.27;
-    const trackHalf = o.trackHalf !== undefined ? o.trackHalf : wid * 0.44 + 0.02;
-    const cutCenterY = o.cutCenterY !== undefined ? o.cutCenterY : wheelRadius - 0.01;
-    const isGhost = !!o.isGhost;
-    const lowSpec = !!o.lowSpec;
-    const brakeLightMat = o.brakeLightMat || trimMat;
-    const drlMat = o.drlMat || trimMat;
-    const nRedMat = o.nRedMat || trimMat;
-
-    const frontAxleT = (frontZ + halfL) / len;
-    const rearAxleT = (rearZ + halfL) / len;
-
-    // Smooth piecewise Catmull-Rom interpolation for continuous C1 teardrop envelope
-    const sampleCurve = (pts, t) => {
-      if (t <= pts[0][0]) return pts[0][1];
-      const last = pts.length - 1;
-      if (t >= pts[last][0]) return pts[last][1];
-      let seg = 0;
-      for (let i = 0; i < last; i++) {
-        if (t >= pts[i][0] && t <= pts[i + 1][0]) { seg = i; break; }
-      }
-      const p0 = pts[Math.max(0, seg - 1)];
-      const p1 = pts[seg];
-      const p2 = pts[seg + 1];
-      const p3 = pts[Math.min(last, seg + 2)];
-      const span = Math.max(1e-5, p2[0] - p1[0]);
-      const u = (t - p1[0]) / span;
-      const u2 = u * u;
-      const u3 = u2 * u;
-      const m1 = (p2[1] - p0[1]) / Math.max(1e-5, p2[0] - p0[0]) * span;
-      const m2 = (p3[1] - p1[1]) / Math.max(1e-5, p3[0] - p1[0]) * span;
-      return (2 * u3 - 3 * u2 + 1) * p1[1] + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * p2[1] + (u3 - u2) * m2;
-    };
-
-    const smooth01 = (v, e0, e1) => {
-      const k = Math.max(0, Math.min(1, (v - e0) / Math.max(1e-5, e1 - e0)));
-      return k * k * (3 - 2 * k);
-    };
-
-    // Unbroken IONIQ 6 N teardrop streamliner upper profile [t (0=rear, 1=front), y]
-    // Raised cleanly above both front (t~0.81) & rear (t~0.19) wheel tops (~0.68m) so fenders drape OVER tires!
-    const topPts = [
-      [0.00, 0.58 * hScale],
-      [0.04, 0.80 * hScale], // subtle integrated ducktail lip
-      [0.10, 0.80 * hScale],
-      [0.19, 0.91 * hScale], // rear haunch sweep solidly over rear wheel
-      [0.31, 1.13 * hScale], // fastback rear glass
-      [0.44, 1.30 * hScale], // rear roof arch
-      [0.54, 1.35 * hScale], // teardrop peak near z = +len * 0.04
-      [0.65, 1.22 * hScale], // windshield header
-      [0.74, 0.86 * hScale], // cowl / base of windshield
-      [0.82, 0.79 * hScale], // over front axle (drapes cleanly above tire top!)
-      [0.91, 0.67 * hScale], // sleek sloped aero hood
-      [0.97, 0.53 * hScale],
-      [1.00, 0.42 * hScale]  // rounded low nose tip
-    ];
-
-    // Lower underbody profile (flat EV battery floor + tucked rounded diffuser/bumper)
-    const botPts = [
-      [0.00, 0.275],
-      [0.06, 0.205],
-      [0.14, 0.168],
-      [0.50, 0.162],
-      [0.86, 0.166],
-      [0.94, 0.190],
-      [1.00, 0.245]
-    ];
-
-    // Plan-view half-width envelope: full planted stance ACROSS both axles, rounding only at nose/tail tips!
-    const evalHalfW = (t) => {
-      const endRoundRear = smooth01(t, 0.0, 0.095);
-      const endRoundFront = smooth01(1.0 - t, 0.0, 0.095);
-      const endMask = Math.min(endRoundRear, endRoundFront);
-      // Keep minimum bumper corner width >= 0.74 * wid/2 so ends look broad & planted (not soap-bar)
-      const base = wid * (0.495 * (0.76 + 0.24 * Math.pow(endMask, 0.45)));
-      const fSwell = 0.036 * Math.exp(-Math.pow((t - frontAxleT) / 0.095, 2));
-      const rSwell = 0.046 * Math.exp(-Math.pow((t - rearAxleT) / 0.105, 2));
-      return base + fSwell + rSwell;
-    };
-
-    // Superellipse exponent: smooth rounded dome n=2.2 at tips, sculpted n=3.2..3.6 along body
-    const evalSuperN = (t) => {
-      const mid = Math.sin(Math.PI * Math.max(0, Math.min(1, t)));
-      return 2.2 + 1.35 * Math.pow(mid, 0.55);
-    };
-
-    // Tumblehome strength (pinches upper cabin smoothly inward above beltline while keeping shoulders wide)
-    const evalTumble = (t) => {
-      return 0.27 * smooth01(t, 0.12, 0.28) * (1 - smooth01(t, 0.68, 0.84));
-    };
-
-    // Core parametric surface evaluator: returns { x, y, z }
-    const evalShellPoint = (t, theta, applyWheelTuck) => {
-      const zBase = -halfL + t * len;
-      const yTop = sampleCurve(topPts, t);
-      const yBot = sampleCurve(botPts, t);
-      const yMid = 0.5 * (yTop + yBot);
-      const halfH = Math.max(0.03, 0.5 * (yTop - yBot));
-      const halfW = evalHalfW(t);
-
-      const sx = Math.sin(theta);
-      const sy = Math.cos(theta);
-      const nBase = evalSuperN(t);
-      const n = sy < 0 ? nBase + 0.70 : nBase; // flat planted EV underbody, smooth rounded upper crown
-      const pExp = 2.0 / n;
-      const u = Math.sign(sx) * Math.pow(Math.abs(sx), pExp);
-      const v = Math.sign(sy) * Math.pow(Math.abs(sy), pExp);
-
-      let x = u * halfW;
-      let y = yMid + v * halfH;
-      let z = zBase;
-
-      // Upper tumblehome pinch above beltline for authentic coupe-streamliner shoulders
-      if (sy > 0.12) {
-        const lift = smooth01(sy, 0.12, 0.92);
-        const tumble = evalTumble(t);
-        x *= 1.0 - tumble * lift;
-      }
-
-      // Subtle rocker tuck along bottom corners
-      if (sy < -0.55) {
-        const tuck = smooth01(-sy, 0.55, 0.98);
-        x *= 1.0 - 0.06 * tuck;
-      }
-
-      // Plan-view corner wrap at extreme nose/tail tips so bumpers curve gracefully around corners
-      const xFrac = Math.min(1, Math.abs(x) / Math.max(0.1, halfW));
-      if (t > 0.89) {
-        const nf = smooth01(t, 0.89, 1.0);
-        z -= 0.11 * nf * xFrac * xFrac;
-      } else if (t < 0.11) {
-        const rf = smooth01(0.11 - t, 0.0, 0.11);
-        z += 0.085 * rf * xFrac * xFrac;
-      }
-
-      // Localized wheel-arch clearance ONLY inside the tire footprint so upper fenders drape solidly OVER tires!
-      if (applyWheelTuck !== false && !isGhost) {
-        const wellInnerX = trackHalf - wheelWidth * 0.54;
-        const archR = wheelRadius + 0.018;
-        const axList = [frontZ, rearZ];
-        for (let ai = 0; ai < 2; ai++) {
-          const az = axList[ai];
-          const dz = z - az;
-          const dy = y - cutCenterY;
-          const dist = Math.hypot(dz, dy);
-          // Only tuck lower tire-well region; leave upper fender lip wrapping cleanly above wheel!
-          if (Math.abs(x) > wellInnerX && y < cutCenterY + wheelRadius * 0.78) {
-            if (dist < archR + 0.038) {
-              const blendR = 1.0 - smooth01(dist, archR - 0.012, archR + 0.038);
-              const targetX = Math.sign(x) * wellInnerX;
-              x = x + (targetX - x) * blendR * 0.95;
-            }
-          }
-        }
-      }
-
-      return { x, y, z };
-    };
-
-    // Outward unit normal via finite differences on the parametric surface
-    const evalShellNormal = (t, theta) => {
-      const epsT = 0.004;
-      const epsTh = 0.015;
-      const t0 = Math.max(0.001, t - epsT);
-      const t1 = Math.min(0.999, t + epsT);
-      const pt0 = evalShellPoint(t0, theta, false);
-      const pt1 = evalShellPoint(t1, theta, false);
-      const ph0 = evalShellPoint(t, theta - epsTh, false);
-      const ph1 = evalShellPoint(t, theta + epsTh, false);
-      // dP/dt x dP/dtheta points outward (CCW winding)
-      const tx = pt1.x - pt0.x, ty = pt1.y - pt0.y, tz = pt1.z - pt0.z;
-      const hx = ph1.x - ph0.x, hy = ph1.y - ph0.y, hz = ph1.z - ph0.z;
-      let nx = ty * hz - tz * hy;
-      let ny = tz * hx - tx * hz;
-      let nz = tx * hy - ty * hx;
-      const nl = Math.max(1e-5, Math.hypot(nx, ny, nz));
-      return { x: nx / nl, y: ny / nl, z: nz / nl };
-    };
-
-    const group = new THREE.Group();
-    const NU = lowSpec ? 20 : 23; // 24 longitudinal stations
-    const NV = lowSpec ? 20 : 24; // 24 circumferential angles
-
-    // Mild cosine clustering keeps crisp nose/tail curves while keeping plenty of stations over both axles!
-    const tList = [];
-    for (let i = 0; i <= NU; i++) {
-      const s = i / NU;
-      const cosT = 0.5 - 0.5 * Math.cos(Math.PI * s);
-      tList.push(0.45 * s + 0.55 * cosT);
-    }
-
-    // 1. Build closed seamless indexed BufferGeometry for unified body shell
-    const positions = [];
-    const indices = [];
-    for (let i = 0; i <= NU; i++) {
-      const t = tList[i];
-      for (let j = 0; j < NV; j++) {
-        const theta = (j / NV) * Math.PI * 2;
-        const pt = evalShellPoint(t, theta, true);
-        positions.push(pt.x, pt.y, pt.z);
-      }
-    }
-
-    // Quad strip indices (CCW outward)
-    for (let i = 0; i < NU; i++) {
-      const r0 = i * NV;
-      const r1 = (i + 1) * NV;
-      for (let j = 0; j < NV; j++) {
-        const jn = (j + 1) % NV;
-        const a = r0 + j;
-        const b = r1 + j;
-        const c = r1 + jn;
-        const d = r0 + jn;
-        indices.push(a, b, c, a, c, d);
-      }
-    }
-
-    // Rear and front pole caps for watertight nose & tail tips
-    const rearCenterY = 0.5 * (sampleCurve(topPts, 0) + sampleCurve(botPts, 0));
-    const frontCenterY = 0.5 * (sampleCurve(topPts, 1) + sampleCurve(botPts, 1));
-    const rearPoleIdx = positions.length / 3;
-    positions.push(0, rearCenterY, -halfL - 0.012);
-    const frontPoleIdx = positions.length / 3;
-    positions.push(0, frontCenterY, halfL + 0.012);
-
-    const lastRow = NU * NV;
-    for (let j = 0; j < NV; j++) {
-      const jn = (j + 1) % NV;
-      indices.push(rearPoleIdx, j, jn);
-      indices.push(frontPoleIdx, lastRow + jn, lastRow + j);
-    }
-
-    const bodyGeo = new THREE.BufferGeometry();
-    bodyGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    bodyGeo.setIndex(indices);
-    bodyGeo.computeVertexNormals();
-
-    const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
-    bodyMesh.castShadow = !isGhost;
-    bodyMesh.receiveShadow = !isGhost;
-    group.add(bodyMesh);
-
-    // 2. Dark glossy tinted curved canopy/window band offset cleanly outward along true surface normal (+0.030m, ZERO Z-fighting!)
-    const glassPositions = [];
-    const glassIndices = [];
-    const pushGlassPatch = (tStart, tEnd, tSteps, thStart, thEnd, thSteps, offsetAmt) => {
-      const baseIdx = glassPositions.length / 3;
-      for (let i = 0; i <= tSteps; i++) {
-        const t = tStart + (tEnd - tStart) * (i / tSteps);
-        for (let j = 0; j <= thSteps; j++) {
-          const theta = thStart + (thEnd - thStart) * (j / thSteps);
-          const p = evalShellPoint(t, theta, false);
-          const n = evalShellNormal(t, theta);
-          glassPositions.push(p.x + n.x * offsetAmt, p.y + n.y * offsetAmt, p.z + n.z * offsetAmt);
-        }
-      }
-      const stride = thSteps + 1;
-      for (let i = 0; i < tSteps; i++) {
-        for (let j = 0; j < thSteps; j++) {
-          const a = baseIdx + i * stride + j;
-          const b = baseIdx + (i + 1) * stride + j;
-          const c = baseIdx + (i + 1) * stride + j + 1;
-          const d = baseIdx + i * stride + j + 1;
-          glassIndices.push(a, b, c, a, c, d);
-        }
-      }
-    };
-
-    const gOff = 0.032;
-    // Left & right side teardrop window bands (crisp dark glass above shoulder beltline)
-    pushGlassPatch(0.24, 0.71, 7, 0.34, 1.00, 3, gOff);
-    pushGlassPatch(0.24, 0.71, 7, Math.PI * 2 - 1.00, Math.PI * 2 - 0.34, 3, gOff);
-    // Curved front windshield
-    pushGlassPatch(0.585, 0.745, 4, -0.78, 0.78, 7, gOff + 0.004);
-    // Swept fastback rear window down toward ducktail
-    pushGlassPatch(0.145, 0.355, 4, -0.76, 0.76, 7, gOff + 0.004);
-    // Dark panoramic glass roof inset (framed by crisp Performance Blue cantrails!)
-    pushGlassPatch(0.365, 0.575, 4, -0.34, 0.34, 5, gOff + 0.002);
-
-    const glassGeo = new THREE.BufferGeometry();
-    glassGeo.setAttribute('position', new THREE.Float32BufferAttribute(glassPositions, 3));
-    glassGeo.setIndex(glassIndices);
-    glassGeo.computeVertexNormals();
-    const glassMesh = new THREE.Mesh(glassGeo, glassMat);
-    glassMesh.castShadow = false;
-    glassMesh.receiveShadow = false;
-    group.add(glassMesh);
-
-    const triCountBody = indices.length / 3;
-    const triCountGlass = glassIndices.length / 3;
-
-    // 3. Proud, Flush EV Lighting, N Red Performance Accents, Lower Sills, Mirrors & Wheelhouse Backing
-    let detailTris = 0;
-    if (!isGhost) {
-      // Dark inner wheelhouse backing discs behind all 4 tires (prevents see-through gaps)
-      const wellDiscGeo = new THREE.CircleGeometry(wheelRadius + 0.025, 12);
-      const wellX = trackHalf - wheelWidth * 0.53;
-      [frontZ, rearZ].forEach((az) => {
-        [-1, 1].forEach((side) => {
-          const disc = new THREE.Mesh(wellDiscGeo, trimMat);
-          disc.position.set(side * wellX, cutCenterY, az);
-          disc.rotation.y = side > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-          group.add(disc);
-          detailTris += 12;
-        });
-      });
-
-      // Lower side rocker trim + crisp thin N red skirt stripe between wheel arches
-      const sillLen = Math.max(1.2, (frontZ - rearZ) - (wheelRadius * 2.15));
-      const sillY = 0.205;
-      const sillGeo = new THREE.BoxGeometry(0.065, 0.062, sillLen);
-      const skirtRedGeo = new THREE.BoxGeometry(0.022, 0.018, sillLen * 0.99);
-      const sillX = wid * 0.482;
-      [-1, 1].forEach((side) => {
-        const sill = new THREE.Mesh(sillGeo, trimMat);
-        sill.position.set(side * sillX, sillY, 0);
-        group.add(sill);
-        const redLine = new THREE.Mesh(skirtRedGeo, nRedMat);
-        redLine.position.set(side * (sillX + 0.028), sillY - 0.016, 0);
-        group.add(redLine);
-        detailTris += 24;
-      });
-
-      // Front EV lower active air-dam grille + proud crimson N red front lip
-      const fAirW = wid * 0.66;
-      const fAir = new THREE.Mesh(new THREE.BoxGeometry(fAirW, 0.125, 0.09), trimMat);
-      fAir.position.set(0, 0.30, halfL - 0.005);
-      group.add(fAir);
-      const fLip = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.80, 0.024, 0.13), nRedMat);
-      fLip.position.set(0, 0.228, halfL + 0.012);
-      group.add(fLip);
-      detailTris += 24;
-
-      // Front glowing ice-white/cyan Parametric Pixel DRL bar proud on the rounded nose face (+0.040m normal offset!)
-      const drlGeo = new THREE.BoxGeometry(0.088, 0.032, 0.036);
-      [-1, 1].forEach((side) => {
-        for (let k = 0; k < 4; k++) {
-          const th = side * (0.42 + k * 0.22);
-          const pt = evalShellPoint(0.978, th, false);
-          const nm = evalShellNormal(0.978, th);
-          const seg = new THREE.Mesh(drlGeo, drlMat);
-          seg.position.set(pt.x + nm.x * 0.040, Math.max(0.41, pt.y + nm.y * 0.020), pt.z + Math.max(0.035, nm.z * 0.045));
-          seg.rotation.y = -th * 0.42;
-          group.add(seg);
-          detailTris += 12;
-        }
-      });
-
-      // Rear full-width ruby-red Parametric Pixel taillight bar (9 crisp segments proud on ducktail face!)
-      const tlGeo = new THREE.BoxGeometry(0.105, 0.042, 0.038);
-      for (let k = -4; k <= 4; k++) {
-        const th = k * 0.24;
-        const pt = evalShellPoint(0.022, th, false);
-        const nm = evalShellNormal(0.022, th);
-        const seg = new THREE.Mesh(tlGeo, brakeLightMat);
-        seg.position.set(pt.x + nm.x * 0.040, Math.max(0.56, Math.min(0.70, pt.y + 0.015)), pt.z + Math.min(-0.040, nm.z * 0.045));
-        seg.rotation.y = th * 0.40;
-        group.add(seg);
-        detailTris += 12;
-      }
-
-      // Rear dark EV lower aero diffuser + 4 sleek vertical strake fins + N red accent (ZERO exhaust pipes!)
-      const diffW = wid * 0.72;
-      const diffMesh = new THREE.Mesh(new THREE.BoxGeometry(diffW, 0.16, 0.12), trimMat);
-      diffMesh.position.set(0, 0.31, -halfL + 0.002);
-      group.add(diffMesh);
-      const rRedLine = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.98, 0.024, 0.06), nRedMat);
-      rRedLine.position.set(0, 0.242, -halfL - 0.032);
-      group.add(rRedLine);
-      const finGeo = new THREE.BoxGeometry(0.022, 0.13, 0.10);
-      [-0.40, -0.15, 0.15, 0.40].forEach((fx) => {
-        const fin = new THREE.Mesh(finGeo, trimMat);
-        fin.position.set(fx, 0.30, -halfL - 0.024);
-        group.add(fin);
-        detailTris += 12;
-      });
-      detailTris += 24;
-
-      // Sleek aero side mirrors mounted cleanly outboard at front corner of side windows
-      const mirrorGeo = new THREE.BoxGeometry(0.14, 0.056, 0.16);
-      const stalkGeo = new THREE.BoxGeometry(0.09, 0.026, 0.05);
-      const mAnchor = evalShellPoint(0.685, 0.98, false);
-      [-1, 1].forEach((side) => {
-        const mx = Math.abs(mAnchor.x) + 0.04;
-        const stalk = new THREE.Mesh(stalkGeo, trimMat);
-        stalk.position.set(side * (mx + 0.03), mAnchor.y + 0.005, mAnchor.z);
-        group.add(stalk);
-        const mPod = new THREE.Mesh(mirrorGeo, trimMat);
-        mPod.position.set(side * (mx + 0.11), mAnchor.y + 0.022, mAnchor.z);
-        mPod.rotation.y = side * -0.16;
-        group.add(mPod);
-        detailTris += 24;
-      });
-    }
-
-    const totalTris = triCountBody + triCountGlass + detailTris;
-    group.userData._loftStats = {
-      bodyVerts: positions.length / 3,
-      bodyTris: triCountBody,
-      glassVerts: glassPositions.length / 3,
-      glassTris: triCountGlass,
-      detailTris,
-      totalTris
-    };
-    return {
-      group,
-      evalTopY: (t) => sampleCurve(topPts, t),
-      evalShellPoint,
-      evalShellNormal,
-      roofPeakY: 1.35 * hScale,
-      stats: group.userData._loftStats
-    };
-  }
-
   function createCarMesh(carDef, colorHex, isGhost, isAI, lowSpecMode, allowCustomPaint) {
     const lowSpec = !!lowSpecMode;
     const aiLowSpec = !isGhost && !!isAI && lowSpec;
@@ -2905,120 +2483,6 @@
         ]
       : null;
 
-    // Shared vars populated by either the ioniq6n lofted shell branch or the legacy path for all 14 other cars
-    let hasFrontSplitter = false;
-    let spHalfW = wid * 0.475;
-    let hlProjGlassMat = null;
-    let hlCoreLedMat = null;
-    let hlDrlMat = null;
-    let wStyle = style.wingStyle || 'lip';
-    let aeroWingKind = 'lip';
-    let aeroWingHalfW = wid * 0.44;
-    let aeroWingY = deckTopY + 0.04;
-    let aeroWingZ = rearTailZ;
-    let aeroWingStrength = 0.55;
-    let exhaustFlames = [];
-    let flameOuterMat = null;
-    let flameInnerMat = null;
-
-    if (id === 'ioniq6n') {
-      const nRedMat = isGhost
-        ? bodyMat
-        : new THREE.MeshStandardMaterial({
-            color: 0xe11d48,
-            metalness: 0.35,
-            roughness: 0.28,
-            envMapIntensity: 1.15
-          });
-      hlDrlMat = isGhost
-        ? bodyMat
-        : new THREE.MeshStandardMaterial({
-            color: 0xe0f7ff,
-            emissive: 0xbae6fd,
-            emissiveIntensity: 1.55,
-            roughness: 0.12,
-            metalness: 0.05
-          });
-      const canopyGlassMat = isGhost
-        ? bodyMat
-        : new THREE.MeshPhysicalMaterial({
-            color: 0x090f1a,
-            metalness: 0.28,
-            roughness: 0.06,
-            clearcoat: 1.0,
-            clearcoatRoughness: 0.03,
-            transparent: false,
-            side: THREE.DoubleSide,
-            envMapIntensity: 0.90
-          });
-      const loftResult = buildLoftedIoniq6nShell(len, wid, curBodyHeight, bodyMat, canopyGlassMat, glossBlackMat, {
-        frontZ,
-        rearZ,
-        wheelRadius,
-        wheelWidth,
-        trackHalf,
-        cutCenterY,
-        isGhost,
-        lowSpec,
-        brakeLightMat,
-        drlMat: hlDrlMat,
-        nRedMat
-      });
-      bodyTilt.add(loftResult.group);
-      roofPeakY = loftResult.roofPeakY;
-      hasFrontSplitter = true;
-      spHalfW = wid * 0.485;
-      root.userData._loftStats = loftResult.stats;
-
-      // Keep existing swan-neck rear wing mounted flush on the lofted ducktail deck
-      const wingScale = Math.max(0.55, Math.min(1.45, style.wingScale !== undefined ? Number(style.wingScale) : 1.04));
-      const wingPosY = Math.max(-0.18, Math.min(0.28, Number(style.wingPosY) || 0.02));
-      const wingPosZ = Math.max(-0.22, Math.min(0.22, Number(style.wingPosZ) || 0.04));
-      const pylonZ = -halfL + 0.28 + wingPosZ;
-      const pylonDeckY = loftResult.evalTopY(Math.max(0.02, Math.min(0.14, (pylonZ + halfL) / len))) - 0.01;
-      const wingH = Math.max(0.12, 0.30 * wingScale + wingPosY);
-      const wingTopY = pylonDeckY + wingH;
-      const wingBladeZ = pylonZ - 0.06;
-      const wingW = wid * 0.94 * Math.min(1.22, 0.38 + 0.62 * wingScale);
-      const pylonX = Math.min(0.38, wingW * 0.28);
-      const pylonDepth = 0.18 * Math.max(0.55, Math.min(1.20, 0.45 + 0.55 * wingScale));
-      const wingMat = isGhost
-        ? bodyMat
-        : new THREE.MeshStandardMaterial({
-            color: 0x11151d,
-            metalness: 0.42,
-            roughness: 0.32,
-            envMapIntensity: 0.95
-          });
-      const pylonGeo = new THREE.BoxGeometry(0.048 * Math.max(0.65, Math.min(1.15, wingScale)), wingH + 0.10, pylonDepth);
-      const pylonL = new THREE.Mesh(pylonGeo, wingMat);
-      pylonL.position.set(pylonX, pylonDeckY + wingH * 0.5 - 0.02, pylonZ);
-      pylonL.rotation.x = 0.22;
-      const pylonR = new THREE.Mesh(pylonGeo, wingMat);
-      pylonR.position.set(-pylonX, pylonDeckY + wingH * 0.5 - 0.02, pylonZ);
-      pylonR.rotation.x = 0.22;
-      const wingBladeChord = 0.34 * Math.max(0.45, Math.min(1.25, wingScale));
-      const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(wingW, 0.044 * Math.max(0.65, Math.min(1.18, wingScale)), wingBladeChord), wingMat);
-      wingBlade.position.set(0, wingTopY, wingBladeZ);
-      wingBlade.rotation.x = -0.10;
-      wingBlade.castShadow = !isGhost;
-      const epGeo = new THREE.BoxGeometry(0.036, Math.max(0.075, 0.19 * wingScale), 0.40 * Math.max(0.50, Math.min(1.24, 0.38 + 0.62 * wingScale)));
-      const epL = new THREE.Mesh(epGeo, wingMat);
-      epL.position.set(wingW * 0.5, wingTopY - 0.01, wingBladeZ);
-      const epR = new THREE.Mesh(epGeo, wingMat);
-      epR.position.set(-wingW * 0.5, wingTopY - 0.01, wingBladeZ);
-      const wingGrp = new THREE.Group();
-      wingGrp.userData.noMerge = true;
-      wingGrp.add(pylonL, pylonR, wingBlade, epL, epR);
-      bodyTilt.add(wingGrp);
-
-      wStyle = 'swan';
-      aeroWingKind = 'wing';
-      aeroWingHalfW = wingW * 0.505;
-      aeroWingY = wingTopY + 0.035;
-      aeroWingZ = wingBladeZ - wingBladeChord * 0.48;
-      aeroWingStrength = 1.38;
-    } else {
     // High-density extruded body mesh with native 2D wheel-arch cutouts (coplanar crease-free side panels!)
     const bodyGeo = createBeveledProfileGeo(
       lowerProfile,
@@ -4999,9 +4463,9 @@
     const splitterY = Math.max(0.202, frontBumperBotY - 0.008);
     const frontValenceZ = sampleGeoFrontZ(bodyGeo, Math.max(0.24, frontBumperBotY + 0.02), 0.08);
     const frontBumperHalfW = sampleGeoHalfW(bodyGeo, frontValenceZ - 0.16, Math.max(0.19, frontBumperBotY - 0.02), frontBumperBotY + 0.14);
-    hasFrontSplitter = splitterScale > 0.05 && (!isStandard || splitterScale > 1.05);
+    const hasFrontSplitter = splitterScale > 0.05 && (!isStandard || splitterScale > 1.05);
     // Hugs actual front bumper contour with only a sleek +1.0..2.2cm carbon lip reveal (no oversized snowplow shelf!)
-    spHalfW = frontBumperHalfW + (isExtreme ? 0.020 : 0.010) * splitterScale;
+    const spHalfW = frontBumperHalfW + (isExtreme ? 0.020 : 0.010) * splitterScale;
     const spFrontLead = (isExtreme ? 0.032 : 0.022) * Math.max(0.50, splitterScale);
     if (hasFrontSplitter) {
       const spShape = new THREE.Shape();
@@ -5293,7 +4757,7 @@
           roughness: 0.08,
           envMapIntensity: 2.1
         });
-    hlProjGlassMat = isGhost
+    const hlProjGlassMat = isGhost
       ? bodyMat
       : new THREE.MeshPhysicalMaterial({
           color: isYellowHl ? 0xfef08a : 0xe0f2fe,
@@ -5305,7 +4769,7 @@
           clearcoatRoughness: 0.02,
           envMapIntensity: 2.4
         });
-    hlCoreLedMat = isGhost
+    const hlCoreLedMat = isGhost
       ? headLightMat
       : new THREE.MeshStandardMaterial({
           color: isYellowHl ? 0xfef9c3 : 0xffffff,
@@ -5313,7 +4777,7 @@
           emissiveIntensity: isSmokeHl ? 2.0 : 2.9,
           roughness: 0.08
         });
-    hlDrlMat = isGhost
+    const hlDrlMat = isGhost
       ? headLightMat
       : new THREE.MeshStandardMaterial({
           color: isYellowHl ? 0xfef08a : 0xffffff,
@@ -6319,17 +5783,17 @@
       return mesh;
     };
 
-    wStyle = style.wingStyle || 'lip';
+    const wStyle = style.wingStyle || 'lip';
     const lipHalfW = wid * 0.435 * Math.min(1.12, 0.46 + 0.54 * wingScale);
     const lipSmooth = (val, e0, e1) => {
       const t = Math.max(0, Math.min(1, (val - e0) / Math.max(1e-5, e1 - e0)));
       return t * t * (3 - 2 * t);
     };
-    aeroWingKind = 'lip';
-    aeroWingHalfW = lipHalfW * 0.96;
-    aeroWingY = rearLipY + 0.04;
-    aeroWingZ = rearLipZ - 0.08;
-    aeroWingStrength = 0.55;
+    let aeroWingKind = 'lip';
+    let aeroWingHalfW = lipHalfW * 0.96;
+    let aeroWingY = rearLipY + 0.04;
+    let aeroWingZ = rearLipZ - 0.08;
+    let aeroWingStrength = 0.55;
 
     if (wStyle === 'none') {
       // Clean wingless rear deck
@@ -7052,9 +6516,9 @@
     }
 
     // 6. Exhaust Tailpipes & 3D Backfire Flame Cones (Exact Classic Layout from Reference)
-    exhaustFlames = [];
-    flameOuterMat = null;
-    flameInnerMat = null;
+    const exhaustFlames = [];
+    let flameOuterMat = null;
+    let flameInnerMat = null;
     if (!isGhost && style.exhaustLayout !== 'none') {
       const layout = style.exhaustLayout || 'quad';
       const exhScale = Math.max(0.70, Math.min(1.50, style.exhaustScale !== undefined ? Number(style.exhaustScale) : 1.0));
@@ -7176,7 +6640,6 @@
         exhaustFlames.push(fGroup);
       });
     }
-    } // end else (legacy body for all 14 other cars)
 
     // 7. 4 True-Hollow 3D Real-Car Wheels (7 Researched Slim-Spoke Styles + Open Barrel + Visible Rotors & Calipers)
     const rimOuterR = wheelRadius * 0.70;
