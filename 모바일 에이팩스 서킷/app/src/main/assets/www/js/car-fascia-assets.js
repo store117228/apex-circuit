@@ -1860,9 +1860,351 @@
     };
   }
 
+  function buildStdSharpHeadlightBackingTexture(carId, tint) {
+    const isYellow = tint === 'yellow';
+    const isSmoke = tint === 'smoke';
+    const W = 512;
+    const H = 256;
+
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+
+    const e = document.createElement('canvas');
+    e.width = W;
+    e.height = H;
+    const ectx = e.getContext('2d');
+    ectx.fillStyle = '#000000';
+    ectx.fillRect(0, 0, W, H);
+
+    // Deep piano-black / dark-graphite optical housing base
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0.0, isSmoke ? '#030508' : '#04060a');
+    bg.addColorStop(0.45, isSmoke ? '#090e17' : '#0d131f');
+    bg.addColorStop(1.0, '#05070c');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const drlCol = isYellow ? '#fde047' : '#f0f9ff';
+    const drlGlow = isYellow ? 'rgba(250, 204, 21, 0.55)' : 'rgba(186, 230, 253, 0.55)';
+    const drlEmissive = isYellow ? 'rgba(250, 204, 21, 0.85)' : 'rgba(224, 242, 254, 0.85)';
+
+    if (carId === 'avante_n') {
+      // CN7 FL: deep smoked angular dual-pocket housing + razor-thin glowing ice-white upper brow + slim outer amber tick
+      const drawTrap = (x0, x1, yTop, yBot) => {
+        ctx.fillStyle = isSmoke ? '#121925' : '#1b2434';
+        ctx.beginPath();
+        ctx.moveTo(x0, yTop);
+        ctx.lineTo(x1, yTop - 6);
+        ctx.lineTo(x1 - 12, yBot);
+        ctx.lineTo(x0 + 10, yBot + 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = isSmoke ? '#334155' : '#64748b';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      };
+      drawTrap(W * 0.24, W * 0.46, H * 0.44, H * 0.74);
+      drawTrap(W * 0.50, W * 0.74, H * 0.40, H * 0.72);
+
+      // Subtle dark-chrome separator bar under the razor brow
+      ctx.fillStyle = isSmoke ? '#334155' : '#64748b';
+      ctx.fillRect(20, H * 0.30, W * 0.74, 4);
+
+      // Razor-thin glowing ice-white upper brow channel along top edge (y ~ H*0.14..H*0.26)
+      [
+        { target: ctx, lw: 26, col: drlGlow },
+        { target: ctx, lw: 12, col: drlCol },
+        { target: ectx, lw: 20, col: drlGlow },
+        { target: ectx, lw: 10, col: drlEmissive }
+      ].forEach(({ target, lw, col }) => {
+        target.strokeStyle = col;
+        target.lineWidth = lw;
+        target.lineCap = 'round';
+        target.beginPath();
+        target.moveTo(10, H * 0.22);
+        target.lineTo(W - 14, H * 0.14);
+        target.stroke();
+      });
+
+      // Slim outer amber corner tick
+      ctx.fillStyle = '#f59e0b';
+      roundedRectPath(ctx, W * 0.86, H * 0.24, W * 0.09, H * 0.16, 4);
+      ctx.fill();
+      ectx.fillStyle = 'rgba(245, 158, 11, 0.35)';
+      roundedRectPath(ectx, W * 0.86, H * 0.24, W * 0.09, H * 0.16, 4);
+      ectx.fill();
+    } else if (carId === 'mx5') {
+      // ND Miata: dark smoked squinting predator housing + central dark-chrome projector recess + lower-outer DRL glow + fluted amber corner
+      const pg = ctx.createRadialGradient(W * 0.52, H * 0.48, 8, W * 0.52, H * 0.48, 56);
+      pg.addColorStop(0.0, '#020408');
+      pg.addColorStop(0.55, isSmoke ? '#1e293b' : '#475569');
+      pg.addColorStop(0.80, '#0f172a');
+      pg.addColorStop(1.0, 'rgba(6, 8, 14, 0)');
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.arc(W * 0.52, H * 0.48, 56, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Sleek curved lower-outer DRL glow channel
+      [
+        { target: ctx, lw: 20, col: drlGlow },
+        { target: ctx, lw: 9, col: drlCol },
+        { target: ectx, lw: 16, col: drlGlow },
+        { target: ectx, lw: 8, col: drlEmissive }
+      ].forEach(({ target, lw, col }) => {
+        target.strokeStyle = col;
+        target.lineWidth = lw;
+        target.lineCap = 'round';
+        target.beginPath();
+        target.moveTo(W * 0.08, H * 0.68);
+        target.quadraticCurveTo(W * 0.42, H * 0.82, W * 0.85, H * 0.52);
+        target.stroke();
+      });
+
+      // Fluted amber outer corner turn-signal reflector (x = W*0.80..W*0.96, y = H*0.20..H*0.64)
+      const ambG = ctx.createLinearGradient(W * 0.80, 0, W * 0.96, 0);
+      ambG.addColorStop(0.0, '#b45309');
+      ambG.addColorStop(0.55, '#f59e0b');
+      ambG.addColorStop(1.0, '#fbbf24');
+      ctx.fillStyle = ambG;
+      roundedRectPath(ctx, W * 0.80, H * 0.20, W * 0.16, H * 0.44, 6);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(120, 53, 15, 0.35)';
+      for (let rx = W * 0.82; rx < W * 0.95; rx += 10) {
+        ctx.fillRect(rx, H * 0.22, 3, H * 0.40);
+      }
+      ectx.fillStyle = 'rgba(245, 158, 11, 0.28)';
+      roundedRectPath(ectx, W * 0.80, H * 0.20, W * 0.16, H * 0.44, 6);
+      ectx.fill();
+    } else if (carId === 'gt86') {
+      // ZN6 GT86: bright inner chrome reflector wall vs dark outer bezel + straight diagonal upper-inner DRL blade + outer-lower projector well
+      const refG = ctx.createLinearGradient(0, 0, W * 0.58, 0);
+      refG.addColorStop(0.0, isYellow ? 'rgba(180, 152, 54, 0.52)' : isSmoke ? 'rgba(100, 116, 139, 0.38)' : 'rgba(203, 213, 225, 0.58)');
+      refG.addColorStop(0.65, isYellow ? 'rgba(130, 108, 38, 0.30)' : isSmoke ? 'rgba(51, 65, 85, 0.26)' : 'rgba(148, 163, 184, 0.34)');
+      refG.addColorStop(1.0, 'rgba(15, 23, 42, 0.0)');
+      ctx.fillStyle = refG;
+      ctx.fillRect(10, 10, W * 0.58, H - 20);
+
+      // Outer-lower chrome projector shroud well (cx = W*0.62, cy = H*0.54)
+      const pg = ctx.createRadialGradient(W * 0.62, H * 0.54, 8, W * 0.62, H * 0.54, 58);
+      pg.addColorStop(0.0, '#020408');
+      pg.addColorStop(0.55, isSmoke ? '#334155' : '#cbd5e1');
+      pg.addColorStop(0.76, isSmoke ? '#0f172a' : '#475569');
+      pg.addColorStop(1.0, 'rgba(8, 12, 20, 0)');
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.arc(W * 0.62, H * 0.54, 58, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Diagonal straight upper-inner ice-white LED DRL strip slicing from (W*0.06, H*0.76) to (W*0.74, H*0.18)
+      [
+        { target: ctx, lw: 24, col: drlGlow },
+        { target: ctx, lw: 12, col: drlCol },
+        { target: ectx, lw: 20, col: drlGlow },
+        { target: ectx, lw: 10, col: drlEmissive }
+      ].forEach(({ target, lw, col }) => {
+        target.strokeStyle = col;
+        target.lineWidth = lw;
+        target.lineCap = 'round';
+        target.beginPath();
+        target.moveTo(W * 0.06, H * 0.76);
+        target.lineTo(W * 0.74, H * 0.18);
+        target.stroke();
+      });
+
+      // Subtle outer corner amber marker
+      ctx.fillStyle = 'rgba(217, 119, 6, 0.85)';
+      roundedRectPath(ctx, W * 0.84, H * 0.28, W * 0.10, H * 0.24, 4);
+      ctx.fill();
+    } else if (carId === 's2k') {
+      // AP2 S2000: smoked dark-graphite internal bezel + two stepped metallic circular reflector bowls + fluted amber outer corner lens
+      [
+        { cx: W * 0.30, cy: H * 0.54, r: 44, hi: isSmoke ? '#475569' : '#94a3b8' },
+        { cx: W * 0.58, cy: H * 0.48, r: 58, hi: isSmoke ? '#64748b' : '#cbd5e1' }
+      ].forEach((b) => {
+        const rg = ctx.createRadialGradient(b.cx, b.cy, 6, b.cx, b.cy, b.r);
+        rg.addColorStop(0.0, '#04060b');
+        rg.addColorStop(0.42, '#1e293b');
+        rg.addColorStop(0.68, b.hi);
+        rg.addColorStop(0.86, '#334155');
+        rg.addColorStop(1.0, 'rgba(6, 8, 14, 0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.arc(b.cx, b.cy, b.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Subtle horizontal internal chrome accent ledge
+      ctx.fillStyle = isSmoke ? 'rgba(100, 116, 139, 0.32)' : 'rgba(203, 213, 225, 0.42)';
+      ctx.fillRect(W * 0.10, H * 0.74, W * 0.62, 5);
+
+      // Unmistakable fluted amber wrap-around outer corner lens (x = W*0.76..W*0.96)
+      const ambG = ctx.createLinearGradient(W * 0.76, 0, W * 0.96, 0);
+      ambG.addColorStop(0.0, '#b45309');
+      ambG.addColorStop(0.45, '#d97706');
+      ambG.addColorStop(1.0, '#f59e0b');
+      ctx.fillStyle = ambG;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.76, H * 0.12);
+      ctx.lineTo(W * 0.96, H * 0.16);
+      ctx.lineTo(W * 0.96, H * 0.80);
+      ctx.lineTo(W * 0.76, H * 0.86);
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle vertical optical ribs on amber lens
+      ctx.fillStyle = 'rgba(120, 53, 15, 0.38)';
+      for (let rx = W * 0.78; rx < W * 0.95; rx += 9) {
+        ctx.fillRect(rx, H * 0.14, 3, H * 0.70);
+      }
+      ctx.fillStyle = 'rgba(254, 243, 199, 0.25)';
+      for (let rx = W * 0.78 + 3; rx < W * 0.95; rx += 9) {
+        ctx.fillRect(rx, H * 0.14, 2, H * 0.70);
+      }
+
+      // Subtle amber glow on emissiveMap at 25% opacity
+      ectx.fillStyle = 'rgba(245, 158, 11, 0.25)';
+      ectx.beginPath();
+      ectx.moveTo(W * 0.76, H * 0.12);
+      ectx.lineTo(W * 0.96, H * 0.16);
+      ectx.lineTo(W * 0.96, H * 0.80);
+      ectx.lineTo(W * 0.76, H * 0.86);
+      ectx.closePath();
+      ectx.fill();
+    } else if (carId === 'wrx') {
+      // VA WRX STI: matte-smoked housing + bold C-clamp boomerang white DRL + dark-ring center projector well + amber corner sidemarker
+      const pg = ctx.createRadialGradient(W * 0.58, H * 0.48, 8, W * 0.58, H * 0.48, 56);
+      pg.addColorStop(0.0, '#020408');
+      pg.addColorStop(0.54, '#1e293b');
+      pg.addColorStop(0.72, isSmoke ? '#334155' : '#64748b');
+      pg.addColorStop(1.0, 'rgba(6, 8, 14, 0)');
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.arc(W * 0.58, H * 0.48, 56, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bold C-clamp boomerang white DRL channel
+      const traceCClamp = (target) => {
+        target.beginPath();
+        target.moveTo(W * 0.72, H * 0.20);
+        target.lineTo(W * 0.34, H * 0.28);
+        target.lineTo(W * 0.10, H * 0.66);
+        target.lineTo(W * 0.30, H * 0.82);
+        target.lineTo(W * 0.72, H * 0.76);
+      };
+      [
+        { target: ctx, lw: 24, col: drlGlow },
+        { target: ctx, lw: 12, col: drlCol },
+        { target: ectx, lw: 20, col: drlGlow },
+        { target: ectx, lw: 10, col: drlEmissive }
+      ].forEach(({ target, lw, col }) => {
+        target.strokeStyle = col;
+        target.lineWidth = lw;
+        target.lineCap = 'round';
+        target.lineJoin = 'round';
+        traceCClamp(target);
+        target.stroke();
+      });
+
+      // Fluted amber outer corner sidemarker (x = W*0.82..W*0.95)
+      const ambG = ctx.createLinearGradient(W * 0.82, 0, W * 0.95, 0);
+      ambG.addColorStop(0.0, '#b45309');
+      ambG.addColorStop(0.55, '#f59e0b');
+      ambG.addColorStop(1.0, '#fbbf24');
+      ctx.fillStyle = ambG;
+      roundedRectPath(ctx, W * 0.82, H * 0.24, W * 0.13, H * 0.46, 5);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(120, 53, 15, 0.35)';
+      for (let rx = W * 0.84; rx < W * 0.94; rx += 9) {
+        ctx.fillRect(rx, H * 0.26, 3, H * 0.42);
+      }
+      ectx.fillStyle = 'rgba(245, 158, 11, 0.28)';
+      roundedRectPath(ectx, W * 0.82, H * 0.24, W * 0.13, H * 0.46, 5);
+      ectx.fill();
+    }
+
+    // Thin crisp outer perimeter stroke (preserves razor-sharp wingtips!)
+    ctx.strokeStyle = '#05070b';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, W - 6, H - 6);
+
+    return {
+      map: markSharedTex(new THREE.CanvasTexture(c)),
+      emissiveMap: markSharedTex(new THREE.CanvasTexture(e))
+    };
+  }
+
+  function buildSharpHeadlightCoverFritTexture(tint) {
+    const W = 512;
+    const H = 256;
+    const isYellow = tint === 'yellow';
+    const isSmoke = tint === 'smoke';
+
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, W, H);
+
+    ctx.fillStyle = isYellow
+      ? 'rgba(250, 204, 21, 0.22)'
+      : isSmoke
+        ? 'rgba(12, 18, 30, 0.34)'
+        : 'rgba(248, 250, 252, 0.06)';
+    ctx.fillRect(0, 0, W, H);
+
+    // Crisp diagonal studio glass reflection streak
+    const glint = ctx.createLinearGradient(0, 0, W * 0.82, H);
+    glint.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
+    glint.addColorStop(0.26, 'rgba(255, 255, 255, 0.18)');
+    glint.addColorStop(0.32, 'rgba(255, 255, 255, 0.0)');
+    glint.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = glint;
+    ctx.fillRect(0, 0, W, H);
+
+    // Slim 10px soft black frit border so pointed headlight tips stay razor-sharp
+    const fSz = 10;
+    const gT = ctx.createLinearGradient(0, 0, 0, fSz);
+    gT.addColorStop(0, 'rgba(6, 9, 14, 0.88)');
+    gT.addColorStop(1, 'rgba(8, 12, 19, 0)');
+    ctx.fillStyle = gT;
+    ctx.fillRect(0, 0, W, fSz);
+
+    const gB = ctx.createLinearGradient(0, H, 0, H - fSz);
+    gB.addColorStop(0, 'rgba(6, 9, 14, 0.88)');
+    gB.addColorStop(1, 'rgba(8, 12, 19, 0)');
+    ctx.fillStyle = gB;
+    ctx.fillRect(0, H - fSz, W, fSz);
+
+    const gL = ctx.createLinearGradient(0, 0, fSz, 0);
+    gL.addColorStop(0, 'rgba(6, 9, 14, 0.88)');
+    gL.addColorStop(1, 'rgba(8, 12, 19, 0)');
+    ctx.fillStyle = gL;
+    ctx.fillRect(0, 0, fSz, H);
+
+    const gR = ctx.createLinearGradient(W, 0, W - fSz, 0);
+    gR.addColorStop(0, 'rgba(6, 9, 14, 0.88)');
+    gR.addColorStop(1, 'rgba(8, 12, 19, 0)');
+    ctx.fillStyle = gR;
+    ctx.fillRect(W - fSz, 0, fSz, H);
+
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(1.5, 1.5, W - 3, H - 3);
+
+    return {
+      map: markSharedTex(new THREE.CanvasTexture(c))
+    };
+  }
+
   function buildCarHeadlightBackingTexture(carId, tint) {
     if (carId === 'gtr') return buildGtrHeadlightBackingTexture(tint);
     if (carId === 'ioniq6n') return buildIoniq6nHeadlightBackingTexture(tint);
+    if (carId === 'mx5' || carId === 'gt86' || carId === 's2k' || carId === 'wrx' || carId === 'avante_n') {
+      return buildStdSharpHeadlightBackingTexture(carId, tint);
+    }
     const isYellow = tint === 'yellow';
     const isSmoke = tint === 'smoke';
     const W = 512;
@@ -1976,6 +2318,9 @@
     },
     getHeadlightCoverFrit(carId, tint) {
       const t = tint === 'yellow' ? 'yellow' : tint === 'smoke' ? 'smoke' : 'clear';
+      if (carId === 'mx5' || carId === 'gt86' || carId === 's2k' || carId === 'wrx' || carId === 'avante_n') {
+        return getCachedAsset(`std_sharp|hl_cover|${t}`, () => buildSharpHeadlightCoverFritTexture(t));
+      }
       return getCachedAsset(`shared|hl_cover|${t}`, () => buildGtrHeadlightCoverFritTexture(t));
     },
     getTaillightBacking(carId, tint) {

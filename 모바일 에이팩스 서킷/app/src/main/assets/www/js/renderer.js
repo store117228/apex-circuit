@@ -2490,19 +2490,20 @@
       boss_v8:  { shape: 'rect',  xIn: 0.16, xOut: 0.400, yBot: 0.47, yTop: 0.60, riseOut: 0.010 },
       m4:       { shape: 'wedge', xIn: 0.18, xOut: 0.400, yBot: 0.43, yTop: 0.55, riseOut: 0.018 },
       a45:      { shape: 'wedge', xIn: 0.185, xOut: 0.405, yBot: 0.44, yTop: 0.545, riseOut: 0.022 },
-      wrx:      { shape: 'cat',   xIn: 0.18, xOut: 0.400, yBot: 0.44, yTop: 0.57, riseOut: 0.018 },
+      wrx:      { shape: 'va_hawk',   xIn: 0.160, xOut: 0.415, yBot: 0.440, yTop: 0.544, riseOut: 0.048 },
       gtr:      { shape: 'wedge', xIn: 0.18, xOut: 0.400, yBot: 0.43, yTop: 0.56, riseOut: 0.024 },
       rx7:      { shape: 'cat',   xIn: 0.18, xOut: 0.395, yBot: 0.41, yTop: 0.53, riseOut: 0.016 },
-      avante_n: { shape: 'wedge', xIn: 0.16, xOut: 0.400, yBot: 0.44, yTop: 0.55, riseOut: 0.018 },
-      mx5:      { shape: 'cat',   xIn: 0.18, xOut: 0.395, yBot: 0.41, yTop: 0.52, riseOut: 0.018 },
-      gt86:     { shape: 'cat',   xIn: 0.18, xOut: 0.400, yBot: 0.41, yTop: 0.53, riseOut: 0.020 },
-      s2k:      { shape: 'rect',  xIn: 0.17, xOut: 0.395, yBot: 0.42, yTop: 0.53, riseOut: 0.014 },
+      avante_n: { shape: 'cn7_razor', xIn: 0.135, xOut: 0.422, yBot: 0.456, yTop: 0.530, riseOut: 0.052 },
+      mx5:      { shape: 'nd_dagger', xIn: 0.160, xOut: 0.415, yBot: 0.416, yTop: 0.502, riseOut: 0.044 },
+      gt86:     { shape: 'zn6_hawk',  xIn: 0.158, xOut: 0.415, yBot: 0.412, yTop: 0.514, riseOut: 0.054 },
+      s2k:      { shape: 's2k_spear', xIn: 0.160, xOut: 0.416, yBot: 0.416, yTop: 0.506, riseOut: 0.048 },
       ioniq6n:  { shape: 'slit',  xIn: 0.145, xOut: 0.410, yBot: 0.468, yTop: 0.520, riseOut: 0.020 }
     };
     const hs = hlSpecMap[id] || hlSpecMap.gtr;
+    const isStdSharpHl = id === 'mx5' || id === 'gt86' || id === 's2k' || id === 'wrx' || id === 'avante_n';
     const hlYOff = noseTipShiftY * 0.55 + heightDelta * 0.26 + hoodHeightDelta * 0.78;
     const yBotAdj = Math.max(0.29, Math.min(hoodTopY - 0.12, hs.yBot + hlYOff));
-    const minHlH = id === 'ioniq6n' ? 0.052 : 0.092;
+    const minHlH = id === 'ioniq6n' ? 0.052 : id === 'avante_n' ? 0.068 : (id === 'mx5' || id === 's2k') ? 0.078 : isStdSharpHl ? 0.086 : 0.092;
     const yTopAdj = Math.max(yBotAdj + minHlH, Math.min(hoodTopY - 0.02, hs.yTop + hlYOff));
 
     const evalHlVBounds = (u) => {
@@ -2511,6 +2512,36 @@
         const tilt = 0.06 * u;
         const taper = 0.10 * Math.pow(Math.abs(u - 0.5) * 2, 3);
         return [0.16 + taper + tilt * 0.4, 0.84 - taper + tilt * 0.4];
+      }
+      if (hs.shape === 'nd_dagger') {
+        const vLo = 0.24 * Math.pow(1 - u, 1.8) + 0.06 * Math.sin(u * Math.PI) + 0.56 * Math.pow(u, 2.4);
+        const vHi = 0.36 + 0.58 * Math.pow(Math.sin(Math.min(1, u * 1.15) * Math.PI * 0.5), 0.72) - 0.10 * Math.pow(Math.max(0, u - 0.65) / 0.35, 1.8);
+        return [Math.min(vLo, vHi - 0.12), vHi];
+      }
+      if (hs.shape === 'zn6_hawk') {
+        const vLo = 0.12 * Math.pow(1 - u, 1.6) + 0.05 * (1 - Math.sin(u * Math.PI)) + 0.40 * Math.pow(u, 2.5);
+        const vHi = u < 0.72
+          ? 0.26 + (0.98 - 0.26) * Math.pow(u / 0.72, 0.88)
+          : 0.98 - 0.12 * Math.pow((u - 0.72) / 0.28, 1.4);
+        return [Math.min(vLo, vHi - 0.14), vHi];
+      }
+      if (hs.shape === 's2k_spear') {
+        const vLo = 0.18 * Math.pow(1 - u, 1.7) + 0.06 + 0.34 * Math.pow(u, 2.3) - 0.06 * Math.sin(u * Math.PI);
+        const vHi = 0.32 + 0.64 * Math.pow(Math.sin(u * Math.PI * 0.78), 0.68);
+        return [Math.max(0.05, Math.min(vLo, vHi - 0.14)), Math.min(0.98, vHi)];
+      }
+      if (hs.shape === 'va_hawk') {
+        const vLo = 0.12 * Math.pow(1 - u, 1.5) + 0.06 * Math.sin(u * Math.PI) + 0.42 * Math.pow(u, 2.2);
+        const vHi = u < 0.70
+          ? 0.40 + 0.56 * Math.pow(u / 0.70, 0.82)
+          : 0.96 - 0.08 * Math.pow((u - 0.70) / 0.30, 1.3);
+        return [Math.min(vLo, vHi - 0.18), vHi];
+      }
+      if (hs.shape === 'cn7_razor') {
+        const pocketDrop = 0.26 * Math.sin(Math.max(0, Math.min(1, (u - 0.10) / 0.68)) * Math.PI);
+        const vLo = 0.34 + 0.30 * Math.pow(u, 1.65) - pocketDrop;
+        const vHi = 0.78 + 0.18 * Math.pow(u, 0.85);
+        return [Math.max(0.08, Math.min(vLo, vHi - 0.16)), Math.min(0.98, vHi)];
       }
       if (hs.shape === 'oval') {
         const du = (u - 0.5) * 2;
@@ -4946,14 +4977,28 @@
     if (hasFascia && !isGhost) {
       const hlBackAsset = ApexGP.FasciaAssets.getHeadlightBacking(id, hlTint);
       const hlCoverAsset = ApexGP.FasciaAssets.getHeadlightCoverFrit(id, hlTint);
-      hlBackMat = new THREE.MeshStandardMaterial({
-        map: hlBackAsset.map,
-        metalness: 0.35,
-        roughness: 0.28,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2
-      });
+      hlBackMat = new THREE.MeshStandardMaterial(
+        isStdSharpHl && hlBackAsset.emissiveMap
+          ? {
+              map: hlBackAsset.map,
+              emissive: 0xffffff,
+              emissiveMap: hlBackAsset.emissiveMap,
+              emissiveIntensity: isSmokeHl ? 0.60 : 0.92,
+              metalness: 0.35,
+              roughness: 0.24,
+              polygonOffset: true,
+              polygonOffsetFactor: -2,
+              polygonOffsetUnits: -2
+            }
+          : {
+              map: hlBackAsset.map,
+              metalness: 0.35,
+              roughness: 0.28,
+              polygonOffset: true,
+              polygonOffsetFactor: -2,
+              polygonOffsetUnits: -2
+            }
+      );
       hlHousingMat = new THREE.MeshPhysicalMaterial({
         color: 0x090c12,
         metalness: 0.22,
@@ -5001,7 +5046,7 @@
         return new THREE.Vector3(hit.x, hit.y, hit.z + (zOffset || 0));
       };
 
-      const segU = 14;
+      const segU = isStdSharpHl ? 18 : 14;
       const segV = 8;
       if (hasFascia && hlBackMat) {
         // Surface-mounted 3D dual-layer parallax headlight pod for ALL 13 cars (ZERO body carving, sealed outer skirt, real 3D optics!)
@@ -5010,15 +5055,22 @@
         bodyTilt.add(new THREE.Mesh(hlBackGeo, hlBackMat));
 
         if (!isGhost) {
-          // Layer 2: Watertight beveled gloss-black housing collar (-6mm buried in fender paint -> +16mm lens lip)
-          const hlSkirtGeo = buildPerimeterSkirt(evalHlOuter, segU, segV, -0.006, 0.016, 0.0045);
+          // Layer 2: Watertight beveled gloss-black housing collar (-6mm buried in fender paint -> +16mm lens lip, slimmer flush for sharp Standard cars)
+          const hlSkirtGeo = buildPerimeterSkirt(
+            evalHlOuter,
+            segU,
+            segV,
+            isStdSharpHl ? -0.005 : -0.006,
+            isStdSharpHl ? 0.011 : 0.016,
+            isStdSharpHl ? 0.0028 : 0.0045
+          );
           bodyTilt.add(new THREE.Mesh(hlSkirtGeo, hlHousingMat));
 
           const addSurfProjector = (u, v, scale, hollowIntake) => {
             const sc = scale || 1.0;
             const pOuter = evalHlOuter(u, v, 0);
             const pod = new THREE.Group();
-            pod.position.set(pOuter.x, pOuter.y, pOuter.z + 0.009);
+            pod.position.set(pOuter.x, pOuter.y, pOuter.z + (isStdSharpHl ? 0.0065 : 0.009));
             pod.rotation.y = side * (0.08 + u * 0.10);
 
             const barrel = new THREE.Mesh(surfProjBarrelGeo, hollowIntake ? hlCavityMat : hlBarrelMat);
@@ -5134,10 +5186,12 @@
               addSurfDrl([[gu, 0.24], [gu + 0.05, 0.76]], 0.0052, 0.0044, hlDrlMat, 0.011);
             });
           } else if (id === 'avante_n') {
-            addSurfProjector(0.38, 0.56, 0.60, false);
-            addSurfProjector(0.66, 0.58, 0.64, false);
-            addSurfDrl([[0.10, 0.25], [0.46, 0.24], [0.86, 0.35], [0.90, 0.70]], 0.0048, 0.0042, hlDrlMat, 0.011);
-            addSurfDrl([[0.82, 0.72], [0.90, 0.76]], 0.0042, 0.0038, amberLightMat, 0.010);
+            // CN7 FL: compact smoked dual-LED projectors + razor-thin upper DRL brow + dark-chrome separator + outer amber tick
+            addSurfProjector(0.36, 0.42, 0.50, false);
+            addSurfProjector(0.62, 0.46, 0.52, false);
+            addSurfDrl([[0.02, 0.74], [0.36, 0.80], [0.72, 0.86], [0.96, 0.86]], 0.0044, 0.0034, hlDrlMat, 0.0085);
+            addSurfDrl([[0.08, 0.62], [0.74, 0.68]], 0.0020, 0.0018, hlChromeMat, 0.0075);
+            addSurfDrl([[0.85, 0.70], [0.95, 0.76]], 0.0032, 0.0028, amberLightMat, 0.008);
           } else if (id === 'ioniq6n') {
             // Hyundai IONIQ 6 N: sharp slit-eye housing with EXACTLY 4 distinct, bright, well-separated ice-white LED blocks per side
             const ledBlockW = 0.062;
@@ -5164,15 +5218,16 @@
             // Subtle thin chrome lower slit edge framing the 4 pixel LEDs
             addSurfDrl([[0.09, 0.22], [0.91, 0.28]], 0.0020, 0.0018, hlChromeMat, 0.007);
           } else if (id === 'wrx') {
-            addSurfProjector(0.54, 0.52, 0.80, false);
+            // VA WRX STI: focused central projector + bold razor-sharp C-clamp boomerang DRL + outer corner amber sidemarker
+            addSurfProjector(0.58, 0.50, 0.72, false);
             addSurfDrl(
-              [[0.64, 0.76], [0.20, 0.72], [0.14, 0.50], [0.20, 0.26], [0.66, 0.24]],
+              [[0.72, 0.80], [0.34, 0.72], [0.11, 0.36], [0.30, 0.20], [0.72, 0.24]],
               0.0048,
-              0.0044,
+              0.0040,
               hlDrlMat,
-              0.011
+              0.0085
             );
-            addSurfDrl([[0.82, 0.30], [0.88, 0.66]], 0.0046, 0.0040, amberLightMat, 0.010);
+            addSurfDrl([[0.84, 0.44], [0.92, 0.68]], 0.0040, 0.0034, amberLightMat, 0.008);
           } else if (id === 'rx7') {
             addSurfProjector(0.32, 0.48, 0.74, false);
             addSurfProjector(0.68, 0.50, 0.78, false);
@@ -5182,29 +5237,34 @@
             addSurfProjector(0.65, 0.42, 0.72, false);
             addSurfDrl([[0.18, 0.26], [0.50, 0.22], [0.82, 0.36]], 0.0046, 0.0040, hlDrlMat, 0.011);
           } else if (id === 'mx5') {
-            addSurfProjector(0.60, 0.50, 0.74, false);
-            addSurfDrl([[0.12, 0.30], [0.36, 0.26], [0.74, 0.28], [0.88, 0.60]], 0.0046, 0.0042, hlDrlMat, 0.011);
+            // ND Miata: single sharp Bi-LED central projector + sleek curved lower-outer DRL fang swoosh + outer amber turn jewel
+            addSurfProjector(0.52, 0.50, 0.66, false);
+            addSurfDrl([[0.08, 0.32], [0.34, 0.22], [0.68, 0.28], [0.85, 0.48]], 0.0036, 0.0032, hlDrlMat, 0.0085);
+            addSurfDrl([[0.82, 0.58], [0.92, 0.72]], 0.0042, 0.0036, amberLightMat, 0.008);
           } else if (id === 'gt86') {
-            addSurfProjector(0.56, 0.54, 0.78, false);
-            addSurfDrl([[0.14, 0.26], [0.72, 0.25], [0.88, 0.52], [0.82, 0.76]], 0.0048, 0.0042, hlDrlMat, 0.011);
-            addSurfDrl([[0.16, 0.56], [0.25, 0.70]], 0.0042, 0.0038, amberLightMat, 0.010);
+            // ZN6 GT86: outer-lower Bi-Xenon projector + iconic diagonal straight upper-inner LED DRL blade + subtle outer amber bar
+            addSurfProjector(0.62, 0.46, 0.72, false);
+            addSurfDrl([[0.07, 0.22], [0.32, 0.48], [0.58, 0.74], [0.76, 0.82]], 0.0052, 0.0028, hlChromeMat, 0.0068);
+            addSurfDrl([[0.07, 0.22], [0.32, 0.48], [0.58, 0.74], [0.76, 0.82]], 0.0048, 0.0040, hlDrlMat, 0.0085);
+            addSurfDrl([[0.85, 0.52], [0.93, 0.68]], 0.0034, 0.0030, amberLightMat, 0.008);
           } else {
-            // S2K VTEC: Dual forward projector bays + inner amber turn-signal bar + lower DRL strip
-            addSurfProjector(0.72, 0.52, 0.78, false);
-            addSurfProjector(0.42, 0.50, 0.70, false);
-            addSurfDrl([[0.14, 0.30], [0.22, 0.70]], 0.0054, 0.0044, amberLightMat, 0.010);
-            addSurfDrl([[0.28, 0.25], [0.84, 0.27]], 0.0042, 0.0038, hlDrlMat, 0.011);
+            // S2K VTEC (AP2): inner high-beam lens + prominent center HID projector + authentic OUTER amber wrap-around corner + chrome bezel trim
+            addSurfProjector(0.30, 0.46, 0.54, false);
+            addSurfProjector(0.58, 0.52, 0.72, false);
+            addSurfDrl([[0.78, 0.38], [0.92, 0.50]], 0.0046, 0.0040, amberLightMat, 0.008);
+            addSurfDrl([[0.80, 0.58], [0.93, 0.70]], 0.0046, 0.0040, amberLightMat, 0.008);
+            addSurfDrl([[0.12, 0.24], [0.74, 0.24]], 0.0024, 0.0022, hlChromeMat, 0.0075);
           }
         }
 
-        // Layer 4: Outer curved clearcoat polycarbonate lens cover with black-frit border (+16mm rim -> +27mm center dome)
+        // Layer 4: Outer curved clearcoat polycarbonate lens cover (flush sleek dome for sharp Standard headlights)
         if (!lowSpec) {
           const hlCoverGeo = buildParametricSurface(
             segU,
             segV,
             (u, v) => {
-              const dome = 0.011 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI);
-              return evalHlOuter(u, v, 0.016 + dome);
+              const dome = (isStdSharpHl ? 0.0065 : 0.011) * Math.sin(u * Math.PI) * Math.sin(v * Math.PI);
+              return evalHlOuter(u, v, (isStdSharpHl ? 0.011 : 0.016) + dome);
             },
             side < 0
           );
@@ -6732,6 +6792,43 @@
           sRed.position.set(side * (skirtCenterX + skirtW * 0.5), skirtY, skirtMidZ);
           bodyTilt.add(sRed);
         });
+
+        // CN7 FL seamless horizontal gloss-black upper visor + continuous ice-white DRL bridge joining both sharp headlights
+        const avSpanHalfW = wid * 0.145;
+        const avVisorY = yBotAdj + (yTopAdj - yBotAdj) * 0.49;
+        const avDrlBridgeY = yBotAdj + (yTopAdj - yBotAdj) * 0.666;
+        const avVisorPts = [];
+        const avDrlPts = [];
+        for (let i = 0; i <= 12; i++) {
+          const tx = -avSpanHalfW + (i / 12) * (avSpanHalfW * 2);
+          const vHit = projectPointOntoFront(tx, avVisorY);
+          const dHit = projectPointOntoFront(tx, avDrlBridgeY);
+          avVisorPts.push(new THREE.Vector3(vHit.x, vHit.y, vHit.z + 0.003));
+          avDrlPts.push(new THREE.Vector3(dHit.x, dHit.y, dHit.z + 0.011));
+        }
+        addSweptTrim(avVisorPts, 0.010, 0.006, 14, 6, glossBlackMat, 'up');
+        addSweptTrim(avDrlPts, 0.0040, 0.0036, 16, 6, hlDrlMat, 'up');
+
+        // Flush Hyundai oval 'H' emblem centered on the nose above the LED bridge
+        const avHTex = getHyundaiHEmblemTexture();
+        if (avHTex) {
+          const avHMat = new THREE.MeshStandardMaterial({
+            map: avHTex,
+            transparent: true,
+            alphaTest: 0.1,
+            roughness: 0.18,
+            metalness: 0.72,
+            polygonOffset: true,
+            polygonOffsetFactor: -3,
+            polygonOffsetUnits: -3
+          });
+          const avEmbY = Math.min(hoodTopY - 0.022, yTopAdj + 0.036);
+          const avEmbPt = projectPointOntoFront(0, avEmbY);
+          const avEmb = new THREE.Mesh(new THREE.PlaneGeometry(0.112, 0.056), avHMat);
+          avEmb.position.set(0, avEmbY, avEmbPt.z + 0.011);
+          avEmb.rotation.x = -0.28;
+          bodyTilt.add(avEmb);
+        }
       } else if (id === 'ioniq6n') {
         // Hyundai IONIQ 6 N: 3-side gloss-black lower cladding + N red pinstripe + flush Hyundai H & N badges
         // 1) Front carbon/gloss-black splitter edge + crisp thin N red line across the lower front lip
