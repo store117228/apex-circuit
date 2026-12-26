@@ -4382,18 +4382,15 @@
           btn.classList.toggle('active', btn.dataset.group === gFilter);
         });
       }
-      this.el.indFilterBtns.forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.ind === (state.inductionFilter || 'all'));
-      });
+      if (this.el.indFilterBtns && this.el.indFilterBtns.length) {
+        this.el.indFilterBtns.forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.ind === (state.inductionFilter || 'all'));
+        });
+      }
 
       this.el.carList.innerHTML = '';
-      const filter = state.inductionFilter || 'all';
       ApexGP.Cars.list
-        .filter(
-          (car) =>
-            (gFilter === 'all' || car.group === gFilter) &&
-            (filter === 'all' || car.induction === filter)
-        )
+        .filter((car) => gFilter === 'all' || car.group === gFilter)
         .forEach((car) => {
           const isSelected = state.carId === car.id;
           const accentColor = car.defaultColor;

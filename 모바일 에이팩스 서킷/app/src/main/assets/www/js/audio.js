@@ -376,10 +376,10 @@
       formants: [{ freq: 72, q: 2.1, gain: 1.54 }, { freq: 215, q: 2.1, gain: 0.96 }, { freq: 760, q: 2.0, gain: 0.48 }]
     },
     ev_n_active: {
-      fireOrder: 1.2, idleWarmth: 360, idleLope: 0.0, idleInterval: 600, distortion: 2, intakeFreq: 1850, mechRatio: 12.5,
-      idleOscs: [{ h: 0.5, type: 'sine', gain: 0.24 }, { h: 1.0, type: 'sine', gain: 0.18 }, { h: 2.0, type: 'triangle', gain: 0.08 }],
-      revOscs:  [{ h: 0.5, type: 'sine', gain: 0.58, detune: 0 }, { h: 1.0, type: 'triangle', gain: 0.72, detune: -3 }, { h: 1.5, type: 'sine', gain: 0.46, detune: 3 }, { h: 2.0, type: 'triangle', gain: 0.38, detune: -5 }, { h: 3.0, type: 'sine', gain: 0.24, detune: 5 }],
-      formants: [{ freq: 380, q: 1.8, gain: 0.85 }, { freq: 1180, q: 2.6, gain: 0.95 }, { freq: 2850, q: 3.2, gain: 0.78 }]
+      fireOrder: 2.4, idleWarmth: 440, idleLope: 0.0, idleInterval: 600, distortion: 6, intakeFreq: 1650, mechRatio: 14.0,
+      idleOscs: [{ h: 0.5, type: 'triangle', gain: 0.58 }, { h: 1.0, type: 'sine', gain: 0.48 }, { h: 1.5, type: 'sine', gain: 0.28 }],
+      revOscs:  [{ h: 0.5, type: 'triangle', gain: 0.96, detune: 0 }, { h: 1.0, type: 'sawtooth', gain: 0.62, detune: -6 }, { h: 1.0, type: 'triangle', gain: 0.80, detune: 7 }, { h: 1.5, type: 'triangle', gain: 0.64, detune: -4 }, { h: 2.0, type: 'sine', gain: 0.46, detune: 5 }],
+      formants: [{ freq: 240, q: 1.6, gain: 1.25 }, { freq: 680, q: 2.0, gain: 1.10 }, { freq: 1850, q: 2.4, gain: 0.92 }]
     }
   };
 
@@ -1297,6 +1297,33 @@
         this.scGain.connect(this.revBusInduction);
         this.scOscA.start();
         this.scOscB.start();
+      } else if (ind === 'electric') {
+        // Dual-motor high-frequency inverter whine
+        this.turboOsc = track(ctx.createOscillator());
+        this.turboOsc.type = 'sine';
+        this.turboGain = track(ctx.createGain());
+        this.turboGain.gain.value = 0;
+        this.turboOsc.connect(this.turboGain);
+        this.turboGain.connect(this.revBusInduction);
+        this.turboOsc.start();
+        // Warm futuristic spaceship harmonic drone ("우우웅" N Active Sound+)
+        this.scOscA = track(ctx.createOscillator());
+        this.scOscA.type = 'triangle';
+        this.scOscB = track(ctx.createOscillator());
+        this.scOscB.type = 'sawtooth';
+        this.scFilter = track(ctx.createBiquadFilter());
+        this.scFilter.type = 'bandpass';
+        this.scFilter.Q.value = 2.6;
+        this.scGain = track(ctx.createGain());
+        this.scGain.gain.value = 0;
+        const gA = track(ctx.createGain()); gA.gain.value = 0.72;
+        const gB = track(ctx.createGain()); gB.gain.value = 0.36;
+        this.scOscA.connect(gA); gA.connect(this.scFilter);
+        this.scOscB.connect(gB); gB.connect(this.scFilter);
+        this.scFilter.connect(this.scGain);
+        this.scGain.connect(this.revBusInduction);
+        this.scOscA.start();
+        this.scOscB.start();
       }
     }
 
@@ -2159,16 +2186,32 @@
         this.scFilter.frequency.setTargetAtTime(scFreq * 1.15, now, 0.03);
         this.scGain.gain.setTargetAtTime(scVol, now, 0.03);
       } else if (def.induction === 'electric') {
-        this.dualBoost = effThrottle * (0.25 + rpmRatio * 0.75);
-        const evPitch = 520 + speedKmhNow * 14.5 + rpmRatio * 1850;
-        const evGain = (0.018 + effThrottle * 0.068) * (0.35 + rpmRatio * 0.65);
+        this.dualBoost = Math.min(1, effThrottle * 0.65 + rpmRatio * 0.55);
+        // Smooth futuristic "우우웅" spaceship fundamental sweep synced with speed & throttle
+        const evBaseHz = 78 + speedKmhNow * 1.15 + rpmRatio * 145;
+        for (let i = 0; i < this.revOscs.length; i++) {
+          const item = this.revOscs[i];
+          item.osc.frequency.setTargetAtTime(Math.max(40, evBaseHz * item.cfg.h), now, 0.025);
+        }
+        const evCutoff = Math.min(6800, 880 + rpmRatio * 2600 + effThrottle * 1800);
+        this.revCoreFilter.frequency.setTargetAtTime(evCutoff, now, 0.03);
         if (this.turboOsc && this.turboGain) {
-          this.turboOsc.frequency.setTargetAtTime(Math.min(5400, evPitch), now, 0.03);
-          this.turboGain.gain.setTargetAtTime(evGain, now, 0.035);
+          const invPitch = 460 + speedKmhNow * 17.0 + rpmRatio * 2300;
+          const invGain = (0.042 + effThrottle * 0.145) * (0.45 + rpmRatio * 0.55);
+          this.turboOsc.frequency.setTargetAtTime(Math.min(5800, invPitch), now, 0.03);
+          this.turboGain.gain.setTargetAtTime(invGain, now, 0.035);
+        }
+        if (this.scOscA && this.scOscB && this.scFilter && this.scGain) {
+          const shipFreq = 152 + speedKmhNow * 3.6 + rpmRatio * 285;
+          const shipVol = (0.11 + effThrottle * 0.21) * (0.55 + Math.min(1, speedKmhNow / 140 + rpmRatio) * 0.45);
+          this.scOscA.frequency.setTargetAtTime(shipFreq, now, 0.03);
+          this.scOscB.frequency.setTargetAtTime(shipFreq * 1.498, now, 0.03);
+          this.scFilter.frequency.setTargetAtTime(shipFreq * 1.35 + effThrottle * 320, now, 0.035);
+          this.scGain.gain.setTargetAtTime(shipVol, now, 0.035);
         }
         if (this.revGearWhine && this.revGearWhineGain) {
-          this.revGearWhine.frequency.setTargetAtTime(340 + speedKmhNow * 18.5, now, 0.03);
-          this.revGearWhineGain.gain.setTargetAtTime(Math.min(0.085, 0.01 + speedKmhNow * 0.00038 + effThrottle * 0.02), now, 0.04);
+          this.revGearWhine.frequency.setTargetAtTime(320 + speedKmhNow * 22.0, now, 0.03);
+          this.revGearWhineGain.gain.setTargetAtTime(Math.min(0.14, 0.025 + speedKmhNow * 0.00055 + effThrottle * 0.035), now, 0.04);
         }
       } else {
         this.dualBoost = effThrottle * rpmRatio;
@@ -2183,9 +2226,11 @@
         carPhys.tcsActive && effThrottle > 0.20 && !isShifting
           ? 1.0 - Math.min(0.32, (carPhys.tcsIntensity || 0) * 0.30) * (tcsWave > 0.05 ? 1.0 : 0.18)
           : 1.0;
+      const evPresenceBoost = def.induction === 'electric' ? 1.32 : 1.0;
       const revVol =
         (0.40 + effThrottle * 0.15 + rpmRatio * 0.15) *
         (prof.rev.volume || 1.0) *
+        evPresenceBoost *
         shiftDrop *
         fuelCutDrop *
         launchCutDrop *

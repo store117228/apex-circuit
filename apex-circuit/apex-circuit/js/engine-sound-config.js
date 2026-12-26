@@ -617,38 +617,38 @@
                     "induction":  "electric",
                     "redline":  21000,
                     "idle":  {
-                                 "targetRpm":  500,
-                                 "volume":  0.22,
-                                 "body":  0.65,
-                                 "pitchSemis":  4,
-                                 "warmthHz":  340,
+                                 "targetRpm":  650,
+                                 "volume":  0.62,
+                                 "body":  1.05,
+                                 "pitchSemis":  0,
+                                 "warmthHz":  420,
                                  "lopeDepth":  0,
                                  "lopeIntervalMs":  600,
-                                 "pitchMult":  1.26
+                                 "pitchMult":  1.0
                              },
                     "rev":  {
-                                "volume":  0.92,
-                                "pitchSemis":  -4,
-                                "drive":  0.35,
-                                "toneOpen":  1.28,
-                                "tipIn":  1.45,
-                                "inductionGain":  1.65,
+                                "volume":  1.48,
+                                "pitchSemis":  0,
+                                "drive":  0.58,
+                                "toneOpen":  1.42,
+                                "tipIn":  1.65,
+                                "inductionGain":  2.2,
                                 "popcornStyle":  "none",
                                 "crackleVolume":  0,
                                 "crackleFreq":  0,
-                                "pitchMult":  0.7937,
+                                "pitchMult":  1.0,
                                 "mix":  {
-                                            "core":  0.62,
-                                            "exhaust":  0.18,
-                                            "intake":  0.92,
-                                            "mech":  0.88,
-                                            "space":  0.55
+                                            "core":  1.05,
+                                            "exhaust":  0.68,
+                                            "intake":  1.18,
+                                            "mech":  1.12,
+                                            "space":  0.98
                                         }
                             },
                     "crossfade":  {
-                                      "spanRpm":  420,
+                                      "spanRpm":  360,
                                       "curveMode":  "early_rev",
-                                      "throttleAssist":  0.65
+                                      "throttleAssist":  0.82
                                   }
                 }
 };
