@@ -790,11 +790,23 @@
       for (let i = 1; i <= splineFromIdx; i++) {
         lineToEdge(points[i - 1], points[i], i === 1);
       }
+      const sEnd = typeof o.splineEndIdx === 'number'
+        ? Math.max(splineFromIdx + 1, Math.min(points.length - 1, o.splineEndIdx))
+        : points.length - 1;
       const splinePts = [];
-      for (let i = splineFromIdx + 1; i < points.length; i++) {
+      for (let i = splineFromIdx + 1; i <= sEnd; i++) {
         splinePts.push(new THREE.Vector2(points[i][0], points[i][1]));
       }
       shape.splineThru(splinePts);
+      const linSub = Math.max(1, o.linearSubdiv || 1);
+      for (let i = sEnd + 1; i < points.length; i++) {
+        const pPrev = points[i - 1];
+        const pCur = points[i];
+        for (let k = 1; k <= linSub; k++) {
+          const t = k / linSub;
+          shape.lineTo(pPrev[0] + (pCur[0] - pPrev[0]) * t, pPrev[1] + (pCur[1] - pPrev[1]) * t);
+        }
+      }
     } else {
       for (let i = 1; i < points.length; i++) {
         lineToEdge(points[i - 1], points[i], i === 1);
@@ -2342,7 +2354,7 @@
     const dashToAxleDelta = Math.max(-0.28, Math.min(0.36, typeof style.dashToAxle === 'number' && isFinite(style.dashToAxle) ? style.dashToAxle : 0.0));
     const frontOverhangDelta = Math.max(-0.24, Math.min(0.32, typeof style.frontOverhang === 'number' && isFinite(style.frontOverhang) ? style.frontOverhang : 0.0));
     const hoodHeightDelta = Math.max(-0.12, Math.min(0.14, typeof style.hoodHeight === 'number' && isFinite(style.hoodHeight) ? style.hoodHeight : 0.0));
-    const noseTaperMult = Math.max(0.35, Math.min(1.75, typeof style.noseTaper === 'number' && isFinite(style.noseTaper) ? style.noseTaper : 1.0));
+    const noseTaperMult = Math.max(0.25, Math.min(3.50, typeof style.noseTaper === 'number' && isFinite(style.noseTaper) ? style.noseTaper : 1.0));
     const hoodCrownMult = Math.max(0.0, Math.min(2.20, typeof style.hoodCrown === 'number' && isFinite(style.hoodCrown) ? style.hoodCrown : 1.0));
 
     // Total forward nose extension combining dash-to-axle stretch + front overhang
@@ -2351,7 +2363,7 @@
     const rearOverhangDelta = Math.max(-0.24, Math.min(0.32, typeof style.rearOverhang === 'number' && isFinite(style.rearOverhang) ? style.rearOverhang : 0.0));
     const trunkHeightDelta = Math.max(-0.12, Math.min(0.14, typeof style.trunkHeight === 'number' && isFinite(style.trunkHeight) ? style.trunkHeight : 0.0));
     const trunkSlopeDelta = Math.max(-0.14, Math.min(0.16, typeof style.trunkSlope === 'number' && isFinite(style.trunkSlope) ? style.trunkSlope : 0.0));
-    const trunkTaperMult = Math.max(0.35, Math.min(1.75, typeof style.trunkTaper === 'number' && isFinite(style.trunkTaper) ? style.trunkTaper : 1.0));
+    const trunkTaperMult = Math.max(0.25, Math.min(3.50, typeof style.trunkTaper === 'number' && isFinite(style.trunkTaper) ? style.trunkTaper : 1.0));
     const rearTailZ = -halfL - rearOverhangDelta;
 
     // 2A) hoodHeight: raises or lowers entire front bonnet & brow independently of cabin roof & rear deck
@@ -2433,6 +2445,18 @@
       });
     }
 
+    // 2A-5) Straighten middle beltline (idx 6) onto exact straight line between hood cowl (idx 5) and trunk deck (idx 7)
+    if (lowerProfile.length >= 9) {
+      const p5 = lowerProfile[5];
+      const p7 = lowerProfile[7];
+      const dz57 = p5[0] - p7[0];
+      if (dz57 > 0.12) {
+        const midZ = Math.max(p7[0] + 0.06, Math.min(p5[0] - 0.06, lowerProfile[6][0]));
+        const tMid = (p5[0] - midZ) / dz57;
+        lowerProfile[6] = [midZ, p5[1] + (p7[1] - p5[1]) * tMid];
+      }
+    }
+
     // 2B) cabinHeight: wide-range greenhouse / cabin roof height (-0.35m ultra-low chop-top .. +0.35m high roof)
     const cabinHeightDelta = Math.max(-0.35, Math.min(0.35, typeof style.cabinHeight === 'number' && isFinite(style.cabinHeight) ? style.cabinHeight : 0.0));
     if (Math.abs(cabinHeightDelta) > 0.001) {
@@ -2501,12 +2525,41 @@
     };
     const hs = hlSpecMap[id] || hlSpecMap.gtr;
     const isStdSharpHl = id === 'mx5' || id === 'gt86' || id === 's2k' || id === 'wrx' || id === 'avante_n';
-    const hlYOff = noseTipShiftY * 0.55 + heightDelta * 0.26 + hoodHeightDelta * 0.78;
-    const yBotAdj = Math.max(0.29, Math.min(hoodTopY - 0.12, hs.yBot + hlYOff));
-    const minHlH = id === 'ioniq6n' ? 0.052 : id === 'avante_n' ? 0.068 : (id === 'mx5' || id === 's2k') ? 0.078 : isStdSharpHl ? 0.086 : 0.092;
-    const yTopAdj = Math.max(yBotAdj + minHlH, Math.min(hoodTopY - 0.02, hs.yTop + hlYOff));
+    const hlWidthMult = Math.max(0.45, Math.min(1.65, typeof style.hlWidth === 'number' && isFinite(style.hlWidth) ? style.hlWidth : 1.0));
+    const hlHeightMult = Math.max(0.35, Math.min(1.85, typeof style.hlHeight === 'number' && isFinite(style.hlHeight) ? style.hlHeight : 1.0));
+    const hlThickMult = Math.max(0.30, Math.min(1.65, typeof style.hlThickness === 'number' && isFinite(style.hlThickness) ? style.hlThickness : 1.0));
+    const hlPosXDelta = Math.max(-0.14, Math.min(0.14, typeof style.hlPosX === 'number' && isFinite(style.hlPosX) ? style.hlPosX : 0.0));
+    const hlPosYDelta = Math.max(-0.12, Math.min(0.12, typeof style.hlPosY === 'number' && isFinite(style.hlPosY) ? style.hlPosY : 0.0));
 
-    const evalHlVBounds = (u) => {
+    const hlBaseMidX = (hs.xIn + hs.xOut) * 0.5;
+    const hlBaseHalfW = (hs.xOut - hs.xIn) * 0.5;
+    const isHlDefaultX = Math.abs(hlWidthMult - 1.0) < 0.001 && Math.abs(hlPosXDelta) < 0.001;
+    const hlEffHalfW = isHlDefaultX ? hlBaseHalfW : Math.max(0.050, hlBaseHalfW * hlWidthMult);
+    const hlEffMidX = isHlDefaultX ? hlBaseMidX : Math.max(0.04 + hlEffHalfW, Math.min(0.448 - hlEffHalfW, hlBaseMidX + hlPosXDelta));
+    const hlXIn = isHlDefaultX ? hs.xIn : Math.max(0.03, hlEffMidX - hlEffHalfW);
+    const hlXOut = isHlDefaultX ? hs.xOut : Math.min(0.448, hlEffMidX + hlEffHalfW);
+    const hlRiseOut = hs.riseOut * hlHeightMult;
+
+    const hlYOff = noseTipShiftY * 0.55 + heightDelta * 0.26 + hoodHeightDelta * 0.78 + hlPosYDelta;
+    const isHlDefaultY = Math.abs(hlHeightMult - 1.0) < 0.001 && Math.abs(hlPosYDelta) < 0.001;
+    const hlBaseCenterY = (hs.yBot + hs.yTop) * 0.5 + hlYOff;
+    const hlBaseHalfH = (hs.yTop - hs.yBot) * 0.5;
+    const minHlH = id === 'ioniq6n' ? 0.052 : id === 'avante_n' ? 0.068 : (id === 'mx5' || id === 's2k') ? 0.078 : isStdSharpHl ? 0.086 : 0.092;
+    const yBotAdj = isHlDefaultY
+      ? Math.max(0.29, Math.min(hoodTopY - 0.12, hs.yBot + hlYOff))
+      : Math.max(0.24, Math.min(hoodTopY - 0.05, hlBaseCenterY - Math.max(0.018, hlBaseHalfH * hlHeightMult)));
+    const yTopAdj = isHlDefaultY
+      ? Math.max(yBotAdj + minHlH, Math.min(hoodTopY - 0.02, hs.yTop + hlYOff))
+      : Math.max(yBotAdj + 0.028, Math.min(hoodTopY - 0.012, hlBaseCenterY + Math.max(0.018, hlBaseHalfH * hlHeightMult)));
+
+    const applyVThickness = (bounds, thick) => {
+      if (Math.abs(thick - 1.0) < 0.001) return bounds;
+      const mid = (bounds[0] + bounds[1]) * 0.5;
+      const half = Math.max(0.03, (bounds[1] - bounds[0]) * 0.5 * thick);
+      return [Math.max(0.0, mid - half), Math.min(1.0, mid + half)];
+    };
+
+    const evalHlVBoundsRaw = (u) => {
       if (hs.shape === 'slit') {
         // Razor-thin aggressive EV slit-eye sweeping subtly upward toward the fender corner
         const tilt = 0.06 * u;
@@ -2557,6 +2610,7 @@
       const edgeR = Math.pow(Math.abs(u - 0.5) * 2, 4) * 0.08;
       return [edgeR, 1 - edgeR];
     };
+    const evalHlVBounds = (u) => applyVThickness(evalHlVBoundsRaw(u), hlThickMult);
 
     // Shared Rear Taillight Geometry Specs (used BOTH for carving -8.2cm rear pockets in bodyGeo AND building 3D optics!)
     const tlSpecMap = {
@@ -2577,11 +2631,40 @@
       mx5:      { full: false, shape: 'cat',    xIn: 0.155, xOut: 0.412, halfH: 0.066, yOff: -0.102 }
     };
     const ts = tlSpecMap[id] || tlSpecMap.m4;
-    const tlCenterY = Math.max(0.40, Math.min(deckTopY - 0.085, deckTopY + ts.yOff - trunkSlopeDelta * 0.35));
-    const tlYBot = Math.max(0.35, tlCenterY - ts.halfH);
-    const tlYTop = Math.min(deckTopY - 0.025, tlCenterY + ts.halfH);
+    const tlWidthMult = Math.max(0.45, Math.min(1.65, typeof style.tlWidth === 'number' && isFinite(style.tlWidth) ? style.tlWidth : 1.0));
+    const tlHeightMult = Math.max(0.35, Math.min(1.85, typeof style.tlHeight === 'number' && isFinite(style.tlHeight) ? style.tlHeight : 1.0));
+    const tlThickMult = Math.max(0.30, Math.min(1.65, typeof style.tlThickness === 'number' && isFinite(style.tlThickness) ? style.tlThickness : 1.0));
+    const tlPosXDelta = Math.max(-0.14, Math.min(0.14, typeof style.tlPosX === 'number' && isFinite(style.tlPosX) ? style.tlPosX : 0.0));
+    const tlPosYDelta = Math.max(-0.14, Math.min(0.12, typeof style.tlPosY === 'number' && isFinite(style.tlPosY) ? style.tlPosY : 0.0));
 
-    const evalTlVBounds = (u) => {
+    const isTlDefaultY = Math.abs(tlHeightMult - 1.0) < 0.001 && Math.abs(tlPosYDelta) < 0.001;
+    const tlEffHalfH = Math.max(0.018, ts.halfH * tlHeightMult);
+    const tlCenterY = isTlDefaultY
+      ? Math.max(0.40, Math.min(deckTopY - 0.085, deckTopY + ts.yOff - trunkSlopeDelta * 0.35))
+      : Math.max(0.32, Math.min(deckTopY - 0.045, deckTopY + ts.yOff - trunkSlopeDelta * 0.35 + tlPosYDelta));
+    const tlYBot = isTlDefaultY
+      ? Math.max(0.35, tlCenterY - ts.halfH)
+      : Math.max(0.28, tlCenterY - tlEffHalfH);
+    const tlYTop = isTlDefaultY
+      ? Math.min(deckTopY - 0.025, tlCenterY + ts.halfH)
+      : Math.max(tlYBot + 0.028, Math.min(deckTopY - 0.015, tlCenterY + tlEffHalfH));
+
+    let tlXInEff = ts.xIn;
+    let tlXOutEff = ts.xOut;
+    if (ts.full) {
+      if (Math.abs(tlWidthMult - 1.0) >= 0.001) {
+        tlXOutEff = Math.max(0.18, Math.min(0.455, ts.xOut * tlWidthMult));
+      }
+    } else if (Math.abs(tlWidthMult - 1.0) >= 0.001 || Math.abs(tlPosXDelta) >= 0.001) {
+      const tlBaseMidX = (ts.xIn + ts.xOut) * 0.5;
+      const tlBaseHalfW = (ts.xOut - ts.xIn) * 0.5;
+      const tlEffHalfW = Math.max(0.050, tlBaseHalfW * tlWidthMult);
+      const tlEffMidX = Math.max(0.03 + tlEffHalfW, Math.min(0.448 - tlEffHalfW, tlBaseMidX + tlPosXDelta));
+      tlXInEff = Math.max(0.02, tlEffMidX - tlEffHalfW);
+      tlXOutEff = Math.min(0.448, tlEffMidX + tlEffHalfW);
+    }
+
+    const evalTlVBoundsRaw = (u) => {
       if (ts.shape === 'oval') {
         const du = (u - 0.5) * 2;
         const span = Math.sqrt(Math.max(0.14, 1 - du * du * 0.72));
@@ -2614,6 +2697,7 @@
       const edgeR = Math.pow(Math.abs(u - 0.5) * 2, 4) * 0.08;
       return [edgeR, 1 - edgeR];
     };
+    const evalTlVBounds = (u) => applyVThickness(evalTlVBoundsRaw(u), tlThickMult);
 
     const isWidebodyCar = id === 'gt3' || id === 'exige' || id === 'huracan' || id === 'gtr' || id === 'hellcat';
     const isSportFlareCar = id === 'm4' || id === 'wrx' || id === 'a45';
@@ -2649,19 +2733,32 @@
       1,
       lowSpec
         ? (isAI
-            ? { steps: 12, curveSegments: 18, bevelSegments: 1, subdivideClose: 6, archSegs: 10, wheelArches: bodyWheelArches }
-            : { steps: 20, curveSegments: 30, bevelSegments: 2, subdivideClose: 10, archSegs: 12, wheelArches: bodyWheelArches })
+            ? { steps: 12, curveSegments: 18, bevelSegments: 1, subdivideClose: 6, archSegs: 10, splineEndIdx: 5, linearSubdiv: 6, wheelArches: bodyWheelArches }
+            : { steps: 20, curveSegments: 30, bevelSegments: 2, subdivideClose: 10, archSegs: 12, splineEndIdx: 5, linearSubdiv: 8, wheelArches: bodyWheelArches })
         : (isAI
-            ? { steps: 20, curveSegments: 28, bevelSegments: 2, subdivideClose: 10, wheelArches: bodyWheelArches }
-            : { steps: 36, curveSegments: 54, bevelSegments: 4, subdivideClose: 18, wheelArches: bodyWheelArches })
+            ? { steps: 20, curveSegments: 28, bevelSegments: 2, subdivideClose: 10, splineEndIdx: 5, linearSubdiv: 8, wheelArches: bodyWheelArches }
+            : { steps: 36, curveSegments: 54, bevelSegments: 4, subdivideClose: 18, splineEndIdx: 5, linearSubdiv: 10, wheelArches: bodyWheelArches })
     );
 
     // PASS 1: Sculpted Automotive Plan-View Nose/Tail Taper + Hood Crown + Tiered Flank Volume & Shoulder Lift!
     const noseSweep = (isMuscle ? 0.068 : isMidWedge ? 0.124 : is911 ? 0.116 : 0.100) * noseTaperMult;
     const tailSweep = (isMuscle ? 0.025 : 0.048) * trunkTaperMult;
-    const rearNarrowFrac = Math.max(-0.035, Math.min(0.095, (trunkTaperMult - 1.0) * 0.072));
+    const tailWedgeExtra = trunkTaperMult > 1.75
+      ? (isMuscle ? 0.068 : isMidWedge ? 0.120 : 0.095) * (trunkTaperMult - 1.75)
+      : 0.0;
+    const evalTailSweepZ = (xN) => {
+      const a = Math.min(1.0, Math.abs(xN));
+      return tailSweep * a * a * a + tailWedgeExtra * a * a;
+    };
+    const rawRearNarrow = trunkTaperMult <= 1.75
+      ? (trunkTaperMult - 1.0) * 0.072
+      : 0.054 + (trunkTaperMult - 1.75) * 0.105;
+    const rearNarrowFrac = Math.max(-0.06, Math.min(0.28, rawRearNarrow));
     const hoodCrown = (isMuscle ? 0.024 : 0.032) * hoodCrownMult;
-    const noseNarrowFrac = Math.max(-0.04, Math.min(0.10, (noseTaperMult - 1.0) * 0.075));
+    const rawNoseNarrow = noseTaperMult <= 1.75
+      ? (noseTaperMult - 1.0) * 0.075
+      : 0.05625 + (noseTaperMult - 1.75) * 0.105;
+    const noseNarrowFrac = Math.max(-0.06, Math.min(0.28, rawNoseNarrow));
     const frontStartZ = Math.min(glassFrontZ, frontNoseZ * 0.22);
     const frontSpanZ = Math.max(0.45, frontNoseZ - frontStartZ);
     const baseBodyFlareF = isWidebodyCar ? 0.018 : isSportFlareCar ? 0.010 : 0.005;
@@ -2699,7 +2796,8 @@
           const rStart = -rearTailZ * 0.38;
           const rSpan = Math.max(0.45, -rearTailZ - rStart);
           const rFrac = Math.min(1.0, (-vz - rStart) / rSpan);
-          vz += tailSweep * Math.pow(rFrac, 1.60) * x2 * xNorm;
+          vz += tailSweep * Math.pow(rFrac, 1.60) * x2 * xNorm
+              + tailWedgeExtra * Math.pow(rFrac, 1.48) * x2;
           if (Math.abs(rearNarrowFrac) > 0.001) {
             vx *= 1.0 - rearNarrowFrac * Math.pow(rFrac, 1.75);
           }
@@ -2746,8 +2844,8 @@
       if (!pos) return;
       const idxAttr = bodyGeo.index;
       const triCount = idxAttr ? idxAttr.count / 3 : pos.count / 3;
-      const fCutZ = Math.max(glassFrontZ + 0.06, frontNoseZ * 0.38);
-      const rCutZ = rearTailZ * 0.72;
+      const fCutZ = Math.max(glassFrontZ + 0.06, frontNoseZ * (noseTaperMult > 1.75 ? 0.32 : 0.38));
+      const rCutZ = rearTailZ * (trunkTaperMult > 1.75 ? 0.58 : 0.72);
       const hCutZ = glassFrontZ - 0.14;
       let maxRearX = 0;
       for (let t = 0; t < triCount; t++) {
@@ -2780,11 +2878,11 @@
           if (y2 >= tlYBot - 0.02 && y2 <= tlYTop + 0.02) maxRearX = Math.max(maxRearX, Math.abs(x2));
         }
       }
-      if (maxRearX > wid * 0.28) {
-        rearFasciaMaxX = Math.max(wid * 0.34, maxRearX - 0.024);
+      if (maxRearX > wid * 0.24) {
+        rearFasciaMaxX = Math.max(wid * 0.26, maxRearX - 0.024);
       }
     })();
-    const tlXOutSafe = Math.min(wid * ts.xOut, rearFasciaMaxX);
+    const tlXOutSafe = Math.min(wid * tlXOutEff, rearFasciaMaxX);
 
     // Snapshot uncarved outer body flank before wheel-well & cockpit carving so fenders & trim query true flank width
     const uncarvedBodyPos = new Float32Array(bodyGeo.attributes.position.array);
@@ -2943,8 +3041,8 @@
     const projectPointOntoFront = (targetX, targetY) => {
       let px = targetX;
       let py = targetY;
-      const minValidFrontZ = Math.max(glassFrontZ + 0.06, frontNoseZ * 0.42);
-      for (let attempt = 0; attempt < 10; attempt++) {
+      const minValidFrontZ = Math.max(glassFrontZ + 0.06, frontNoseZ * (noseTaperMult > 1.75 ? 0.34 : 0.42));
+      for (let attempt = 0; attempt < 14; attempt++) {
         const zh = raycastBodyFrontZ(px, py);
         if (zh > minValidFrontZ) return { x: px, y: py, z: zh };
         px *= 0.955;
@@ -2976,8 +3074,8 @@
     const projectPointOntoRear = (targetX, targetY) => {
       let px = targetX;
       let py = targetY;
-      const maxValidRearZ = rearTailZ * 0.78;
-      for (let attempt = 0; attempt < 10; attempt++) {
+      const maxValidRearZ = rearTailZ * (trunkTaperMult > 1.75 ? 0.62 : 0.78);
+      for (let attempt = 0; attempt < 14; attempt++) {
         const zh = raycastBodyRearZ(px, py);
         if (zh < maxValidRearZ) return { x: px, y: py, z: zh };
         px *= 0.955;
@@ -4628,7 +4726,11 @@
     const frontBumperHalfW = sampleGeoHalfW(bodyGeo, frontValenceZ - 0.16, Math.max(0.19, frontBumperBotY - 0.02), frontBumperBotY + 0.14);
     const hasFrontSplitter = splitterScale > 0.05 && (!isStandard || splitterScale > 1.05);
     // Hugs actual front bumper contour with only a sleek +1.0..2.2cm carbon lip reveal (no oversized snowplow shelf!)
-    const spHalfW = frontBumperHalfW + (isExtreme ? 0.020 : 0.010) * splitterScale;
+    const spWedgeScale = noseTaperMult > 1.75
+      ? Math.max(0.58, 1.0 - (noseTaperMult - 1.75) * 0.19)
+      : 1.0;
+    const fLipSweep = noseSweep * (noseTaperMult > 1.75 ? 1.06 : 0.90);
+    const spHalfW = (frontBumperHalfW + (isExtreme ? 0.020 : 0.010) * splitterScale) * spWedgeScale;
     const spFrontLead = (isExtreme ? 0.032 : 0.022) * Math.max(0.50, splitterScale);
     if (hasFrontSplitter) {
       const spShape = new THREE.Shape();
@@ -4640,7 +4742,7 @@
         const x = s * spHalfW;
         const xN = Math.min(1.0, Math.abs(x) / Math.max(0.4, wid * 0.455));
         const cornerTuck = 0.014 * Math.pow(Math.abs(s), 4);
-        const zEdge = frontValenceZ + spFrontLead - noseSweep * 0.90 * xN * xN - cornerTuck;
+        const zEdge = frontValenceZ + spFrontLead - fLipSweep * xN * xN - cornerTuck;
         spShape.lineTo(x, zEdge);
       }
       spShape.lineTo(spHalfW, spBackZ);
@@ -4781,11 +4883,12 @@
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -2
       });
-      const meshGeo = buildParametricSurface(segU, segV, (u, v) => evalPt(u, v, 0.0042), false);
+      const gTaperLift = noseTaperMult > 1.75 ? Math.min(0.014, (noseTaperMult - 1.75) * 0.008) : 0.0;
+      const meshGeo = buildParametricSurface(segU, segV, (u, v) => evalPt(u, v, 0.0042 + gTaperLift), false);
       bodyTilt.add(new THREE.Mesh(meshGeo, gMat));
       if (!isGhost) {
         // Slim 5.5mm beveled perimeter rim creating crisp 1.3mm recessed frame (ZERO bulky plastic box)
-        const rimGeo = buildPerimeterSkirt(evalPt, segU, segV, -0.004, 0.0055, 0.003);
+        const rimGeo = buildPerimeterSkirt(evalPt, segU, segV, -0.004, 0.0055 + gTaperLift, 0.003);
         bodyTilt.add(new THREE.Mesh(rimGeo, grilleBezelMat));
         if (gKind === 'side') {
           const fKind = gAsset.fogKind || 'none';
@@ -5033,17 +5136,19 @@
       }
 
       // Evaluates exact flush un-recessed outer nose point for normalized headlight coords (u, v in [0, 1])
+      const hlTaperLift = noseTaperMult > 1.75 ? Math.min(0.015, (noseTaperMult - 1.75) * 0.009) : 0.0;
       const evalHlOuter = (u, v, zOffset) => {
         const uC = Math.max(0, Math.min(1, u));
         const [vMin, vMax] = evalHlVBounds(uC);
         const vShaped = vMin + (vMax - vMin) * v;
-        const targetX = side * wid * (hs.xIn + (hs.xOut - hs.xIn) * u);
+        const targetX = side * wid * (hlXIn + (hlXOut - hlXIn) * u);
         const targetY = Math.min(
           hoodTopY - 0.010,
-          yBotAdj + (yTopAdj - yBotAdj) * vShaped + hs.riseOut * uC * uC
+          yBotAdj + (yTopAdj - yBotAdj) * vShaped + hlRiseOut * uC * uC
         );
         const hit = projectPointOntoFront(targetX, targetY);
-        return new THREE.Vector3(hit.x, hit.y, hit.z + (zOffset || 0));
+        const lift = (zOffset || 0) >= 0 ? hlTaperLift : 0;
+        return new THREE.Vector3(hit.x, hit.y, hit.z + (zOffset || 0) + lift);
       };
 
       const segU = isStdSharpHl ? 18 : 14;
@@ -5429,9 +5534,12 @@
     const stdDiffWMult = id === 'mx5' ? 0.72 : id === 's2k' ? 0.78 : id === 'gt86' ? 0.81 : id === 'wrx' ? 0.81 : id === 'avante_n' ? 0.83 : 0.78;
     const stdDiffHMult = id === 'mx5' ? 0.105 : id === 's2k' ? 0.118 : id === 'gt86' ? 0.125 : id === 'wrx' ? 0.140 : id === 'avante_n' ? 0.138 : 0.12;
     const stdDiffDMult = id === 'mx5' ? 0.19 : id === 's2k' ? 0.22 : id === 'gt86' ? 0.25 : id === 'wrx' ? 0.31 : id === 'avante_n' ? 0.28 : 0.24;
-    const diffW = isI6nDiff
+    const diffWRaw = isI6nDiff
       ? i6RearHalfW * 1.88 * Math.max(0.35, diffWScale)
       : wid * (isStandard ? stdDiffWMult : isExtreme ? 0.90 : 0.86) * Math.max(0.35, diffWScale);
+    const diffW = trunkTaperMult > 1.75
+      ? Math.min(diffWRaw, Math.max(wid * 0.34, rearFasciaMaxX * 1.84))
+      : diffWRaw;
     const diffH = isI6nDiff
       ? 0.115 * diffHScale
       : (isStandard ? stdDiffHMult : isExtreme ? 0.17 : 0.145) * diffHScale;
@@ -5505,8 +5613,11 @@
         : (isExtreme ? 0.36 : id === 'mx5' ? 0.14 : id === 's2k' ? 0.18 : id === 'gt86' ? 0.23 : id === 'wrx' ? 0.30 : id === 'avante_n' ? 0.27 : isStandard ? 0.22 : 0.30) * diffDScale;
       finFracs.forEach((frac) => {
         const fin = new THREE.Mesh(new THREE.BoxGeometry(finW, finH, finD), diffuserMat);
-        const finX = isI6nDiff ? diffW * 1.15 * frac : wid * frac * Math.max(0.35, diffWScale);
-        const finZ = isI6nDiff ? rearValenceZ + finD * 0.50 - 0.015 * diffDScale : rearValenceZ + finD * 0.28 - 0.03 * diffDScale;
+        const finTaperRatio = diffWRaw > 0.01 ? diffW / diffWRaw : 1.0;
+        const finX = isI6nDiff ? diffW * 1.15 * frac : wid * frac * Math.max(0.35, diffWScale) * finTaperRatio;
+        const finXNorm = Math.min(1.0, Math.abs(finX) / Math.max(0.4, wid * 0.455));
+        const finSweepOff = trunkTaperMult > 1.75 ? evalTailSweepZ(finXNorm) * 0.72 : 0.0;
+        const finZ = (isI6nDiff ? rearValenceZ + finD * 0.50 - 0.015 * diffDScale : rearValenceZ + finD * 0.28 - 0.03 * diffDScale) + finSweepOff;
         fin.position.set(finX, diffCenterY - (isI6nDiff ? 0.008 : id === 'wrx' ? 0.002 : 0.005), finZ);
         fin.rotation.x = isI6nDiff ? 0.10 : id === 'wrx' ? 0.26 : id === 'avante_n' ? 0.22 : 0.20;
         bodyTilt.add(fin);
@@ -5798,8 +5909,8 @@
       const isFull = clusterSide === 0;
       const segU = isFull ? 24 : 12;
       const segV = 6;
-      const xInM = wid * ts.xIn;
       const xOutM = tlXOutSafe;
+      const xInM = isFull ? 0 : Math.min(wid * tlXInEff, Math.max(0.02, xOutM - wid * 0.08));
 
       const evalTlOuter = (u, v, zInward) => {
         // zInward > 0 pushes FORWARD (+Z, into carved rear pocket); zInward < 0 sits proud (-Z)
@@ -6108,7 +6219,7 @@
         const s = (is / segS) * 2 - 1; // -1..+1 left to right
         const x = s * spanHalfW;
         const xNorm = Math.min(1.0, Math.abs(x) / Math.max(0.4, wid * 0.455));
-        const zCurveOff = tailSweep * xNorm * xNorm * xNorm;
+        const zCurveOff = evalTailSweepZ(xNorm);
         const zAnchor = rearLipZ + zCurveOff;
         const yAnchor = rearLipY - 0.004 - 0.008 * xNorm * xNorm;
         const sl = evalSliceFn(s, x, zAnchor, yAnchor);
@@ -6263,7 +6374,7 @@
           gPts.push(new THREE.Vector3(
             x,
             rearLipY - 0.004 - 0.008 * xNorm * xNorm + h + 0.003,
-            rearLipZ + tailSweep * xNorm * xNorm * xNorm - d * 0.56 - 0.010 * wingScale * arch
+            rearLipZ + evalTailSweepZ(xNorm) - d * 0.56 - 0.010 * wingScale * arch
           ));
         }
         addCurvedTube(gPts, 0.0065, 24, 6, glossCarbonMat);
@@ -6309,7 +6420,7 @@
             const as = Math.abs(s);
             const x = s * lipHalfW * 0.94;
             const xNorm = Math.min(1.0, Math.abs(x) / Math.max(0.4, wid * 0.455));
-            const baseZ = rearLipZ + tailSweep * xNorm * xNorm * xNorm - 0.165 * wingScale * 0.54;
+            const baseZ = rearLipZ + evalTailSweepZ(xNorm) - 0.165 * wingScale * 0.54;
             const baseY = rearLipY - 0.004 - 0.008 * xNorm * xNorm + 0.020 * wingScale;
             const centerDip = 0.64 + 0.36 * lipSmooth(as, 0.16, 0.30);
             const edgeCut = 1 - 0.24 * lipSmooth(as, 0.90, 1.0);
@@ -6328,7 +6439,7 @@
         [-0.78, -0.46, -0.18, 0.18, 0.46, 0.78].forEach((bs) => {
           const bx = bs * lipHalfW * 0.94;
           const xNorm = Math.min(1.0, Math.abs(bx) / Math.max(0.4, wid * 0.455));
-          const bz = rearLipZ + tailSweep * xNorm * xNorm * xNorm - 0.165 * wingScale * 0.54 - 0.024;
+          const bz = rearLipZ + evalTailSweepZ(xNorm) - 0.165 * wingScale * 0.54 - 0.024;
           const by = rearLipY - 0.008 * xNorm * xNorm + 0.044 * wingScale;
           const bolt = new THREE.Mesh(boltGeo, rimMat);
           bolt.position.set(bx, by, bz);
@@ -6353,7 +6464,7 @@
           const x = side > 0 ? (centerX - halfSpan + u * halfSpan * 2) : (centerX - halfSpan + u * halfSpan * 2);
           const uFromInner = side > 0 ? u : (1 - u);
           const xNorm = Math.min(1.0, Math.abs(x) / Math.max(0.4, wid * 0.455));
-          const zAnchor = rearLipZ + tailSweep * xNorm * xNorm * xNorm;
+          const zAnchor = rearLipZ + evalTailSweepZ(xNorm);
           const yAnchor = rearLipY - 0.004 - 0.008 * xNorm * xNorm;
           const innerRamp = lipSmooth(uFromInner, 0.0, 0.30);
           const outerTaper = 1 - 0.25 * lipSmooth(uFromInner, 0.85, 1.0);
@@ -6765,11 +6876,11 @@
         const avLipY = hasFrontSplitter ? splitterY - 0.005 : frontBumperBotY + 0.009;
         for (let i = 0; i <= 12; i++) {
           const s = (i / 12) * 2 - 1;
-          const fx = s * wid * 0.42;
+          const fx = s * wid * 0.42 * spWedgeScale;
           if (hasFrontSplitter) {
             const xN = Math.min(1.0, Math.abs(fx) / Math.max(0.4, wid * 0.455));
             const avTuck = 0.014 * Math.pow(Math.abs(s), 4);
-            fRedPts.push(new THREE.Vector3(fx, avLipY, frontValenceZ + spFrontLead + 0.006 - noseSweep * 0.90 * xN * xN - avTuck));
+            fRedPts.push(new THREE.Vector3(fx, avLipY, frontValenceZ + spFrontLead + 0.006 - fLipSweep * xN * xN - avTuck));
           } else {
             const hit = projectPointOntoFront(fx, avLipY);
             fRedPts.push(new THREE.Vector3(hit.x, hit.y, hit.z + 0.006));
@@ -6777,7 +6888,8 @@
         }
         addCurvedTube(fRedPts, 0.009, 16, 6, redTrimMat);
         if (!showDiffuser) {
-          const rRed = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.76, 0.022, 0.048), redTrimMat);
+          const rRedW = trunkTaperMult > 1.75 ? Math.min(wid * 0.76, rearFasciaMaxX * 1.75) : wid * 0.76;
+          const rRed = new THREE.Mesh(new THREE.BoxGeometry(rRedW, 0.022, 0.048), redTrimMat);
           rRed.position.set(0, diffCenterY - 0.01, rearValenceZ - 0.010);
           bodyTilt.add(rRed);
         }
@@ -6840,7 +6952,7 @@
           if (hasFrontSplitter) {
             const xN = Math.min(1.0, Math.abs(fx) / Math.max(0.4, wid * 0.455));
             const cTuck = 0.014 * Math.pow(Math.abs(s), 4);
-            fRedPts.push(new THREE.Vector3(fx, i6LipY, frontValenceZ + spFrontLead + 0.007 - noseSweep * 0.90 * xN * xN - cTuck));
+            fRedPts.push(new THREE.Vector3(fx, i6LipY, frontValenceZ + spFrontLead + 0.007 - fLipSweep * xN * xN - cTuck));
           } else {
             const hit = projectPointOntoFront(fx, i6LipY);
             fRedPts.push(new THREE.Vector3(hit.x, hit.y, hit.z + 0.007));
@@ -7127,7 +7239,7 @@
               const xN = Math.min(1.0, Math.abs(px) / Math.max(0.4, wid * 0.455));
               const sNorm = Math.min(1.0, Math.abs(px) / Math.max(0.2, spHalfW));
               const cTuck = 0.014 * Math.pow(sNorm, 4);
-              const zEdge = frontValenceZ + spFrontLead - noseSweep * 0.90 * xN * xN - cTuck;
+              const zEdge = frontValenceZ + spFrontLead - fLipSweep * xN * xN - cTuck;
               mPts.push(new THREE.Vector3(px, splitterY - 0.0065, zEdge + 0.0075));
             } else {
               const hit = projectPointOntoFront(px, frontBumperBotY + 0.008);
@@ -7194,7 +7306,7 @@
           const gx = s * (hasFrontSplitter ? spHalfW - 0.015 : wid * 0.43);
           const xN = Math.min(1.0, Math.abs(gx) / Math.max(0.4, wid * 0.455));
           const cTuck = hasFrontSplitter ? 0.014 * Math.pow(Math.abs(s), 4) : 0;
-          gtrRedPts.push(new THREE.Vector3(gx, 0.1955, frontValenceZ + (hasFrontSplitter ? spFrontLead + 0.006 : 0.007) - noseSweep * 0.90 * xN * xN - cTuck));
+          gtrRedPts.push(new THREE.Vector3(gx, 0.1955, frontValenceZ + (hasFrontSplitter ? spFrontLead + 0.006 : 0.007) - fLipSweep * xN * xN - cTuck));
         }
         addCurvedTube(gtrRedPts, 0.0065, 18, 6, redTrimMat);
         [-0.24, 0.24].forEach((nx) => {
@@ -7340,9 +7452,12 @@
       });
       const exhBaseZ = rearValenceZ - 0.028 - exhLenOff;
       const exhY = Math.max(0.10, 0.24 + exhPosY);
-      pipeOffsets.forEach((px) => {
+      pipeOffsets.forEach((rawPx) => {
+        const px = trunkTaperMult > 1.75
+          ? Math.sign(rawPx || 1) * Math.min(Math.abs(rawPx), Math.max(0.06, rearFasciaMaxX * 0.86))
+          : rawPx;
         const xNormEx = Math.min(1.0, Math.abs(px) / Math.max(0.4, wid * 0.455));
-        const localExZ = exhBaseZ + tailSweep * xNormEx * xNormEx * xNormEx * 0.55;
+        const localExZ = exhBaseZ + evalTailSweepZ(xNormEx) * (trunkTaperMult > 1.75 ? 0.85 : 0.55);
         const tipGrp = new THREE.Group();
         tipGrp.position.set(px, exhY, localExZ);
 

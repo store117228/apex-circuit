@@ -836,7 +836,10 @@
           <!-- SUB-TAB 2: LIGHTS & REAR WING / SPOILER -->
           <div class="d-subpane" id="dsub-rear">
             <div class="easy-box accent-pink">
-              <div class="sec-title"><span style="color:#f9a8d4;">💡 3D 광학 헤드라이트 · 테일램프</span></div>
+              <div class="sec-title">
+                <span style="color:#f9a8d4;">💡 3D 광학 헤드라이트 · 테일램프</span>
+                <button type="button" id="btnResetLamps" style="padding:4px 9px; font-size:11px;">↩️ 램프 순정</button>
+              </div>
               <div class="d-row">
                 <span class="d-row-lbl">헤드라이트 스타일</span>
                 <div class="chip-row" id="desHlTintBtns">
@@ -851,6 +854,66 @@
                   <button class="chip on-pink" data-dtltint="ruby">🔴 루비 레드</button>
                   <button class="chip" data-dtltint="smoke">🖤 다크 스모크</button>
                   <button class="chip" data-dtltint="clear">⚪ 유로 클리어</button>
+                </div>
+              </div>
+              <div style="margin-top:10px; padding-top:8px; border-top:1px solid rgba(244,114,182,0.18);">
+                <div style="font-size:11px; font-weight:800; color:#fda4af; margin-bottom:6px;">헤드라이트 크기 · 굵기 · 위치</div>
+                <div class="grid-2">
+                  <div class="f-slider">
+                    <div class="f-top"><span class="f-lbl">↔️ 좌우폭</span><span class="f-val" data-dsv="hlWidth">100%</span></div>
+                    <input type="range" data-ds="hlWidth" min="0.50" max="1.60" step="0.05">
+                    <div class="f-ends"><span>슬림 (50%)</span><span>와이드 (160%)</span></div>
+                  </div>
+                  <div class="f-slider">
+                    <div class="f-top"><span class="f-lbl">↕️ 상하폭</span><span class="f-val" data-dsv="hlHeight">100%</span></div>
+                    <input type="range" data-ds="hlHeight" min="0.40" max="1.80" step="0.05">
+                    <div class="f-ends"><span>낮음 (40%)</span><span>높음 (180%)</span></div>
+                  </div>
+                  <div class="f-slider">
+                    <div class="f-top"><span class="f-lbl">✂️ 굵기 (슬림·볼륨)</span><span class="f-val" data-dsv="hlThickness">100%</span></div>
+                    <input type="range" data-ds="hlThickness" min="0.35" max="1.60" step="0.05">
+                    <div class="f-ends"><span>날카로운 슬릿 (35%)</span><span>두꺼움 (160%)</span></div>
+                  </div>
+                  <div class="f-slider">
+                    <div class="f-top"><span class="f-lbl">↔️ 좌우 위치</span><span class="f-val" data-dsv="hlPosX">+0.0%</span></div>
+                    <input type="range" data-ds="hlPosX" min="-0.12" max="0.12" step="0.005">
+                    <div class="f-ends"><span>안쪽 (-12%)</span><span>바깥쪽 (+12%)</span></div>
+                  </div>
+                </div>
+                <div class="f-slider" style="margin-top:6px;">
+                  <div class="f-top"><span class="f-lbl">↕️ 상하 위치</span><span class="f-val" data-dsv="hlPosY">+0.0cm</span></div>
+                  <input type="range" data-ds="hlPosY" min="-0.10" max="0.10" step="0.005">
+                  <div class="f-ends"><span>아래 (-10cm)</span><span>위 (+10cm)</span></div>
+                </div>
+              </div>
+              <div style="margin-top:10px; padding-top:8px; border-top:1px solid rgba(244,114,182,0.18);">
+                <div style="font-size:11px; font-weight:800; color:#fda4af; margin-bottom:6px;">테일램프 크기 · 굵기 · 위치</div>
+                <div class="grid-2">
+                  <div class="f-slider">
+                    <div class="f-top"><span class="f-lbl">↔️ 좌우폭</span><span class="f-val" data-dsv="tlWidth">100%</span></div>
+                    <input type="range" data-ds="tlWidth" min="0.50" max="1.60" step="0.05">
+                    <div class="f-ends"><span>슬림 (50%)</span><span>와이드 (160%)</span></div>
+                  </div>
+                  <div class="f-slider">
+                    <div class="f-top"><span class="f-lbl">↕️ 상하폭</span><span class="f-val" data-dsv="tlHeight">100%</span></div>
+                    <input type="range" data-ds="tlHeight" min="0.40" max="1.80" step="0.05">
+                    <div class="f-ends"><span>낮음 (40%)</span><span>높음 (180%)</span></div>
+                  </div>
+                  <div class="f-slider">
+                    <div class="f-top"><span class="f-lbl">✂️ 굵기 (슬림·볼륨)</span><span class="f-val" data-dsv="tlThickness">100%</span></div>
+                    <input type="range" data-ds="tlThickness" min="0.35" max="1.60" step="0.05">
+                    <div class="f-ends"><span>얇은 라인 (35%)</span><span>두꺼움 (160%)</span></div>
+                  </div>
+                  <div class="f-slider">
+                    <div class="f-top"><span class="f-lbl">↔️ 좌우 위치</span><span class="f-val" data-dsv="tlPosX">+0.0%</span></div>
+                    <input type="range" data-ds="tlPosX" min="-0.12" max="0.12" step="0.005">
+                    <div class="f-ends"><span>안쪽 (-12%)</span><span>바깥쪽 (+12%)</span></div>
+                  </div>
+                </div>
+                <div class="f-slider" style="margin-top:6px;">
+                  <div class="f-top"><span class="f-lbl">↕️ 상하 위치</span><span class="f-val" data-dsv="tlPosY">+0.0cm</span></div>
+                  <input type="range" data-ds="tlPosY" min="-0.12" max="0.10" step="0.005">
+                  <div class="f-ends"><span>아래 (-12cm)</span><span>위 (+10cm)</span></div>
                 </div>
               </div>
             </div>
@@ -1198,8 +1261,8 @@
                 </div>
                 <div class="f-slider">
                   <div class="f-top"><span class="f-lbl">🔺 프론트 쐐기 테이퍼</span><span class="f-val" data-dsv="noseTaper">100%</span></div>
-                  <input type="range" data-ds="noseTaper" min="0.35" max="1.75" step="0.05">
-                  <div class="f-ends"><span>각진 와이드 (35%)</span><span>날렵한 쐐기 (175%)</span></div>
+                  <input type="range" data-ds="noseTaper" min="0.25" max="3.50" step="0.05">
+                  <div class="f-ends"><span>각진 와이드 (25%)</span><span>극단 쐐기 (350%)</span></div>
                 </div>
                 <div class="f-slider">
                   <div class="f-top"><span class="f-lbl">💪 본네트 중앙 볼륨</span><span class="f-val" data-dsv="hoodCrown">100%</span></div>
@@ -1231,9 +1294,9 @@
                   <div class="f-ends"><span>킥업 웨지 (-14)</span><span>드롭 패스트백 (+16)</span></div>
                 </div>
                 <div class="f-slider">
-                  <div class="f-top"><span class="f-lbl">🔺 리어 테이퍼 (보트테일)</span><span class="f-val" data-dsv="trunkTaper">100%</span></div>
-                  <input type="range" data-ds="trunkTaper" min="0.35" max="1.75" step="0.05">
-                  <div class="f-ends"><span>각진 머슬 (35%)</span><span>유선형 테이퍼 (175%)</span></div>
+                  <div class="f-top"><span class="f-lbl">🔺 리어 쐐기 테이퍼 (보트테일)</span><span class="f-val" data-dsv="trunkTaper">100%</span></div>
+                  <input type="range" data-ds="trunkTaper" min="0.25" max="3.50" step="0.05">
+                  <div class="f-ends"><span>각진 머슬 (25%)</span><span>극단 쐐기 (350%)</span></div>
                 </div>
               </div>
             </div>
@@ -3237,8 +3300,19 @@
       fenderFrontWidth: (v) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}cm`,
       fenderRearWidth: (v) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}cm`,
       noseSlope: (v) => v.toFixed(2),
-      cabinBack: (v) => v.toFixed(2)
+      cabinBack: (v) => v.toFixed(2),
+      hlWidth: (v) => Math.round(v * 100) + '%',
+      hlHeight: (v) => Math.round(v * 100) + '%',
+      hlThickness: (v) => Math.round(v * 100) + '%',
+      hlPosX: (v) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`,
+      hlPosY: (v) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}cm`,
+      tlWidth: (v) => Math.round(v * 100) + '%',
+      tlHeight: (v) => Math.round(v * 100) + '%',
+      tlThickness: (v) => Math.round(v * 100) + '%',
+      tlPosX: (v) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`,
+      tlPosY: (v) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}cm`
     };
+    const FULL_TAILBAR_CARS = new Set(['gt3', 'rx7', 'avante_n', 'ioniq6n']);
     document.querySelectorAll('[data-ds]').forEach((sl) => {
       const k = sl.dataset.ds;
       const v = stObj[k];
@@ -3252,10 +3326,19 @@
         sl.disabled = noDiff;
         sl.style.opacity = noDiff ? '0.4' : '1';
       }
+      if (k === 'tlPosX') {
+        const isFullBar = FULL_TAILBAR_CARS.has(activeCarId);
+        sl.disabled = isFullBar;
+        sl.style.opacity = isFullBar ? '0.4' : '1';
+      }
       if (typeof v === 'number') {
         sl.value = v;
         const lbl = document.querySelector(`[data-dsv="${k}"]`);
-        if (lbl) lbl.textContent = (k === 'wingScale' && wing === 'none') ? '윙 없음' : (fmtD[k] ? fmtD[k](v) : String(v));
+        if (lbl) {
+          if (k === 'wingScale' && wing === 'none') lbl.textContent = '윙 없음';
+          else if (k === 'tlPosX' && FULL_TAILBAR_CARS.has(activeCarId)) lbl.textContent = '풀바 고정';
+          else lbl.textContent = fmtD[k] ? fmtD[k](v) : String(v);
+        }
       }
     });
   }
@@ -3346,6 +3429,22 @@
   document.querySelectorAll('[data-ds]').forEach((sl) => {
     sl.oninput = () => { getCarDef(activeCarId).style[sl.dataset.ds] = parseFloat(sl.value); applyDesignChange(); };
   });
+
+  const btnResetLamps = document.getElementById('btnResetLamps');
+  if (btnResetLamps) {
+    btnResetLamps.onclick = () => {
+      const def = ApexGP.getCarDefaults(activeCarId);
+      if (!def || !def.style) return;
+      const stObj = getCarDef(activeCarId).style;
+      [
+        'headlightTint', 'taillightTint',
+        'hlWidth', 'hlHeight', 'hlThickness', 'hlPosX', 'hlPosY',
+        'tlWidth', 'tlHeight', 'tlThickness', 'tlPosX', 'tlPosY'
+      ].forEach((k) => { stObj[k] = def.style[k]; });
+      applyDesignChange(true, false);
+      showToast('↩️ 헤드라이트 · 테일램프 크기 · 굵기 · 위치를 순정으로 복원했습니다');
+    };
+  }
 
   const btnResetWing = document.getElementById('btnResetWing');
   if (btnResetWing) {

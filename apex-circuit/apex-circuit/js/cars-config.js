@@ -1521,7 +1521,9 @@
     'wingScale', 'wingPosZ', 'wingPosY', 'wheelScale', 'wheelWidthScale', 'rideHeightDelta', 'camberDeg',
     'trackOffset', 'windowTint', 'splitterScale', 'diffuserScale',
     'diffuserWidth', 'diffuserHeight', 'diffuserDepth', 'exhaustScale',
-    'exhaustLength', 'exhaustSpacing', 'exhaustPosY', 'caliperSize'
+    'exhaustLength', 'exhaustSpacing', 'exhaustPosY', 'caliperSize',
+    'hlWidth', 'hlHeight', 'hlThickness', 'hlPosX', 'hlPosY',
+    'tlWidth', 'tlHeight', 'tlThickness', 'tlPosX', 'tlPosY'
   ];
 
   const STYLE_STR_KEYS = [
@@ -1625,6 +1627,16 @@
     if (st.trunkHeight === undefined) st.trunkHeight = 0.0;
     if (st.trunkSlope === undefined) st.trunkSlope = 0.0;
     if (st.trunkTaper === undefined) st.trunkTaper = 1.0;
+    if (st.hlWidth === undefined) st.hlWidth = 1.0;
+    if (st.hlHeight === undefined) st.hlHeight = 1.0;
+    if (st.hlThickness === undefined) st.hlThickness = 1.0;
+    if (st.hlPosX === undefined) st.hlPosX = 0.0;
+    if (st.hlPosY === undefined) st.hlPosY = 0.0;
+    if (st.tlWidth === undefined) st.tlWidth = 1.0;
+    if (st.tlHeight === undefined) st.tlHeight = 1.0;
+    if (st.tlThickness === undefined) st.tlThickness = 1.0;
+    if (st.tlPosX === undefined) st.tlPosX = 0.0;
+    if (st.tlPosY === undefined) st.tlPosY = 0.0;
     if (!st.diffuserColor) st.diffuserColor = inferDefaultDiffuserColor(car.id);
     if (!st.exhaustColor) st.exhaustColor = inferDefaultExhaustColor(car.id);
     if (!st.hoodStyle) st.hoodStyle = st.blowerScoop ? 'blower' : st.hoodScoop ? 'scoop' : 'clean';
