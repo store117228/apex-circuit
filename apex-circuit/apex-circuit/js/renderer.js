@@ -6519,7 +6519,7 @@
     const exhaustFlames = [];
     let flameOuterMat = null;
     let flameInnerMat = null;
-    if (!isGhost) {
+    if (!isGhost && style.exhaustLayout !== 'none') {
       const layout = style.exhaustLayout || 'quad';
       const exhScale = Math.max(0.70, Math.min(1.50, style.exhaustScale !== undefined ? Number(style.exhaustScale) : 1.0));
       const exhLenOff = Math.max(-0.24, Math.min(0.12, style.exhaustLength !== undefined ? Number(style.exhaustLength) : 0.0));

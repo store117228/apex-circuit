@@ -102,7 +102,7 @@
     },
     "induction": {
       "type": "string",
-      "enum": ["na", "turbo", "supercharger"]
+      "enum": ["na", "turbo", "supercharger", "electric"]
     },
     "inductionLabel": {
       "type": "string",
@@ -111,8 +111,9 @@
     },
     "cylinders": {
       "type": "integer",
-      "minimum": 2,
-      "maximum": 16
+      "minimum": 0,
+      "maximum": 16,
+      "description": "0 for electric dual/single-motor powertrains."
     },
     "mass": {
       "type": "number",
@@ -135,14 +136,14 @@
     "redline": {
       "type": "integer",
       "minimum": 4500,
-      "maximum": 11500,
-      "description": "Engine redline RPM."
+      "maximum": 22000,
+      "description": "Engine redline or EV motor max RPM."
     },
     "idleRpm": {
       "type": "integer",
-      "minimum": 500,
+      "minimum": 0,
       "maximum": 1800,
-      "description": "Engine idle RPM."
+      "description": "Engine idle RPM (0 for EV)."
     },
     "baseFrontGrip": {
       "type": "number",
@@ -217,12 +218,13 @@
     },
     "gearCount": {
       "type": "integer",
-      "minimum": 5,
-      "maximum": 8
+      "minimum": 1,
+      "maximum": 8,
+      "description": "1 for single-speed EV direct drive; 5..8 for multi-gear transmissions."
     },
     "gearRatios": {
       "type": "array",
-      "minItems": 6,
+      "minItems": 2,
       "maxItems": 9,
       "prefixItems": [
         {
@@ -233,7 +235,7 @@
       "items": {
         "type": "number",
         "exclusiveMinimum": 0.35,
-        "exclusiveMaximum": 6.8
+        "exclusiveMaximum": 12.0
       },
       "description": "Index 0 is neutral (0); indices 1..gearCount are strictly descending forward gear ratios matching js/cars-config.js."
     },
@@ -378,7 +380,7 @@
         },
         "exhaustLayout": {
           "type": "string",
-          "enum": ["center", "dual", "quad", "twin"]
+          "enum": ["none", "center", "dual", "quad", "twin"]
         },
         "exhaustTipStyle": {
           "type": "string",
@@ -458,6 +460,7 @@
           "enum": [
             "boxer4_na",
             "boxer4_t",
+            "ev_n_active",
             "flat6_na",
             "i4_amg",
             "i4_n",
@@ -475,6 +478,7 @@
         "popcornStyle": {
           "type": "string",
           "enum": [
+            "none",
             "exotic_bark",
             "n_machinegun",
             "na_light",

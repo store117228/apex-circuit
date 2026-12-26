@@ -374,6 +374,12 @@
       idleOscs: [{ h: 0.5, type: 'triangle', gain: 1.00 }, { h: 1.0, type: 'triangle', gain: 0.88 }, { h: 1.5, type: 'sawtooth', gain: 0.50 }],
       revOscs:  [{ h: 0.5, type: 'sawtooth', gain: 0.90, detune: -5 }, { h: 1.0, type: 'sawtooth', gain: 0.74, detune: 6 }, { h: 1.5, type: 'sawtooth', gain: 0.44, detune: -4 }, { h: 2.0, type: 'triangle', gain: 0.34, detune: 4 }],
       formants: [{ freq: 72, q: 2.1, gain: 1.54 }, { freq: 215, q: 2.1, gain: 0.96 }, { freq: 760, q: 2.0, gain: 0.48 }]
+    },
+    ev_n_active: {
+      fireOrder: 1.2, idleWarmth: 360, idleLope: 0.0, idleInterval: 600, distortion: 2, intakeFreq: 1850, mechRatio: 12.5,
+      idleOscs: [{ h: 0.5, type: 'sine', gain: 0.24 }, { h: 1.0, type: 'sine', gain: 0.18 }, { h: 2.0, type: 'triangle', gain: 0.08 }],
+      revOscs:  [{ h: 0.5, type: 'sine', gain: 0.58, detune: 0 }, { h: 1.0, type: 'triangle', gain: 0.72, detune: -3 }, { h: 1.5, type: 'sine', gain: 0.46, detune: 3 }, { h: 2.0, type: 'triangle', gain: 0.38, detune: -5 }, { h: 3.0, type: 'sine', gain: 0.24, detune: 5 }],
+      formants: [{ freq: 380, q: 1.8, gain: 0.85 }, { freq: 1180, q: 2.6, gain: 0.95 }, { freq: 2850, q: 3.2, gain: 0.78 }]
     }
   };
 
@@ -2152,6 +2158,18 @@
         this.scOscB.frequency.setTargetAtTime(scFreq * 1.495, now, 0.025);
         this.scFilter.frequency.setTargetAtTime(scFreq * 1.15, now, 0.03);
         this.scGain.gain.setTargetAtTime(scVol, now, 0.03);
+      } else if (def.induction === 'electric') {
+        this.dualBoost = effThrottle * (0.25 + rpmRatio * 0.75);
+        const evPitch = 520 + speedKmhNow * 14.5 + rpmRatio * 1850;
+        const evGain = (0.018 + effThrottle * 0.068) * (0.35 + rpmRatio * 0.65);
+        if (this.turboOsc && this.turboGain) {
+          this.turboOsc.frequency.setTargetAtTime(Math.min(5400, evPitch), now, 0.03);
+          this.turboGain.gain.setTargetAtTime(evGain, now, 0.035);
+        }
+        if (this.revGearWhine && this.revGearWhineGain) {
+          this.revGearWhine.frequency.setTargetAtTime(340 + speedKmhNow * 18.5, now, 0.03);
+          this.revGearWhineGain.gain.setTargetAtTime(Math.min(0.085, 0.01 + speedKmhNow * 0.00038 + effThrottle * 0.02), now, 0.04);
+        }
       } else {
         this.dualBoost = effThrottle * rpmRatio;
       }

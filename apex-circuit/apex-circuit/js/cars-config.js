@@ -1405,6 +1405,99 @@
                                   "taillightTint":  "smoke",
                                   "hoodScoop":  false
                               }
+                },
+    "ioniq6n":  {
+                    "mass":  2200,
+                    "baseHP":  641,
+                    "baseTorqueNm":  770,
+                    "redline":  21000,
+                    "idleRpm":  0,
+                    "baseFrontGrip":  1.18,
+                    "baseRearGrip":  1.16,
+                    "baseTurnIn":  1.17,
+                    "baseAero":  1.04,
+                    "baseDriftBias":  44,
+                    "baseSuspension":  74,
+                    "baseBrakeBalance":  56,
+                    "baseFinalDrive":  40,
+                    "baseAeroDownforce":  58,
+                    "drivetrain":  "AWD",
+                    "induction":  "electric",
+                    "gearCount":  1,
+                    "gearRatios":  [
+                                       0,
+                                       2.53
+                                   ],
+                    "gearSchemaVer":  2,
+                    "specSchemaVer":  3,
+                    "defaultColor":  "#63a3d8",
+                    "colorName":  "퍼포먼스 블루 펄",
+                    "style":  {
+                                  "bodyLen":  4.94,
+                                  "bodyWidth":  1.94,
+                                  "bodyHeight":  1.38,
+                                  "wingStyle":  "swan",
+                                  "exhaustLayout":  "none",
+                                  "blowerScoop":  false,
+                                  "hoodScoop":  false,
+                                  "noseSlope":  0.24,
+                                  "cabinBack":  -0.1,
+                                  "wheelStyle":  "multi_10",
+                                  "cabinSeats":  "4",
+                                  "cabinLen":  1.24,
+                                  "cabinHeight":  -0.06,
+                                  "cabinRearLen":  0.24,
+                                  "cabinFrontAngle":  0.08,
+                                  "cabinRearAngle":  0.14,
+                                  "cabinTumble":  -0.05,
+                                  "cabinFrontCurve":  0.12,
+                                  "cabinRearCurve":  0.16,
+                                  "cabinRoofSlope":  0.06,
+                                  "wingScale":  1.04,
+                                  "wingPosZ":  0.04,
+                                  "wingPosY":  0.02,
+                                  "wheelScale":  1.02,
+                                  "wheelWidthScale":  1,
+                                  "rideHeightDelta":  -0.015,
+                                  "camberDeg":  -1.2,
+                                  "trackOffset":  0.02,
+                                  "windowTint":  88,
+                                  "splitterScale":  1.12,
+                                  "diffuserScale":  1.06,
+                                  "diffuserWidth":  1.04,
+                                  "diffuserHeight":  1.12,
+                                  "diffuserDepth":  1.05,
+                                  "exhaustScale":  0.5,
+                                  "exhaustLength":  0,
+                                  "exhaustSpacing":  0,
+                                  "exhaustPosY":  0,
+                                  "caliperSize":  1.05,
+                                  "lowerBodyHeight":  -0.02,
+                                  "dashToAxle":  -0.04,
+                                  "frontOverhang":  -0.02,
+                                  "hoodHeight":  -0.02,
+                                  "noseTaper":  1.12,
+                                  "hoodCrown":  1.08,
+                                  "fenderFrontWidth":  0.03,
+                                  "fenderRearWidth":  0.045,
+                                  "rearOverhang":  0.04,
+                                  "trunkHeight":  -0.02,
+                                  "trunkSlope":  0.08,
+                                  "trunkTaper":  1.02,
+                                  "diffuserColor":  "#0a0d13",
+                                  "exhaustColor":  "#0a0d13",
+                                  "hoodStyle":  "clean",
+                                  "paintFinish":  "metallic",
+                                  "rimColor":  "#1d222b",
+                                  "caliperColor":  "#e11d48",
+                                  "diffuserStyle":  "gt_fins",
+                                  "plateStyle":  "model",
+                                  "roofStyle":  "auto",
+                                  "roofColor":  "#10131a",
+                                  "sunroof":  "panoramic",
+                                  "headlightTint":  "clear",
+                                  "taillightTint":  "ruby"
+                              }
                 }
 };
 
@@ -1437,7 +1530,7 @@
     'wheelStyle', 'roofStyle', 'roofColor', 'sunroof', 'headlightTint', 'taillightTint', 'cabinSeats'
   ];
 
-  const INDUCTION_LABELS = { na: '자연흡기 NA', turbo: '터보 TURBO', supercharger: '슈퍼차저 SC' };
+  const INDUCTION_LABELS = { na: '자연흡기 NA', turbo: '터보 TURBO', supercharger: '슈퍼차저 SC', electric: '전기 EV' };
 
   function inferDefaultRimColor(id) {
     if (id === 'gt3' || id === 'rx7' || id === 'wrx') return '#d4a73c';
@@ -1558,7 +1651,7 @@
     if (ApexGP.Cars._factoryDefaults) return ApexGP.Cars._factoryDefaults;
     const map = {};
     ApexGP.Cars.list.forEach((car) => {
-      if (!Array.isArray(car.gearRatios) || car.gearRatios.length < 6 || car.gearRatios.length > 9) {
+      if (!Array.isArray(car.gearRatios) || car.gearRatios.length < 2 || car.gearRatios.length > 9) {
         car.gearRatios = DEFAULT_GEAR_RATIOS.slice();
       }
       car.gearCount = car.gearRatios.length - 1;
@@ -1583,13 +1676,13 @@
   }
 
   function sanitizeGearRatios(arr, fallback) {
-    const base = Array.isArray(fallback) && fallback.length >= 6 && fallback.length <= 9 ? fallback : DEFAULT_GEAR_RATIOS;
+    const base = Array.isArray(fallback) && fallback.length >= 2 && fallback.length <= 9 ? fallback : DEFAULT_GEAR_RATIOS;
     const maxG = base.length - 1;
     if (!Array.isArray(arr) || arr.length !== base.length) return base.slice();
     const out = [0];
     for (let g = 1; g <= maxG; g++) {
       const v = Number(arr[g]);
-      out.push(isFinite(v) && v > 0.35 && v < 6.8 ? +v.toFixed(2) : base[g]);
+      out.push(isFinite(v) && v > 0.35 && v < 12.0 ? +v.toFixed(2) : base[g]);
     }
     return out;
   }
@@ -1613,7 +1706,7 @@
         car[k] = isFinite(v) && v > 0 ? v : def[k];
       });
       car.drivetrain = ov.drivetrain && ['FR', 'MR', 'RR', 'AWD', 'FF'].includes(ov.drivetrain) ? ov.drivetrain : def.drivetrain;
-      if (ov.induction && ['na', 'turbo', 'supercharger'].includes(ov.induction)) {
+      if (ov.induction && ['na', 'turbo', 'supercharger', 'electric'].includes(ov.induction)) {
         car.induction = ov.induction;
         car.inductionLabel = ov.induction === def.induction ? def.inductionLabel : INDUCTION_LABELS[ov.induction];
       } else {

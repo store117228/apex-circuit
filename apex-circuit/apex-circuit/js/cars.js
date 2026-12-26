@@ -1258,6 +1258,106 @@
         cabinLen: 1.08
       },
       defaultTuning: Object.assign({}, DEFAULT_TUNING)
+    },
+    {
+      id: 'ioniq6n',
+      group: 'extreme',
+      concept: 'balance',
+      name: 'IONIQ 6 N',
+      category: '사륜(AWD) · 듀얼 모터 전기 (84kWh)',
+      cylindersLabel: '듀얼 모터 (EV)',
+      engineSpec: '84kWh E-GMP 듀얼 모터 AWD (478kW · 650PS · 21,000RPM)',
+      desc: '[밸런스 · AWD EV] 641마력/770Nm 듀얼 모터 즉각 토크와 1단 직결 가속, 2,200kg 무거운 차체에도 전자제어 서스펜션과 낮은 무게중심으로 정교한 코너링을 발휘하는 고성능 전기 스트림라이너 (최고속 257km/h)',
+      drivetrain: 'AWD',
+      induction: 'electric',
+      inductionLabel: '전기 EV',
+      cylinders: 0,
+      soundType: 'ev_n_active',
+      popcornStyle: 'none',
+      popcornIntensity: 0,
+      mass: 2200,
+      baseHP: 641,
+      baseTorqueNm: 770,
+      redline: 21000,
+      idleRpm: 0,
+      enginePitchBase: 64,
+      baseFrontGrip: 1.18,
+      baseRearGrip: 1.16,
+      baseTurnIn: 1.17,
+      baseAero: 1.04,
+      baseDriftBias: 44,
+      baseSuspension: 74,
+      suspensionType: 'macpherson_multilink',
+      suspensionLabel: 'N 전자제어 스트로크 감응형 서스펜션 / 후륜 5-링크 멀티링크',
+      baseBrakeBalance: 56,
+      baseFinalDrive: 40,
+      transmissionLabel: '1EV',
+      transmissionName: 'EV 1단 직결 감속기 (Direct Drive)',
+      gearCount: 1,
+      gearRatios: [0, 2.53],
+      baseAeroDownforce: 58,
+      defaultColor: '#63a3d8',
+      colorName: '퍼포먼스 블루 펄',
+      style: {
+        bodyLen: 4.94,
+        bodyWidth: 1.94,
+        bodyHeight: 1.38,
+        lowerBodyHeight: -0.02,
+        cabinHeight: -0.06,
+        cabinLen: 1.24,
+        cabinRearLen: 0.24,
+        cabinFrontAngle: 0.08,
+        cabinRearAngle: 0.14,
+        cabinTumble: -0.05,
+        cabinFrontCurve: 0.12,
+        cabinRearCurve: 0.16,
+        cabinRoofSlope: 0.06,
+        noseSlope: 0.24,
+        cabinBack: -0.10,
+        dashToAxle: -0.04,
+        frontOverhang: -0.02,
+        hoodHeight: -0.02,
+        noseTaper: 1.12,
+        hoodCrown: 1.08,
+        rearOverhang: 0.04,
+        trunkHeight: -0.02,
+        trunkSlope: 0.08,
+        trunkTaper: 1.02,
+        fenderFrontWidth: 0.03,
+        fenderRearWidth: 0.045,
+        wingStyle: 'swan',
+        wingScale: 1.04,
+        wingPosZ: 0.04,
+        wingPosY: 0.02,
+        wheelStyle: 'multi_10',
+        wheelScale: 1.02,
+        wheelWidthScale: 1.0,
+        rideHeightDelta: -0.015,
+        camberDeg: -1.2,
+        trackOffset: 0.02,
+        windowTint: 88,
+        splitterScale: 1.12,
+        diffuserScale: 1.06,
+        diffuserWidth: 1.04,
+        diffuserHeight: 1.12,
+        diffuserDepth: 1.05,
+        exhaustLayout: 'none',
+        exhaustScale: 0.5,
+        exhaustLength: 0,
+        exhaustSpacing: 0,
+        exhaustPosY: 0,
+        blowerScoop: false,
+        hoodScoop: false,
+        hoodStyle: 'clean',
+        paintFinish: 'metallic',
+        rimColor: '#1d222b',
+        caliperColor: '#e11d48',
+        diffuserColor: '#0a0d13',
+        exhaustColor: '#0a0d13',
+        diffuserStyle: 'gt_fins',
+        cabinSeats: '4'
+      },
+      defaultTuning: Object.assign({}, DEFAULT_TUNING, { cg: 'low' })
     }
   ];
 
@@ -1358,14 +1458,14 @@
   const DEFAULT_GEAR_RATIOS = [0, 3.35, 2.24, 1.62, 1.24, 0.98, 0.80];
 
   function getGearRatios(car) {
-    if (car && Array.isArray(car.gearRatios) && car.gearRatios.length >= 6 && car.gearRatios.length <= 9) {
+    if (car && Array.isArray(car.gearRatios) && car.gearRatios.length >= 2 && car.gearRatios.length <= 9) {
       return car.gearRatios;
     }
     return DEFAULT_GEAR_RATIOS;
   }
 
   function getMaxGear(car) {
-    return Math.max(5, Math.min(8, getGearRatios(car).length - 1));
+    return Math.max(1, Math.min(8, getGearRatios(car).length - 1));
   }
 
   function computeFinalDriveRatio(finalDriveVal) {
@@ -1437,7 +1537,7 @@
       const aeroAreaDrag = (0.31 + aeroNorm * 0.085) * (ecu.aeroDragMult || 1.0) * (0.7 + 0.3 * gAero);
       const hpDerTq = (car.baseHP * pMult * 7127) / (car.redline * 0.82);
       const specTq = (car.baseTorqueNm ? car.baseTorqueNm * pMult : hpDerTq) * gTq;
-      const thrRate = car.induction === 'na' ? 22 : car.induction === 'supercharger' ? 20 : 14;
+      const thrRate = car.induction === 'electric' ? 40 : car.induction === 'na' ? 22 : car.induction === 'supercharger' ? 20 : 14;
       const cClamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
       const cLerp = (a, b, f) => a + (b - a) * f;
       const wheelRpm = (gIdx, v) => Math.abs(((v / wheelR) * gr[gIdx] * fdRatio * 60) / (2 * Math.PI));
@@ -1467,7 +1567,7 @@
           }
         } else {
           const wRpm = wheelRpm(gear, vLong);
-          const cTgt = gear === 1 && vLong < 4.5 ? cClamp(0.68 + (vLong / 4.5) * 0.32, 0.68, 1) : 1.0;
+          const cTgt = car.induction === 'electric' ? 1.0 : (gear === 1 && vLong < 4.5 ? cClamp(0.68 + (vLong / 4.5) * 0.32, 0.68, 1) : 1.0);
           clutch = cLerp(clutch, cTgt, cClamp(dt * 18, 0, 1));
           const freeR = car.idleRpm + throttle * (car.redline - car.idleRpm) * 0.85;
           rpm = cLerp(rpm, cClamp(cLerp(freeR, Math.max(car.idleRpm, wRpm), clutch), car.idleRpm, car.redline * 1.01), cClamp(dt * 24, 0, 1));
@@ -1492,12 +1592,16 @@
         }
 
         let tShape;
-        if (car.induction === 'na') tShape = 0.78 + 0.24 * Math.pow(rpmNorm, 0.68);
+        if (car.induction === 'electric') {
+          tShape = rpmNorm < 0.55 ? 1.0 : cLerp(1.0, 0.58, cClamp((rpmNorm - 0.55) / 0.45, 0, 1));
+        } else if (car.induction === 'na') tShape = 0.78 + 0.24 * Math.pow(rpmNorm, 0.68);
         else if (car.induction === 'supercharger') tShape = 0.90 + 0.16 * Math.sin(cClamp(rpmNorm * 1.05, 0, 1) * Math.PI * 0.78);
         else tShape = (0.74 + 0.24 * Math.sin(cClamp(rpmNorm * 1.12, 0, 1) * Math.PI * 0.85)) * (0.94 + boostPsi * 0.11);
 
         const ecuLowB = cLerp(ecu.lowTorqueMult || 1.0, 1.0, cClamp((rpmNorm - 0.35) / 0.50, 0, 1));
-        const peakTq = cLerp(specTq, hpDerTq, cClamp((rpmNorm - 0.35) / 0.55, 0, 1));
+        const peakTq = car.induction === 'electric'
+          ? specTq
+          : cLerp(specTq, hpDerTq, cClamp((rpmNorm - 0.35) / 0.55, 0, 1));
         const isDiseng = shiftTimer > 0 && !shiftSwapped;
         const driveTq = isDiseng ? 0 : throttle * peakTq * tShape * ecuLowB * gr[gear] * fdRatio * 0.92 * (0.18 + 0.82 * clutch);
 

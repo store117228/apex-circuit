@@ -165,6 +165,10 @@
       detailSvg += `<path d="M ${rearX + 12} ${beltY} L ${winRearX + 6} ${roofY + 1.4} L ${winRearX + 2} ${beltY} Z" fill="#18181b"/>`;
     } else if (id === 'avante_n') {
       detailSvg += `<line x1="${rearX + 4}" y1="${34.2 + rideOffY}" x2="${noseX - 3}" y2="${34.2 + rideOffY}" stroke="#ef4444" stroke-width="1.8"/>`;
+    } else if (id === 'ioniq6n') {
+      detailSvg += `<line x1="${rearX + 3}" y1="${34.2 + rideOffY}" x2="${noseX - 3}" y2="${34.2 + rideOffY}" stroke="#e11d48" stroke-width="1.7"/>`;
+      detailSvg += `<line x1="${rearX + 3}" y1="${beltY + 3.2}" x2="${rearX + 10}" y2="${beltY + 3.2}" stroke="#ef4444" stroke-width="1.4" stroke-dasharray="1.5 1.2"/>`;
+      detailSvg += `<line x1="${wbL + 8}" y1="${beltY + 2.5}" x2="${wbR - 8}" y2="${hoodY + 3.2}" stroke="#0f172a" stroke-width="0.9" opacity="0.45"/>`;
     } else if (id === 'a45') {
       detailSvg += `<line x1="${hatchRoofBackX}" y1="${roofY + 0.4}" x2="${winFrontX - 4}" y2="${roofY + 0.4}" stroke="#0f172a" stroke-width="1.5"/>`;
       detailSvg += `<line x1="${wbL + 9}" y1="${34.2 + rideOffY}" x2="${wbR - 9}" y2="${34.2 + rideOffY}" stroke="#0f172a" stroke-width="1.6"/>`;

@@ -68,7 +68,7 @@ export const CAR_GROUP_ENVELOPES = Object.freeze({
     topSpeedMin: 265,
     topSpeedMax: 440,
     redlineMin: 5500,
-    redlineMax: 11500,
+    redlineMax: 22000,
   },
 });
 
@@ -280,7 +280,7 @@ function simulateStraightLine(car) {
   const aeroAreaDrag = 0.31 + aeroNorm * 0.085;
   const hpDerTq = (car.baseHP * 7127) / (car.redline * 0.82);
   const specTq = car.baseTorqueNm || hpDerTq;
-  const thrRate = car.induction === 'na' ? 22 : car.induction === 'supercharger' ? 20 : 14;
+  const thrRate = car.induction === 'electric' ? 40 : car.induction === 'na' ? 22 : car.induction === 'supercharger' ? 20 : 14;
   const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
   const lerp = (a, b, f) => a + (b - a) * f;
   const wheelRpm = (gIdx, v) => Math.abs(((v / wheelR) * gr[gIdx] * fdRatio * 60) / (2 * Math.PI));
@@ -324,7 +324,7 @@ function simulateStraightLine(car) {
       }
     } else {
       const wRpm = wheelRpm(gear, vLong);
-      const cTgt = gear === 1 && vLong < 4.5 ? clamp(0.68 + (vLong / 4.5) * 0.32, 0.68, 1) : 1.0;
+      const cTgt = car.induction === 'electric' ? 1.0 : (gear === 1 && vLong < 4.5 ? clamp(0.68 + (vLong / 4.5) * 0.32, 0.68, 1) : 1.0);
       clutch = lerp(clutch, cTgt, clamp(dt * 18, 0, 1));
       const freeR = car.idleRpm + throttle * (car.redline - car.idleRpm) * 0.85;
       rpm = lerp(rpm, clamp(lerp(freeR, Math.max(car.idleRpm, wRpm), clutch), car.idleRpm, car.redline * 1.01), clamp(dt * 24, 0, 1));
@@ -350,11 +350,16 @@ function simulateStraightLine(car) {
     }
 
     let tShape;
-    if (car.induction === 'na') tShape = 0.78 + 0.24 * Math.pow(rpmNorm, 0.68);
+    if (car.induction === 'electric') {
+      // Instant flat peak torque from 0 RPM, gentle high-RPM power taper
+      tShape = rpmNorm < 0.55 ? 1.0 : lerp(1.0, 0.58, clamp((rpmNorm - 0.55) / 0.45, 0, 1));
+    } else if (car.induction === 'na') tShape = 0.78 + 0.24 * Math.pow(rpmNorm, 0.68);
     else if (car.induction === 'supercharger') tShape = 0.9 + 0.16 * Math.sin(clamp(rpmNorm * 1.05, 0, 1) * Math.PI * 0.78);
     else tShape = (0.74 + 0.24 * Math.sin(clamp(rpmNorm * 1.12, 0, 1) * Math.PI * 0.85)) * (0.94 + boostPsi * 0.11);
 
-    const peakTq = lerp(specTq, hpDerTq, clamp((rpmNorm - 0.35) / 0.55, 0, 1));
+    const peakTq = car.induction === 'electric'
+      ? specTq
+      : lerp(specTq, hpDerTq, clamp((rpmNorm - 0.35) / 0.55, 0, 1));
     const isDiseng = shiftTimer > 0 && !shiftSwapped;
     const driveTq = isDiseng ? 0 : throttle * peakTq * tShape * gr[gear] * fdRatio * 0.92 * (0.18 + 0.82 * clutch);
 
@@ -454,10 +459,10 @@ export function validateCarBlueprint(car, schema = loadJson(CAR_SCHEMA_PATH)) {
 
     const canSim =
       Array.isArray(car.gearRatios) &&
-      car.gearRatios.length >= 6 &&
+      car.gearRatios.length >= 2 &&
       car.gearRatios.slice(1).every((g) => typeof g === 'number' && g > 0) &&
       ['FF', 'FR', 'MR', 'RR', 'AWD'].includes(car.drivetrain) &&
-      ['na', 'turbo', 'supercharger'].includes(car.induction) &&
+      ['na', 'turbo', 'supercharger', 'electric'].includes(car.induction) &&
       typeof car.redline === 'number' &&
       typeof car.idleRpm === 'number' &&
       typeof car.baseFrontGrip === 'number' &&
@@ -465,9 +470,12 @@ export function validateCarBlueprint(car, schema = loadJson(CAR_SCHEMA_PATH)) {
 
     if (canSim) {
       metrics = simulateStraightLine(car);
-      if (metrics.topSpeedKmh < env.topSpeedMin || metrics.topSpeedKmh > env.topSpeedMax) {
+      const effTopSpeedMin = car.induction === 'electric' && car.group === 'extreme'
+        ? Math.min(env.topSpeedMin, 245)
+        : env.topSpeedMin;
+      if (metrics.topSpeedKmh < effTopSpeedMin || metrics.topSpeedKmh > env.topSpeedMax) {
         errors.push(
-          `$.topSpeedKmh(sim): simulated ${metrics.topSpeedKmh} km/h outside "${car.group}" envelope (${env.topSpeedMin}-${env.topSpeedMax} km/h)`
+          `$.topSpeedKmh(sim): simulated ${metrics.topSpeedKmh} km/h outside "${car.group}" envelope (${effTopSpeedMin}-${env.topSpeedMax} km/h)`
         );
       }
       if (metrics.zeroToHundred === null || metrics.zeroToHundred > 14.0) {

@@ -3,7 +3,7 @@
 
   const ApexGP = (window.ApexGP = window.ApexGP || {});
 
-  // Step 2: Surface-mounted 3D fascia, embossed dark-gray grilles & real-car fog lights enabled for all 14 cars
+  // Step 2: Surface-mounted 3D fascia, embossed dark-gray grilles & real-car fog lights enabled for all 15 cars
   const ASSET_CARS = {
     gtr: true,
     mx5: true,
@@ -18,7 +18,8 @@
     a45: true,
     gt3: true,
     huracan: true,
-    hellcat: true
+    hellcat: true,
+    ioniq6n: true
   };
 
   // Distinct stylized dark-gray / gunmetal / titanium grille palettes & fog-light signatures (never pitch black!)
@@ -128,6 +129,17 @@
       badgeText: 'N',
       badgeBg: '#dc2626',
       fogKind: 'none'
+    },
+    ioniq6n: {
+      pattern: 'parametric',
+      bgColor: '#192230',
+      shadowColor: '#070b12',
+      meshColor: '#354861',
+      hiColor: '#63a3d8',
+      accent: 'n_red',
+      badgeText: '6N',
+      badgeBg: '#e11d48',
+      fogKind: 'horiz_led'
     },
     s2k: {
       pattern: 'honeycomb',

@@ -607,6 +607,49 @@
                                       "curveMode":  "early_rev",
                                       "throttleAssist":  0.42
                                   }
+                },
+    "ioniq6n":  {
+                    "id":  "ioniq6n",
+                    "name":  "IONIQ 6 N",
+                    "soundType":  "ev_n_active",
+                    "idleDonor":  "mx5",
+                    "idleSoundType":  "ev_n_active",
+                    "induction":  "electric",
+                    "redline":  21000,
+                    "idle":  {
+                                 "targetRpm":  500,
+                                 "volume":  0.22,
+                                 "body":  0.65,
+                                 "pitchSemis":  4,
+                                 "warmthHz":  340,
+                                 "lopeDepth":  0,
+                                 "lopeIntervalMs":  600,
+                                 "pitchMult":  1.26
+                             },
+                    "rev":  {
+                                "volume":  0.92,
+                                "pitchSemis":  -4,
+                                "drive":  0.35,
+                                "toneOpen":  1.28,
+                                "tipIn":  1.45,
+                                "inductionGain":  1.65,
+                                "popcornStyle":  "none",
+                                "crackleVolume":  0,
+                                "crackleFreq":  0,
+                                "pitchMult":  0.7937,
+                                "mix":  {
+                                            "core":  0.62,
+                                            "exhaust":  0.18,
+                                            "intake":  0.92,
+                                            "mech":  0.88,
+                                            "space":  0.55
+                                        }
+                            },
+                    "crossfade":  {
+                                      "spanRpm":  420,
+                                      "curveMode":  "early_rev",
+                                      "throttleAssist":  0.65
+                                  }
                 }
 };
 })();

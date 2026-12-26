@@ -609,6 +609,7 @@
     }
 
     emitPop(intensity, kind) {
+      if (this.carDef && (this.carDef.induction === 'electric' || this.carDef.popcornStyle === 'none')) return;
       const clamped = clamp(intensity || 0.7, 0.25, 1.35);
       const k = kind || 'overrun';
       if (this.pendingPops.length < 6) {
@@ -842,7 +843,7 @@
       const car = this.carDef;
       const rawThrottle = clamp(input.throttle || 0, 0, 1);
       const rawBrake = clamp(input.brake || 0, 0, 1);
-      const thrRate = car.induction === 'na' ? 22 : car.induction === 'supercharger' ? 20 : 14;
+      const thrRate = car.induction === 'electric' ? 40 : car.induction === 'na' ? 22 : car.induction === 'supercharger' ? 20 : 14;
       this.throttle = lerp(this.throttle, rawThrottle, clamp(dt * thrRate, 0, 1));
       this.brake = lerp(this.brake, rawBrake, clamp(dt * 18, 0, 1));
       this.vLong = 0;
@@ -869,7 +870,7 @@
           this.launchPhase += dt * 78;
           this.launchPulse = Math.sin(this.launchPhase) > 0.1;
           this.rpm = this.launchPulse ? target - 125 : target + 85;
-          if (this.launchPopCooldown <= 0) {
+          if (this.launchPopCooldown <= 0 && car.induction !== 'electric' && (car.popcornIntensity || 0) > 0) {
             this.emitPop(0.78 * (car.popcornIntensity || 0.85), 'limiter');
             this.launchPopCooldown = 0.16 + Math.random() * 0.08;
           }
@@ -1872,7 +1873,10 @@
         1
       );
       let torqueShape;
-      if (car.induction === 'na') {
+      if (car.induction === 'electric') {
+        // Dual-motor EV: instant peak torque from 0 RPM, smooth high-RPM taper
+        torqueShape = rpmNorm < 0.55 ? 1.0 : lerp(1.0, 0.58, clamp((rpmNorm - 0.55) / 0.45, 0, 1));
+      } else if (car.induction === 'na') {
         // Smooth linear naturally aspirated pull with responsive low-end torque
         torqueShape = 0.78 + 0.24 * Math.pow(rpmNorm, 0.68);
       } else if (car.induction === 'supercharger') {
@@ -1891,7 +1895,9 @@
       );
       const hpDerivedTorqueNm = (car.baseHP * powerMult * 7127) / (car.redline * 0.82);
       const specTorqueNm = (car.baseTorqueNm ? car.baseTorqueNm * powerMult : hpDerivedTorqueNm) * globalTorqueMult;
-      const peakTorqueNm = lerp(specTorqueNm, hpDerivedTorqueNm, clamp((rpmNorm - 0.35) / 0.55, 0, 1));
+      const peakTorqueNm = car.induction === 'electric'
+        ? specTorqueNm
+        : lerp(specTorqueNm, hpDerivedTorqueNm, clamp((rpmNorm - 0.35) / 0.55, 0, 1));
       const isDisengaged = this.shiftTimer > 0 && !this.shiftSwapped;
       let driveTorque = isDisengaged
         ? 0
