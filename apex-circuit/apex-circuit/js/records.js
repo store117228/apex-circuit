@@ -89,14 +89,22 @@
     return store;
   }
 
-  function getTrackOverallBest(trackId) {
+  function getTrackOverallBest(trackId, groupFilter) {
     const tMap = store.byTrackCar[trackId];
+    const filter =
+      groupFilter === 'standard' || groupFilter === 'performance' || groupFilter === 'extreme'
+        ? groupFilter
+        : 'all';
     let bestTime = null;
     let bestCarId = null;
     if (tMap) {
       Object.keys(tMap).forEach((cid) => {
         const rec = tMap[cid];
         if (rec && typeof rec.bestLap === 'number' && isFinite(rec.bestLap) && rec.bestLap > 0) {
+          if (filter !== 'all') {
+            const c = ApexGP.Cars ? ApexGP.Cars.get(cid) : null;
+            if (!c || c.group !== filter) return;
+          }
           if (bestTime === null || rec.bestLap < bestTime) {
             bestTime = rec.bestLap;
             bestCarId = cid;
@@ -109,7 +117,8 @@
     return {
       lapTime: bestTime,
       carId: bestCarId,
-      carName: car ? car.name : null
+      carName: car ? car.name : null,
+      group: car ? car.group : null
     };
   }
 
@@ -177,7 +186,9 @@
       return null;
     }
     const { trackId, carId, lapTime } = payload;
-    const prevTrackBestObj = getTrackOverallBest(trackId);
+    const carForGroup = ApexGP.Cars ? ApexGP.Cars.get(carId) : null;
+    const carGroup = carForGroup ? carForGroup.group : null;
+    const prevTrackBestObj = carGroup ? getTrackOverallBest(trackId, carGroup) : getTrackOverallBest(trackId);
     const prevTrackBest = prevTrackBestObj ? prevTrackBestObj.lapTime : null;
 
     if (!store.byTrackCar[trackId]) store.byTrackCar[trackId] = {};
@@ -304,15 +315,21 @@
 
     saveStore();
 
-    const newTrackBest = getTrackOverallBest(trackId);
+    const newTrackBest = carGroup ? getTrackOverallBest(trackId, carGroup) : getTrackOverallBest(trackId);
+    const overallTrackBest = getTrackOverallBest(trackId);
     return {
       isNewCarBest,
       isNewTrackBest,
       prevCarBest,
       prevTrackBest,
       carBest: rec.bestLap,
+      carGroup,
       trackBest: newTrackBest ? newTrackBest.lapTime : lapTime,
       trackBestCarId: newTrackBest ? newTrackBest.carId : carId,
+      groupBest: newTrackBest ? newTrackBest.lapTime : lapTime,
+      groupBestCarId: newTrackBest ? newTrackBest.carId : carId,
+      overallTrackBest: overallTrackBest ? overallTrackBest.lapTime : lapTime,
+      overallTrackBestCarId: overallTrackBest ? overallTrackBest.carId : carId,
       groupRank: grpRank.rank,
       groupTotal: grpRank.total,
       overallRank: allRank.rank,
@@ -409,7 +426,9 @@
     career.lastPlayedAt = Date.now();
 
     const evalRes = evaluateDriveGradeAndBadges(payload);
-    const trackBestObj = getTrackOverallBest(trackId);
+    const carForGroup = ApexGP.Cars ? ApexGP.Cars.get(carId) : null;
+    const carGroup = carForGroup ? carForGroup.group : null;
+    const trackBestObj = carGroup ? getTrackOverallBest(trackId, carGroup) : getTrackOverallBest(trackId);
     const carRec = getCarTrackRecord(trackId, carId);
 
     const displayLap = payload.bestLap || payload.lastLap || payload.totalTime;
@@ -433,6 +452,7 @@
     return {
       grade: evalRes.grade,
       badges: evalRes.badges,
+      carGroup,
       trackBest: trackBestObj ? trackBestObj.lapTime : displayLap,
       trackBestCarId: trackBestObj ? trackBestObj.carId : carId,
       carBest: carRec ? carRec.bestLap : displayLap,

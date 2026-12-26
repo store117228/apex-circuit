@@ -4185,6 +4185,10 @@
       }
 
       const activeCarId = state.carId || 'gtr';
+      const activeCarDef = ApexGP.Cars ? ApexGP.Cars.get(activeCarId) : null;
+      const activeCarGroup = activeCarDef ? activeCarDef.group : 'all';
+      const activeGrpShort =
+        activeCarGroup === 'standard' ? 'STD' : activeCarGroup === 'performance' ? 'PERF' : activeCarGroup === 'extreme' ? 'EXT' : '';
       const tracks = this.trackCat === 'practice'
         ? (ApexGP.Tracks.getPracticeTracks ? ApexGP.Tracks.getPracticeTracks() : [])
         : (ApexGP.Tracks.getCircuitTracks ? ApexGP.Tracks.getCircuitTracks() : ApexGP.Tracks.list);
@@ -4192,9 +4196,9 @@
       tracks.forEach((tr) => {
         const isPractice = !!(ApexGP.Tracks.isPracticeTrack && ApexGP.Tracks.isPracticeTrack(tr));
         const carRec = !isPractice && ApexGP.Records && ApexGP.Records.getCarTrackRecord(tr.id, activeCarId);
-        const trackBestObj = !isPractice && ApexGP.Records && ApexGP.Records.getTrackOverallBest(tr.id);
+        const trackBestObj = !isPractice && ApexGP.Records && ApexGP.Records.getTrackOverallBest(tr.id, activeCarGroup);
         const bestSec = isPractice ? null : (carRec ? carRec.bestLap : (trackBestObj ? trackBestObj.lapTime : null));
-        const bestLbl = carRec ? '차량 최고' : '트랙 최고';
+        const bestLbl = carRec ? '차량 최고' : (activeGrpShort ? `${activeGrpShort} 최고` : '트랙 최고');
 
         const card = document.createElement('button');
         card.type = 'button';
@@ -4298,9 +4302,14 @@
         ? (ApexGP.Tracks.getPracticeTracks ? ApexGP.Tracks.getPracticeTracks() : [])
         : (ApexGP.Tracks.getCircuitTracks ? ApexGP.Tracks.getCircuitTracks() : ApexGP.Tracks.list);
       this.el.trackList.innerHTML = '';
+      const gActiveCarId = state.carId || 'gtr';
+      const gActiveCarDef = ApexGP.Cars ? ApexGP.Cars.get(gActiveCarId) : null;
+      const gActiveGroup = gActiveCarDef ? gActiveCarDef.group : 'all';
+      const gActiveGrpShort =
+        gActiveGroup === 'standard' ? 'STD' : gActiveGroup === 'performance' ? 'PERF' : gActiveGroup === 'extreme' ? 'EXT' : '';
       gTracks.forEach((tr) => {
         const isPractice = !!(ApexGP.Tracks.isPracticeTrack && ApexGP.Tracks.isPracticeTrack(tr));
-        const trackBestObj = !isPractice && ApexGP.Records ? ApexGP.Records.getTrackOverallBest(tr.id) : null;
+        const trackBestObj = !isPractice && ApexGP.Records ? ApexGP.Records.getTrackOverallBest(tr.id, gActiveGroup) : null;
         const best = trackBestObj ? trackBestObj.lapTime : null;
         const card = document.createElement('button');
         card.type = 'button';
@@ -4309,9 +4318,10 @@
         const lapLabel = isPractice ? '연습장' : `${tr.raceLaps || 2}L`;
         const openLabel = tr.isPointToPoint ? ' · 편도' : '';
         const timeLabel = tr.theme === 'night' ? ' · 야간' : tr.theme === 'sunset' ? ' · 노을' : '';
+        const bestLbl = gActiveGrpShort ? `${gActiveGrpShort} BEST` : 'BEST';
         const bestHtml = isPractice
           ? `<div class="track-card-best"><span>자율주행</span><strong>연습장</strong></div>`
-          : `<div class="track-card-best"><span>BEST (${tr.raceLaps || 2}L)</span><strong>${escapeHtml(formatTime(best))}</strong></div>`;
+          : `<div class="track-card-best"><span>${escapeHtml(bestLbl)} (${tr.raceLaps || 2}L)</span><strong>${escapeHtml(formatTime(best))}</strong></div>`;
         card.innerHTML = `
           <div class="track-card-top">
             <canvas class="track-preview-canvas" width="52" height="34"></canvas>
@@ -4832,6 +4842,17 @@
 
       const mainTime = (isTA && summary.displayTime) ? summary.displayTime : (summary.bestLap || summary.totalTime);
       if (this.el.finishMainTime) this.el.finishMainTime.textContent = formatTime(mainTime);
+      const finishCarDef =
+        summary.carId && ApexGP.Cars && typeof ApexGP.Cars.get === 'function'
+          ? ApexGP.Cars.get(summary.carId)
+          : null;
+      const finGrpRaw = summary.carGroup || (finishCarDef && finishCarDef.group) || '';
+      const finGrpShort =
+        finGrpRaw === 'standard' ? 'STD' : finGrpRaw === 'performance' ? 'PERF' : finGrpRaw === 'extreme' ? 'EXT' : '';
+      const trackBestLblEl = document.querySelector('#finish-modal .fin-ribbon.track-best .fin-rib-lbl');
+      if (trackBestLblEl) {
+        trackBestLblEl.textContent = finGrpShort ? `역대 최고 · ${finGrpShort}` : '역대 최고';
+      }
       if (this.el.finishTrackBest) {
         this.el.finishTrackBest.textContent =
           summary.trackBest !== null && summary.trackBest !== undefined

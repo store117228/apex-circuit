@@ -4086,6 +4086,7 @@
             trackName: state.track.name,
             carId: state.carId,
             carName: carDef ? carDef.name : state.carId,
+            carGroup: carDef ? carDef.group : 'extreme',
             position: pos,
             totalCars: state.totalCars,
             difficulty: state.raceDifficulty,
