@@ -471,6 +471,100 @@
       });
   }
 
+  let _ghostProgCache = null;
+
+  function ensureGhostProgressTable(samples, track) {
+    if (!Array.isArray(samples) || samples.length < 2 || !track || typeof track.query !== 'function') {
+      return null;
+    }
+    if (
+      _ghostProgCache &&
+      _ghostProgCache.samplesRef === samples &&
+      _ghostProgCache.trackId === track.id &&
+      _ghostProgCache.len === samples.length
+    ) {
+      return _ghostProgCache;
+    }
+    const isOpen = !!track.isPointToPoint;
+    const n = samples.length;
+    const progArr = new Float64Array(n);
+    const timeArr = new Float64Array(n);
+    const tmp = {
+      centerPoint: { x: 0, y: 0, z: 0 },
+      tangent: { x: 0, y: 0, z: 0 },
+      right: { x: 0, y: 0, z: 0 }
+    };
+    let info = track.query(samples[0].x, samples[0].z, undefined, tmp);
+    let hintIdx = info.index;
+    let prevS = info.s || 0;
+    let cumProg = !isOpen && prevS > 0.8 ? prevS - 1 : prevS;
+    let monoProg = cumProg;
+    progArr[0] = monoProg;
+    timeArr[0] = Number(samples[0].t) || 0;
+    for (let i = 1; i < n; i++) {
+      const sObj = samples[i];
+      info = track.query(sObj.x, sObj.z, hintIdx, tmp);
+      hintIdx = info.index;
+      const curS = info.s || 0;
+      let ds = curS - prevS;
+      if (!isOpen) {
+        if (ds < -0.5) ds += 1;
+        else if (ds > 0.5) ds -= 1;
+      }
+      prevS = curS;
+      cumProg += ds;
+      if (cumProg > monoProg) monoProg = cumProg;
+      progArr[i] = monoProg;
+      timeArr[i] = Number(sObj.t) || 0;
+    }
+    _ghostProgCache = {
+      samplesRef: samples,
+      trackId: track.id,
+      len: n,
+      progArr,
+      timeArr
+    };
+    return _ghostProgCache;
+  }
+
+  function getLiveDeltaVsGhost(phys, track) {
+    if (!phys || !track || !ghost) return null;
+    const useGlobal =
+      state.ghostSource === 'global' &&
+      typeof ghost.hasExternalGhost === 'function' &&
+      ghost.hasExternalGhost() &&
+      Array.isArray(ghost.externalSamples) &&
+      ghost.externalSamples.length >= 2;
+    const samples = useGlobal
+      ? ghost.externalSamples
+      : (Array.isArray(ghost.bestSamples) && ghost.bestSamples.length >= 2 ? ghost.bestSamples : null);
+    if (!samples) return null;
+    const tbl = ensureGhostProgressTable(samples, track);
+    if (!tbl) return null;
+    const { progArr, timeArr } = tbl;
+    const n = progArr.length;
+    const myProg = Number(phys.totalProgress);
+    if (!isFinite(myProg)) return null;
+    if ((phys.totalTime || 0) < 0.2) return 0;
+    if (myProg <= progArr[0]) {
+      return (phys.totalTime || 0) - timeArr[0];
+    }
+    if (myProg >= progArr[n - 1]) {
+      return null;
+    }
+    let lo = 0;
+    let hi = n - 1;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      if (progArr[mid] <= myProg) lo = mid;
+      else hi = mid;
+    }
+    const span = progArr[hi] - progArr[lo];
+    const alpha = span > 1e-7 ? (myProg - progArr[lo]) / span : 0;
+    const ghostTime = timeArr[lo] + (timeArr[hi] - timeArr[lo]) * alpha;
+    return (phys.totalTime || 0) - ghostTime;
+  }
+
   function isMpRoomActive() {
     return !!(
       isMultiplayerMode() &&
@@ -3427,13 +3521,31 @@
       return { mode: 'ai_style_battle', cpIndex, cpTotal: 8, rows };
     }
 
-    // Time Attack: live checkpoint split comparison vs previous session / track best
+    // Time Attack: live delta vs active #1 group ghost (or personal BEST split fallback)
     const playerDef = ApexGP.Cars.get(state.carId);
-    const hasDelta = p.liveDelta !== null && p.liveDelta !== undefined;
-    const deltaTxt = hasDelta
-      ? `${p.liveDelta <= 0 ? '-' : '+'}${Math.abs(p.liveDelta).toFixed(2)}s`
-      : '기준 측정중';
-    const deltaState = !hasDelta ? 'neutral' : p.liveDelta <= 0 ? 'ahead' : 'behind';
+    const hasGlobalActive = !!(
+      state.ghostSource === 'global' &&
+      ghost &&
+      typeof ghost.hasExternalGhost === 'function' &&
+      ghost.hasExternalGhost()
+    );
+    const ghostDelta = hasGlobalActive ? getLiveDeltaVsGhost(p, state.track) : null;
+    const effDelta =
+      ghostDelta !== null && isFinite(ghostDelta)
+        ? ghostDelta
+        : (p.liveDelta !== null && p.liveDelta !== undefined ? p.liveDelta : null);
+    const hasDelta = effDelta !== null;
+    let deltaTxt = '기준 측정중';
+    let deltaState = 'neutral';
+    if (hasDelta) {
+      if (hasGlobalActive && (p.totalTime || 0) < 0.2) {
+        deltaTxt = '0.00s';
+        deltaState = 'neutral';
+      } else {
+        deltaTxt = `${effDelta <= 0 ? '-' : '+'}${Math.abs(effDelta).toFixed(2)}s`;
+        deltaState = effDelta <= 0 ? 'ahead' : 'behind';
+      }
+    }
     const bestLapTime = p.bestLap !== null ? p.bestLap : state.savedBestLap;
     return {
       mode: 'time_attack',
@@ -3446,7 +3558,7 @@
           name: playerDef ? playerDef.name : 'PLAYER',
           color: '#22c55e',
           isPlayer: true,
-          gapSec: hasDelta ? p.liveDelta : null,
+          gapSec: hasDelta ? effDelta : null,
           lapsDown: 0,
           gapText: deltaTxt,
           gapState: deltaState,
