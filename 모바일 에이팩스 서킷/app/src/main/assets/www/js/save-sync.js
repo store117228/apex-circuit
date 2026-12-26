@@ -88,8 +88,13 @@
             if (!parsed || typeof parsed !== 'object') return;
             const srcKeys = parsed.keys && typeof parsed.keys === 'object' ? parsed.keys : parsed;
             let seededCount = 0;
+            const STUDIO_LIVE_KEYS = new Set([
+              'apex_circuit_live_cars_v1',
+              'apex_circuit_live_physics_v5',
+              'apex_circuit_live_sound_v1'
+            ]);
             Object.keys(srcKeys).forEach((k) => {
-              if (isManagedKey(k) && srcKeys[k] !== null && srcKeys[k] !== undefined) {
+              if (isManagedKey(k) && !STUDIO_LIVE_KEYS.has(k) && srcKeys[k] !== null && srcKeys[k] !== undefined) {
                 if (window.localStorage.getItem(k) === null) {
                   const strVal = typeof srcKeys[k] === 'string' ? srcKeys[k] : JSON.stringify(srcKeys[k]);
                   origSetItem.call(window.localStorage, k, strVal);

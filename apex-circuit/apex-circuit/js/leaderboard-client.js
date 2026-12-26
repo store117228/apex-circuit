@@ -310,6 +310,19 @@
 
   function applyCloudStudioConfig(cfg) {
     if (!cfg || !cfg.ok) return false;
+    const srvVer = Number(cfg.version || 0);
+    if (window.APEX_MOBILE && srvVer > 0) {
+      try {
+        const purgedKey = 'apex_circuit_mobile_cloud_pri_v1';
+        const lastPurgedVer = Number(localStorage.getItem(purgedKey) || 0);
+        if (srvVer > lastPurgedVer) {
+          localStorage.removeItem('apex_circuit_live_cars_v1');
+          localStorage.removeItem('apex_circuit_live_physics_v5');
+          localStorage.removeItem('apex_circuit_live_sound_v1');
+          localStorage.setItem(purgedKey, String(srvVer));
+        }
+      } catch (e) {}
+    }
     let applied = false;
     if (ApexGP.applyCloudCarSpecs) {
       ApexGP.applyCloudCarSpecs(cfg.cars || null);
@@ -323,7 +336,7 @@
       ApexGP.applyCloudSoundConfig(cfg.sound || null);
       applied = true;
     }
-    ApexGP.CloudStudioConfigVersion = Number(cfg.version || 0);
+    ApexGP.CloudStudioConfigVersion = srvVer;
     return applied;
   }
 

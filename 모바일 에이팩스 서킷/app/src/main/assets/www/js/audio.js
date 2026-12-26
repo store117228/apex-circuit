@@ -444,6 +444,7 @@
   loadLiveSoundOverrides();
 
   ApexGP.applyCloudSoundConfig = function applyCloudSoundConfig(cloudDiff) {
+    loadLiveSoundOverrides();
     const merged = cloudDiff && typeof cloudDiff === 'object'
       ? _deepMergeSound(GIT_SOUND_DEFAULTS, cloudDiff)
       : _deepCloneSound(GIT_SOUND_DEFAULTS);

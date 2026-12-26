@@ -4321,10 +4321,11 @@
     }
   }
 
-  function syncCloudStudioConfig(silentToast) {
+  function syncCloudStudioConfig(silentToast, skipIfSameVersion) {
     if (!ApexGP.Leaderboard || !ApexGP.Leaderboard.fetchStudioConfig) return;
     ApexGP.Leaderboard.fetchStudioConfig().then((cfg) => {
       if (!cfg || !cfg.ok) return;
+      if (skipIfSameVersion && Number(cfg.version || 0) === Number(ApexGP.CloudStudioConfigVersion || -1)) return;
       ApexGP.Leaderboard.applyCloudStudioConfig(cfg);
       const curCar = ApexGP.Cars.get(state.carId);
       if (curCar) {
@@ -5451,6 +5452,20 @@
     if (state.screen === 'title' && hud && hud.renderTitleLobby) {
       hud.renderTitleLobby(state);
     }
+  });
+
+  let lastCloudStudioRefreshAt = Date.now();
+  function refreshCloudStudioIfStale() {
+    if (Date.now() - lastCloudStudioRefreshAt < 15000) return;
+    if (state.screen === 'race' || state.screen === 'countdown') return;
+    lastCloudStudioRefreshAt = Date.now();
+    syncCloudStudioConfig(true, true);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshCloudStudioIfStale();
+  });
+  window.addEventListener('pageshow', (e) => {
+    if (e && e.persisted) refreshCloudStudioIfStale();
   });
 
   syncCloudStudioConfig(true);
