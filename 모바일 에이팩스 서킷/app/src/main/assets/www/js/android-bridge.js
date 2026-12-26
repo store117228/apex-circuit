@@ -288,7 +288,8 @@
       isVisible('hud-mobile-menu-backdrop') ||
       isVisible('records-modal') ||
       isVisible('volume-mixer-modal') ||
-      isVisible('title-car-modal')
+      isVisible('title-car-modal') ||
+      isVisible('garage-tuning-modal')
     ) {
       return 'modal';
     }
@@ -885,7 +886,8 @@
       'finish-modal',
       'records-modal',
       'volume-mixer-modal',
-      'title-car-modal'
+      'title-car-modal',
+      'garage-tuning-modal'
     ];
     var observer = new MutationObserver(reportStateNow);
     watchedIds.forEach(function (id) {

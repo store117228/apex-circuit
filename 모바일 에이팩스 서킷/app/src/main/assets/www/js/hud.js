@@ -310,6 +310,11 @@
         titleCarGrid: document.getElementById('title-car-grid'),
         returnTitleBtn: document.getElementById('return-title-btn'),
         garageOverlay: document.getElementById('garage-overlay'),
+        garageTuningModal: document.getElementById('garage-tuning-modal'),
+        garageTuneDetailBtn: document.getElementById('garage-tune-detail-btn'),
+        garageTuningCloseBtn: document.getElementById('garage-tuning-close'),
+        garageTuningDoneBtn: document.getElementById('garage-tuning-done'),
+        garageTuneSummary: document.getElementById('garage-tune-summary'),
         raceHud: document.getElementById('race-hud'),
         pitModal: document.getElementById('pit-modal'),
         pitCarThumb: document.getElementById('pit-car-thumb'),
@@ -2721,6 +2726,29 @@
         });
       });
 
+      if (this.el.garageTuneDetailBtn) {
+        this.el.garageTuneDetailBtn.addEventListener('click', () => {
+          this.openGarageTuningModal();
+        });
+      }
+      if (this.el.garageTuningCloseBtn) {
+        this.el.garageTuningCloseBtn.addEventListener('click', () => {
+          this.closeGarageTuningModal();
+        });
+      }
+      if (this.el.garageTuningDoneBtn) {
+        this.el.garageTuningDoneBtn.addEventListener('click', () => {
+          this.closeGarageTuningModal();
+        });
+      }
+      if (this.el.garageTuningModal) {
+        this.el.garageTuningModal.addEventListener('click', (e) => {
+          if (e.target === this.el.garageTuningModal) {
+            this.closeGarageTuningModal();
+          }
+        });
+      }
+
       if (this.el.specCards) {
         this.el.specCards.forEach((btn) => {
           btn.addEventListener('click', () => {
@@ -4594,6 +4622,34 @@
         el.textContent = meta ? meta.desc : '';
       });
 
+      // Highlight matching tuning preset buttons and update compact 1-line summary
+      const presetDefs = ApexGP.Cars.presets || {};
+      let matchedPreset = null;
+      document.querySelectorAll('[data-preset]').forEach((btn) => {
+        const pid = btn.dataset.preset;
+        const def = presetDefs[pid];
+        const target = def && typeof def.apply === 'function' ? def.apply() : null;
+        const isMatch = !!(
+          target &&
+          cleanTuning.ecu === target.ecu &&
+          cleanTuning.tire === target.tire &&
+          cleanTuning.suspension === target.suspension &&
+          cleanTuning.cg === target.cg
+        );
+        btn.classList.toggle('active', isMatch);
+        if (isMatch && !matchedPreset) matchedPreset = pid;
+      });
+
+      if (this.el.garageTuneSummary) {
+        const ecuLabel = (opts.ecu && opts.ecu[cleanTuning.ecu] && opts.ecu[cleanTuning.ecu].label) || cleanTuning.ecu || '기본';
+        const tireLabel = (opts.tire && opts.tire[cleanTuning.tire] && opts.tire[cleanTuning.tire].label) || cleanTuning.tire || '기본';
+        const suspLabel = (opts.suspension && opts.suspension[cleanTuning.suspension] && opts.suspension[cleanTuning.suspension].label) || cleanTuning.suspension || '기본';
+        const cgLabel = (opts.cg && opts.cg[cleanTuning.cg] && opts.cg[cleanTuning.cg].label) || cleanTuning.cg || '기본';
+        const cleanTire = String(tireLabel).replace(/\s*\(.*?\)\s*/g, '');
+        this.el.garageTuneSummary.textContent = `${ecuLabel} · ${cleanTire} · ${suspLabel} · ${cgLabel}`;
+        this.el.garageTuneSummary.title = this.el.garageTuneSummary.textContent;
+      }
+
       // Populate Live Pit Vehicle Info Panel (T-key modal)
       const pitCar = ApexGP.Cars.get(carId);
       if (pitCar && this.el.pitCarName) {
@@ -4665,6 +4721,23 @@
       }
     }
 
+    openGarageTuningModal() {
+      const modal = this.el.garageTuningModal || document.getElementById('garage-tuning-modal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+    }
+
+    closeGarageTuningModal() {
+      const modal = this.el.garageTuningModal || document.getElementById('garage-tuning-modal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+    }
+
+    isGarageTuningModalOpen() {
+      const modal = this.el.garageTuningModal || document.getElementById('garage-tuning-modal');
+      return !!(modal && !modal.classList.contains('hidden'));
+    }
+
     setScreen(screen) {
       if (this.el.titleScreen) {
         this.el.titleScreen.classList.toggle('hidden', screen !== 'title');
@@ -4674,8 +4747,8 @@
         if (this.closeTitleMapPanel) this.closeTitleMapPanel();
       }
       this.el.garageOverlay.classList.toggle('hidden', screen !== 'garage');
-      if (this.el.garageTuningModal && screen !== 'garage') {
-        this.el.garageTuningModal.classList.add('hidden');
+      if (screen !== 'garage') {
+        this.closeGarageTuningModal();
       }
       this.el.raceHud.classList.toggle('hidden', screen === 'title' || screen === 'garage');
       if (this.el.pitModal) this.el.pitModal.classList.toggle('hidden', screen !== 'pit');

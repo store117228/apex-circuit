@@ -1267,10 +1267,48 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 
 .inline-tuning-header .section-label {
   margin-bottom: 0;
+}
+
+.inline-tune-detail-btn {
+  appearance: none;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  border-radius: 6px;
+  color: #bae6fd;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 3px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.inline-tune-detail-btn:hover {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: #7dd3fc;
+  color: #ffffff;
+}
+
+.inline-tune-detail-btn:active {
+  transform: scale(0.97);
+}
+
+.inline-tune-summary {
+  font-size: 10px;
+  font-weight: 600;
+  color: #94a3b8;
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 6px;
+  padding: 4px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .preset-row.inline-presets {
@@ -1282,6 +1320,13 @@ body {
   font-weight: 700;
   padding: 4px 2px;
   border-radius: 6px;
+}
+
+.preset-btn.active {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.34), rgba(56, 189, 248, 0.22));
+  border-color: rgba(56, 189, 248, 0.85);
+  color: #f0f9ff;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25) inset;
 }
 
 .tune-list.inline-tune-list {
@@ -9685,3 +9730,65 @@ button.tsc-track:hover {
   display: none !important;
 }
 
+/* ================= GARAGE DETAILED TUNING POPUP ================= */
+.garage-tuning-card {
+  max-width: 760px;
+  gap: 12px;
+}
+
+.garage-tuning-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: min(68vh, 460px);
+  overflow-y: auto;
+}
+
+.garage-modal-presets .preset-btn {
+  padding: 6px 4px;
+  font-size: 11.5px;
+}
+
+.garage-modal-tune-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.garage-modal-tune-grid .tune-item {
+  padding: 9px 11px;
+  gap: 5px;
+}
+
+.garage-modal-tune-grid .tune-header {
+  font-size: 12px;
+}
+
+.garage-modal-tune-grid .tune-opt-btn {
+  padding: 6px 4px;
+  font-size: 11.5px;
+}
+
+.garage-modal-tune-grid .tune-opt-desc {
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.garage-tuning-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.garage-tuning-done-btn {
+  min-width: 116px;
+  padding: 8px 18px;
+  font-size: 12.5px;
+}
+
+@media (max-width: 600px) {
+  .garage-modal-tune-grid {
+    grid-template-columns: 1fr;
+  }
+}

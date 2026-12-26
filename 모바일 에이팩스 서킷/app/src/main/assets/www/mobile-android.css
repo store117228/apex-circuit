@@ -2132,4 +2132,54 @@ html.apex-mobile #finish-mp-spectate-btn {
   white-space: nowrap !important;
 }
 
-
+/* Garage detailed tuning popup modal (mobile landscape 844×390) */
+html.apex-mobile .inline-tune-detail-btn {
+  padding: 4px 9px !important;
+  font-size: 10.5px !important;
+  min-height: 26px !important;
+  touch-action: manipulation;
+}
+html.apex-mobile .garage-tuning-card {
+  width: min(680px, 95vw) !important;
+  max-width: 95vw !important;
+  height: auto !important;
+  max-height: 92dvh !important;
+  padding: 10px 14px !important;
+  gap: 8px !important;
+  overflow: hidden !important;
+}
+html.apex-mobile .garage-tuning-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 7px !important;
+}
+html.apex-mobile .garage-modal-tune-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+}
+html.apex-mobile .garage-modal-tune-grid .tune-item {
+  padding: 6px 8px !important;
+  gap: 4px !important;
+}
+html.apex-mobile .garage-modal-tune-grid .tune-opt-btn {
+  padding: 5px 4px !important;
+  font-size: 10.5px !important;
+  min-height: 26px !important;
+}
+html.apex-mobile .garage-modal-tune-grid .tune-opt-desc {
+  font-size: 9.5px !important;
+  line-height: 1.25 !important;
+}
+html.apex-mobile .garage-tuning-foot {
+  flex: 0 0 auto !important;
+  padding-top: 4px !important;
+}
+html.apex-mobile .garage-tuning-done-btn {
+  min-height: 32px !important;
+  padding: 6px 18px !important;
+  font-size: 12px !important;
+}

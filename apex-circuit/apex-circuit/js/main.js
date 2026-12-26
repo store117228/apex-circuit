@@ -3672,6 +3672,10 @@
         hud.closeVolumeModal();
         return;
       }
+      if (hud.isGarageTuningModalOpen && hud.isGarageTuningModalOpen()) {
+        hud.closeGarageTuningModal();
+        return;
+      }
       if (state.screen === 'racing' || state.screen === 'countdown') {
         // Open unified ESC menu defaulting to [차량 프로필] (works during 3·2·1 countdown too!)
         openInRaceEscMenu('profile');

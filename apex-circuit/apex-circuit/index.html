@@ -330,6 +330,7 @@
             <div class="garage-inline-tuning">
               <div class="inline-tuning-header">
                 <span class="section-label">🔧 정밀 튜닝 (SETUP)</span>
+                <button type="button" id="garage-tune-detail-btn" class="inline-tune-detail-btn" aria-haspopup="dialog" aria-controls="garage-tuning-modal">세부 세팅 ▸</button>
               </div>
               <div class="preset-row inline-presets">
                 <button type="button" class="preset-btn" data-preset="stock">순정</button>
@@ -337,60 +338,7 @@
                 <button type="button" class="preset-btn" data-preset="drift">드리프트</button>
                 <button type="button" class="preset-btn" data-preset="highspeed">탑스피드</button>
               </div>
-              <div class="tune-list inline-tune-list">
-                <div class="tune-item">
-                  <div class="tune-header">
-                    <span class="tune-name">엔진 (ECU)</span>
-                    <span class="tune-val" data-tune-val="ecu">기본 ECU</span>
-                  </div>
-                  <div class="tune-option-row">
-                    <button type="button" class="tune-opt-btn active" data-tune-opt="ecu" data-tune-choice="stock">기본</button>
-                    <button type="button" class="tune-opt-btn" data-tune-opt="ecu" data-tune-choice="topspeed">탑스피드</button>
-                    <button type="button" class="tune-opt-btn" data-tune-opt="ecu" data-tune-choice="spurt">스퍼트</button>
-                  </div>
-                  <div class="tune-opt-desc" data-tune-desc="ecu">차량 고유의 순정 출력과 기어비 밸런스 유지</div>
-                </div>
-
-                <div class="tune-item">
-                  <div class="tune-header">
-                    <span class="tune-name">타이어</span>
-                    <span class="tune-val" data-tune-val="tire">기본 타이어</span>
-                  </div>
-                  <div class="tune-option-row cols-4">
-                    <button type="button" class="tune-opt-btn active" data-tune-opt="tire" data-tune-choice="stock">기본</button>
-                    <button type="button" class="tune-opt-btn" data-tune-opt="tire" data-tune-choice="track">트랙</button>
-                    <button type="button" class="tune-opt-btn" data-tune-opt="tire" data-tune-choice="drift">드리프트</button>
-                    <button type="button" class="tune-opt-btn" data-tune-opt="tire" data-tune-choice="offroad">오프로드</button>
-                  </div>
-                  <div class="tune-opt-desc" data-tune-desc="tire">일상 주행과 서킷 대응이 고르게 잡힌 균형형 컴파운드</div>
-                </div>
-
-                <div class="tune-item">
-                  <div class="tune-header">
-                    <span class="tune-name">서스펜션</span>
-                    <span class="tune-val" data-tune-val="suspension">기본</span>
-                  </div>
-                  <div class="tune-option-row">
-                    <button type="button" class="tune-opt-btn active" data-tune-opt="suspension" data-tune-choice="stock">기본</button>
-                    <button type="button" class="tune-opt-btn" data-tune-opt="suspension" data-tune-choice="hard">하드</button>
-                    <button type="button" class="tune-opt-btn" data-tune-opt="suspension" data-tune-choice="soft">소프트</button>
-                  </div>
-                  <div class="tune-opt-desc" data-tune-desc="suspension">연석 통과와 차체 지지력을 고르게 맞춘 순정 서스펜션</div>
-                </div>
-
-                <div class="tune-item">
-                  <div class="tune-header">
-                    <span class="tune-name">차량 중심 (무게중심)</span>
-                    <span class="tune-val" data-tune-val="cg">기본</span>
-                  </div>
-                  <div class="tune-option-row">
-                    <button type="button" class="tune-opt-btn active" data-tune-opt="cg" data-tune-choice="stock">기본</button>
-                    <button type="button" class="tune-opt-btn" data-tune-opt="cg" data-tune-choice="high">높은 중심</button>
-                    <button type="button" class="tune-opt-btn" data-tune-opt="cg" data-tune-choice="low">낮은 중심</button>
-                  </div>
-                  <div class="tune-opt-desc" data-tune-desc="cg">제조사 순정 무게중심 세팅</div>
-                </div>
-              </div>
+              <div id="garage-tune-summary" class="inline-tune-summary">기본 ECU · 기본 타이어 · 기본 · 기본</div>
             </div>
           </aside>
 
@@ -1641,6 +1589,81 @@
           <button type="submit" id="admin-pin-submit" class="primary-btn nick-save-btn">🛡️ 관리자 모드 켜기</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ================= GARAGE DETAILED TUNING MODAL ================= -->
+  <div id="garage-tuning-modal" class="vol-modal-backdrop garage-tuning-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="garage-tuning-title">
+    <div class="vol-modal-card garage-tuning-card">
+      <div class="vol-modal-head">
+        <span id="garage-tuning-title" class="vol-modal-title">🔧 세부 세팅 (TUNING)</span>
+        <button type="button" id="garage-tuning-close" class="vol-close-btn" title="닫기">✕</button>
+      </div>
+      <div class="garage-tuning-body">
+        <div class="preset-row inline-presets garage-modal-presets">
+          <button type="button" class="preset-btn" data-preset="stock">순정</button>
+          <button type="button" class="preset-btn" data-preset="grip">그립</button>
+          <button type="button" class="preset-btn" data-preset="drift">드리프트</button>
+          <button type="button" class="preset-btn" data-preset="highspeed">탑스피드</button>
+        </div>
+        <div class="tune-list inline-tune-list garage-modal-tune-grid">
+          <div class="tune-item">
+            <div class="tune-header">
+              <span class="tune-name">엔진 (ECU)</span>
+              <span class="tune-val" data-tune-val="ecu">기본 ECU</span>
+            </div>
+            <div class="tune-option-row">
+              <button type="button" class="tune-opt-btn active" data-tune-opt="ecu" data-tune-choice="stock">기본</button>
+              <button type="button" class="tune-opt-btn" data-tune-opt="ecu" data-tune-choice="topspeed">탑스피드</button>
+              <button type="button" class="tune-opt-btn" data-tune-opt="ecu" data-tune-choice="spurt">스퍼트</button>
+            </div>
+            <div class="tune-opt-desc" data-tune-desc="ecu">차량 고유의 순정 출력과 기어비 밸런스 유지</div>
+          </div>
+
+          <div class="tune-item">
+            <div class="tune-header">
+              <span class="tune-name">타이어</span>
+              <span class="tune-val" data-tune-val="tire">기본 타이어</span>
+            </div>
+            <div class="tune-option-row cols-4">
+              <button type="button" class="tune-opt-btn active" data-tune-opt="tire" data-tune-choice="stock">기본</button>
+              <button type="button" class="tune-opt-btn" data-tune-opt="tire" data-tune-choice="track">트랙</button>
+              <button type="button" class="tune-opt-btn" data-tune-opt="tire" data-tune-choice="drift">드리프트</button>
+              <button type="button" class="tune-opt-btn" data-tune-opt="tire" data-tune-choice="offroad">오프로드</button>
+            </div>
+            <div class="tune-opt-desc" data-tune-desc="tire">일상 주행과 서킷 대응이 고르게 잡힌 균형형 컴파운드</div>
+          </div>
+
+          <div class="tune-item">
+            <div class="tune-header">
+              <span class="tune-name">서스펜션</span>
+              <span class="tune-val" data-tune-val="suspension">기본</span>
+            </div>
+            <div class="tune-option-row">
+              <button type="button" class="tune-opt-btn active" data-tune-opt="suspension" data-tune-choice="stock">기본</button>
+              <button type="button" class="tune-opt-btn" data-tune-opt="suspension" data-tune-choice="hard">하드</button>
+              <button type="button" class="tune-opt-btn" data-tune-opt="suspension" data-tune-choice="soft">소프트</button>
+            </div>
+            <div class="tune-opt-desc" data-tune-desc="suspension">연석 통과와 차체 지지력을 고르게 맞춘 순정 서스펜션</div>
+          </div>
+
+          <div class="tune-item">
+            <div class="tune-header">
+              <span class="tune-name">차량 중심 (무게중심)</span>
+              <span class="tune-val" data-tune-val="cg">기본</span>
+            </div>
+            <div class="tune-option-row">
+              <button type="button" class="tune-opt-btn active" data-tune-opt="cg" data-tune-choice="stock">기본</button>
+              <button type="button" class="tune-opt-btn" data-tune-opt="cg" data-tune-choice="high">높은 중심</button>
+              <button type="button" class="tune-opt-btn" data-tune-opt="cg" data-tune-choice="low">낮은 중심</button>
+            </div>
+            <div class="tune-opt-desc" data-tune-desc="cg">제조사 순정 무게중심 세팅</div>
+          </div>
+        </div>
+      </div>
+      <div class="garage-tuning-foot">
+        <button type="button" id="garage-tuning-done" class="primary-btn garage-tuning-done-btn">적용 완료</button>
+      </div>
     </div>
   </div>
 
