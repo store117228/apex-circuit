@@ -376,7 +376,7 @@
         "hoodScoop": { "type": "boolean" },
         "wingStyle": {
           "type": "string",
-          "enum": ["none", "lip", "m_lip", "ducktail", "gt", "rally", "roof_wing", "swan", "wicker"]
+          "enum": ["none", "lip", "m_lip", "ducktail", "gt", "rally", "roof_wing", "swan", "ioniq_swan", "wicker", "split_lip"]
         },
         "exhaustLayout": {
           "type": "string",

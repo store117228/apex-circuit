@@ -1436,7 +1436,7 @@
                                   "bodyLen":  4.94,
                                   "bodyWidth":  1.94,
                                   "bodyHeight":  1.38,
-                                  "wingStyle":  "swan",
+                                  "wingStyle":  "ioniq_swan",
                                   "exhaustLayout":  "none",
                                   "blowerScoop":  false,
                                   "hoodScoop":  false,

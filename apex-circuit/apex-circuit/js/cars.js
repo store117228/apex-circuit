@@ -1325,7 +1325,7 @@
         trunkTaper: 1.02,
         fenderFrontWidth: 0.03,
         fenderRearWidth: 0.045,
-        wingStyle: 'swan',
+        wingStyle: 'ioniq_swan',
         wingScale: 1.04,
         wingPosZ: 0.04,
         wingPosY: 0.02,
