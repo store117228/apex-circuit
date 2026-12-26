@@ -20,6 +20,7 @@
   const ICE_SERVERS = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' }
   ];
 
@@ -27,7 +28,7 @@
   const RELAY_INTERVAL_MS = 30;     // ~33.3 Hz host broadcast tick
   const HEARTBEAT_INTERVAL_MS = 2000;
   const PEER_TIMEOUT_MS = 10000;
-  const JOIN_TIMEOUT_MS = 12000;
+  const JOIN_TIMEOUT_MS = 20000;
   const INTERP_DELAY_MS = 55; // base adaptive delay (55..160ms)
   const INTERP_EXPECTED_STEP_MS = 50;
   const MAX_JITTER_MS = 120;
@@ -437,6 +438,44 @@
   let currentSessionId = 0;
   let countdownLaunchedSessionId = -1;
   let isClosing = false;
+  let signalingReconnectTimer = null;
+  let signalingReconnectAttempts = 0;
+  let helloRetryTimer = null;
+
+  function clearSignalingReconnect() {
+    if (signalingReconnectTimer) {
+      clearTimeout(signalingReconnectTimer);
+      signalingReconnectTimer = null;
+    }
+    signalingReconnectAttempts = 0;
+  }
+
+  function clearHelloRetry() {
+    if (helloRetryTimer) {
+      clearInterval(helloRetryTimer);
+      helloRetryTimer = null;
+    }
+  }
+
+  function scheduleSignalingReconnect(targetPeer) {
+    if (isClosing || !targetPeer || targetPeer.destroyed) return;
+    if (signalingReconnectTimer || signalingReconnectAttempts >= 5) return;
+    const delays = [800, 1800, 3500, 6000, 8500];
+    const delay = delays[Math.min(signalingReconnectAttempts, delays.length - 1)];
+    signalingReconnectAttempts += 1;
+    signalingReconnectTimer = setTimeout(() => {
+      signalingReconnectTimer = null;
+      if (isClosing || !targetPeer || targetPeer.destroyed || !targetPeer.disconnected) return;
+      try {
+        targetPeer.reconnect();
+      } catch (e) {
+        console.warn('[ApexGP.Multiplayer] signaling reconnect failed:', e && e.message || e);
+      }
+      if (targetPeer.disconnected && !targetPeer.destroyed) {
+        scheduleSignalingReconnect(targetPeer);
+      }
+    }, delay);
+  }
 
   // Remote vehicle interpolation buffers (both host & clients)
   // id -> { meta: { id, name, carId, paintHex, isAi, slotIndex, pingMs }, samples: [...], lastSeenPopSeq: number|null, lastSeq: number, pendingPop: boolean, lastRecvMono: number }
@@ -1331,6 +1370,7 @@
 
     switch (msg.type) {
       case 'welcome': {
+        clearHelloRetry();
         localPlayerId = msg.playerId || localPlayerId;
         lobbyState = cloneState(msg.state);
         if (typeof msg.hostNowMs === 'number') {
@@ -1355,6 +1395,7 @@
       }
 
       case 'reject': {
+        clearHelloRetry();
         const errObj = {
           code: msg.reason || 'JOIN_REJECTED',
           message: msg.message || '방 입장이 거절되었습니다.'
@@ -1572,6 +1613,8 @@
   // ---------------------------------------------------------------------------
   function cleanupSession(sendBye) {
     isClosing = true;
+    clearSignalingReconnect();
+    clearHelloRetry();
     stopLoops();
 
     if (sendBye) {
@@ -1719,10 +1762,13 @@
             detail: err
           });
         });
+        peer.on('open', () => {
+          clearSignalingReconnect();
+        });
         peer.on('disconnected', () => {
           if (isClosing || !peer || peer.destroyed) return;
-          // Attempt automatic signaling server reconnect without dropping WebRTC data channels
-          try { peer.reconnect(); } catch (e) { console.warn('[ApexGP.Multiplayer] host peer.reconnect failed:', e && e.message || e); }
+          // Attempt automatic signaling server reconnect with backoff without dropping WebRTC data channels
+          scheduleSignalingReconnect(peer);
         });
 
         startHostLoops();
@@ -1760,6 +1806,11 @@
     const hostPeerId = PEER_PREFIX + code;
 
     return new Promise((resolve, reject) => {
+      let peerOpened = false;
+      let connOpened = false;
+      let lastIceState = '';
+      let iceRestarted = false;
+
       const pendingJoin = {
         settled: false,
         resolve: resolve,
@@ -1767,8 +1818,21 @@
         timer: setTimeout(() => {
           if (!pendingJoin.settled) {
             pendingJoin.settled = true;
-            const err = new Error('방에 연결할 수 없습니다. 방 코드를 확인해 주세요.');
-            emit('error', { code: 'JOIN_TIMEOUT', message: err.message });
+            clearHelloRetry();
+            let errCode = 'JOIN_TIMEOUT';
+            let errMsg = '방에 연결할 수 없습니다. 방 코드를 확인해 주세요.';
+            if (!peerOpened) {
+              errCode = 'SIGNALING_TIMEOUT';
+              errMsg = '중계 서버 연결이 지연되고 있습니다. 네트워크 상태를 확인 후 다시 시도해 주세요.';
+            } else if (!connOpened && (lastIceState === 'failed' || lastIceState === 'checking' || lastIceState === 'disconnected')) {
+              errCode = 'ICE_FAILED';
+              errMsg = '모바일 데이터/방화벽(NAT) 제한으로 P2P 연결에 실패했습니다. 같은 Wi-Fi 환경에서 다시 시도해 주세요.';
+            } else if (connOpened) {
+              errCode = 'HANDSHAKE_TIMEOUT';
+              errMsg = '호스트 응답이 지연되고 있습니다. 호스트가 방 화면을 열어둔 상태인지 확인해 주세요.';
+            }
+            const err = new Error(errMsg);
+            emit('error', { code: errCode, message: err.message });
             cleanupSession(false);
             reject(err);
           }
@@ -1785,17 +1849,48 @@
 
       p.on('open', () => {
         if (isClosing) return;
+        peerOpened = true;
+        clearSignalingReconnect();
         const conn = p.connect(hostPeerId, { reliable: false, serialization: 'json' });
         hostConn = conn;
 
-        conn.on('open', () => {
-          startClientHeartbeatWatch();
+        const sendHello = () => {
+          if (pendingJoin.settled || isClosing || !conn.open) return;
           safeSend(conn, {
             type: 'hello',
             name: sanitizeName(opts.name, 'PLAYER'),
             carId: opts.carId || 'gtr',
             paintHex: sanitizeHex(opts.paintHex, '#38bdf8')
           });
+        };
+
+        try {
+          const pc = conn.peerConnection;
+          if (pc && typeof pc.addEventListener === 'function') {
+            pc.addEventListener('iceconnectionstatechange', () => {
+              lastIceState = pc.iceConnectionState || '';
+              if (!pendingJoin.settled && lastIceState === 'failed' && !iceRestarted && typeof pc.restartIce === 'function') {
+                iceRestarted = true;
+                try { pc.restartIce(); } catch (e) {}
+              }
+            });
+          }
+        } catch (e) {}
+
+        conn.on('open', () => {
+          connOpened = true;
+          startClientHeartbeatWatch();
+          sendHello();
+          clearHelloRetry();
+          let helloTries = 0;
+          helloRetryTimer = setInterval(() => {
+            helloTries += 1;
+            if (pendingJoin.settled || isClosing || !conn.open || helloTries >= 12) {
+              clearHelloRetry();
+              return;
+            }
+            sendHello();
+          }, 650);
         });
 
         conn.on('data', (msg) => {
@@ -1803,6 +1898,7 @@
         });
 
         conn.on('close', () => {
+          clearHelloRetry();
           if (!pendingJoin.settled) {
             pendingJoin.settled = true;
             clearTimeout(pendingJoin.timer);
@@ -1816,6 +1912,7 @@
         });
 
         conn.on('error', (err) => {
+          clearHelloRetry();
           if (!pendingJoin.settled) {
             pendingJoin.settled = true;
             clearTimeout(pendingJoin.timer);
@@ -1833,11 +1930,12 @@
         if (isClosing) return;
         const isPeerNotFound = err && err.type === 'peer-unavailable';
         const message = isPeerNotFound
-          ? '해당 방 코드(' + code + ')를 찾을 수 없습니다.'
+          ? '해당 방 코드(' + code + ')를 찾을 수 없습니다. (호스트가 나갔거나 코드가 다릅니다)'
           : '네트워크 오류: ' + ((err && err.message) || String(err));
         emit('error', { code: (err && err.type) || 'PEER_ERROR', message: message, detail: err });
 
         if (!pendingJoin.settled) {
+          clearHelloRetry();
           pendingJoin.settled = true;
           clearTimeout(pendingJoin.timer);
           cleanupSession(false);
@@ -1847,7 +1945,7 @@
 
       p.on('disconnected', () => {
         if (isClosing || !peer || peer.destroyed) return;
-        try { peer.reconnect(); } catch (e) { console.warn('[ApexGP.Multiplayer] client peer.reconnect failed:', e && e.message || e); }
+        scheduleSignalingReconnect(peer);
       });
     });
   }

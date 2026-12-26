@@ -3292,6 +3292,15 @@
       }
 
       if (this.el.mpRoomCodeInput) {
+        this.el.mpRoomCodeInput.addEventListener('paste', (e) => {
+          const text = e && e.clipboardData ? (e.clipboardData.getData('text') || '') : '';
+          if (!text) return;
+          const m = text.match(/[?&]room=([A-Za-z0-9]{4,8})/i);
+          if (m && m[1]) {
+            e.preventDefault();
+            this.el.mpRoomCodeInput.value = m[1].toUpperCase().slice(0, 6);
+          }
+        });
         this.el.mpRoomCodeInput.addEventListener('input', () => {
           const clean = (ApexGP.Multiplayer && ApexGP.Multiplayer.normalizeRoomCode)
             ? ApexGP.Multiplayer.normalizeRoomCode(this.el.mpRoomCodeInput.value)
@@ -3775,6 +3784,7 @@
           this.el.mpEntryStatus.textContent = statusText;
           this.el.mpEntryStatus.classList.remove('hidden', 'error');
         } else if (!this._mpBusy) {
+          this.el.mpEntryStatus.textContent = '';
           this.el.mpEntryStatus.classList.add('hidden');
         }
       }
