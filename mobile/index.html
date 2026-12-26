@@ -1,0 +1,1650 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0f1a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="APEX CIRCUIT" />
+  <title>APEX CIRCUIT — 3D 트랙 레이싱</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles.css?v=19c20665" />
+  <link rel="stylesheet" href="mobile-android.css?v=19c20665" />
+  <link rel="stylesheet" href="web-touch-pad.css?v=19c20665" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <canvas id="speed-fx-canvas" class="speed-fx-canvas" aria-hidden="true"></canvas>
+  <div id="fps-monitor" class="fps-monitor" aria-hidden="true">-- FPS</div>
+
+  <!-- ================= PRE-GAME MOTORSPORT TITLE LOBBY ================= -->
+  <div id="title-screen" class="title-screen">
+    <div class="title-bg-grid" aria-hidden="true"></div>
+    <div class="title-bg-glow glow-a" aria-hidden="true"></div>
+    <div class="title-bg-glow glow-b" aria-hidden="true"></div>
+
+    <div id="title-shell" class="title-shell">
+      <!-- Top Lobby Utility Header -->
+      <header class="title-topbar">
+        <div class="title-top-left">
+          <span class="brand-badge">SIMCADE</span>
+          <span class="title-top-name">APEX CIRCUIT</span>
+          <span class="version-pill" title="현재 빌드 버전">v30.1</span>
+        </div>
+        <div class="title-top-right">
+          <button type="button" id="title-driver-pill" class="driver-pill-btn" data-open-nickname title="드라이버 닉네임 변경">👤 <span data-driver-nick>DRIVER</span></button>
+          <button type="button" id="title-records-btn" class="records-link-btn" data-open-records title="서킷별 차량 순위표 · 차량 프로필 · 기록 비교">🏆 기록실</button>
+          <a href="engine-studio.html" target="_blank" class="studio-link-btn" title="사운드 · 드리프트 · 차량 제원 통합 스튜디오">🛠️ 엔진 스튜디오</a>
+          <button type="button" id="title-lowspec-btn" class="lowspec-quick-btn" data-low-spec-toggle title="저사양 모드 켜기/끄기 (노트북 최적화)">🔋 저사양 OFF</button>
+          <div class="volume-control" data-vol-wrap>
+            <button type="button" class="vol-trigger-btn" data-vol-toggle title="사운드 볼륨 설정 열기 (마스터 / 배기 / 충돌·효과음 · M 음소거)">
+              <span data-vol-icon>🔊</span>
+              <span class="volume-pct" data-volume-pct>72%</span>
+            </button>
+          </div>
+          <button type="button" id="title-options-btn" class="options-quick-btn" data-open-options="graphics" title="게임 설정 열기 (그래픽 해상도 · 사운드)">⚙️ 설정</button>
+        </div>
+      </header>
+
+      <!-- Main Split Hero + Intuitive Launcher -->
+      <div id="title-main" class="title-main">
+        <!-- Left Hero Showcase -->
+        <section class="title-hero">
+          <div class="title-eyebrow">
+            <span class="eyebrow-dot"></span>
+            <span>BUILD v30.1 · V14 DRIFT ENGINE · 3D SHOWROOM GARAGE</span>
+          </div>
+          <h1 class="title-logo">APEX CIRCUIT</h1>
+          <div class="title-logo-bar"></div>
+          <p class="title-sub">
+            15종 실차 컨셉 물리 · 듀얼 엔진 사운드 · 피반령 와인딩 &amp; 서킷 레이싱
+          </p>
+
+          <!-- Featured Active Vehicle & Circuit Preview Card (Click to Change Vehicle!) -->
+          <div id="title-showcase-card" class="title-showcase-card clickable" role="button" tabindex="0" title="클릭하여 차량 목록에서 변경">
+            <div class="title-showcase-head">
+              <span class="tsc-kicker">READY IN GARAGE · <strong class="tsc-change-hint">클릭하여 차량 변경 ▾</strong></span>
+              <button type="button" id="title-active-track" class="tsc-track" title="클릭하여 서킷 선택 패널 열기">APEX GP 서킷 ▾</button>
+            </div>
+            <div class="title-showcase-body">
+              <button type="button" id="title-car-prev" class="tsc-nav-btn" title="이전 차량">◀</button>
+              <div id="title-car-svg" class="title-car-svg"></div>
+              <div class="title-car-meta">
+                <div id="title-car-name" class="tsc-car-name">GT-R R35</div>
+                <div id="title-car-spec" class="tsc-car-spec">AWD · 600 HP · 1,620 kg · 터보 TURBO</div>
+              </div>
+              <button type="button" id="title-car-next" class="tsc-nav-btn" title="다음 차량">▶</button>
+            </div>
+            <div id="title-car-rec-strip" class="car-rec-strip">
+              <span>차량 최고 <strong id="title-car-best">--:--.---</strong></span>
+              <span>서킷 순위 <strong id="title-car-rank">-</strong></span>
+              <span>누적 <strong id="title-car-odo">0.0 km</strong></span>
+            </div>
+          </div>
+
+          <div class="title-feature-pills">
+            <span>🏎️ 15종 실차 5~8단 기어비</span>
+            <span>🔊 분리형 아이들/레빙 · 팝콘 동기화</span>
+            <span>🗺️ 반3D 내비 미니맵 &amp; 통합 HUD</span>
+          </div>
+        </section>
+
+        <!-- Right Interactive Mode & Launch Deck -->
+        <aside class="title-launcher">
+          <div class="launcher-label">GAME MODE SELECT</div>
+          <div class="title-mode-grid" id="title-mode-grid">
+            <button type="button" class="title-mode-card" data-title-mode="time_attack">
+              <span class="tmc-ico">⏱️</span>
+              <div class="tmc-text">
+                <strong>타임어택</strong>
+                <span>서버기록측정 · 공식 랩</span>
+              </div>
+            </button>
+            <button type="button" class="title-mode-card active" data-title-mode="race">
+              <span class="tmc-ico">🏁</span>
+              <div class="tmc-text">
+                <strong>AI 레이스</strong>
+                <span>2~8인 서킷 배틀</span>
+              </div>
+            </button>
+            <button type="button" class="title-mode-card" data-title-mode="ai_style_battle">
+              <span class="tmc-ico">📊</span>
+              <div class="tmc-text">
+                <strong>AI 시뮬 관전</strong>
+                <span>최대 40× 배속 비교</span>
+              </div>
+            </button>
+            <button type="button" class="title-mode-card" data-title-mode="free_drive">
+              <span class="tmc-ico">🌀</span>
+              <div class="tmc-text">
+                <strong>자율주행</strong>
+                <span>무제한 자유 주행 · 연습장</span>
+              </div>
+            </button>
+            <button type="button" class="title-mode-card mp-mode-card mp-mode-card-wide" id="title-mp-open-btn" data-open-multiplayer>
+              <span class="tmc-ico">🌐</span>
+              <div class="tmc-text">
+                <strong>멀티플레이 <span class="mp-new-pill">P2P</span></strong>
+                <span>최대 4인 실시간 레이스 · 자유 주행</span>
+              </div>
+            </button>
+          </div>
+
+          <div id="weather-preset-row" class="weather-preset-row" role="group" aria-label="날씨 및 시간대">
+            <button type="button" class="weather-pill-btn active" data-weather-preset="track">기본</button>
+            <button type="button" class="weather-pill-btn" data-weather-preset="clear">맑음</button>
+            <button type="button" class="weather-pill-btn" data-weather-preset="sunset">노을</button>
+            <button type="button" class="weather-pill-btn" data-weather-preset="night">야간</button>
+            <button type="button" class="weather-pill-btn" data-weather-preset="rain">비/Wet</button>
+            <span id="weather-lock-hint" class="weather-lock-hint"></span>
+          </div>
+          <button type="button" id="ta-ghost-toggle-btn" class="ghost-toggle-btn hidden" data-ghost-toggle title="타임어택 고스트 전환">👻 내 베스트 고스트</button>
+
+          <div class="title-cta-stack">
+            <button id="enter-garage-btn" type="button" class="primary-btn title-start-btn">
+              <span class="cta-main">▶ 차고지 입장</span>
+              <span class="cta-sub">3D 쇼룸 · 차량 선택 · 파츠 튜닝</span>
+            </button>
+            <button id="title-quick-race-btn" type="button" class="secondary-btn title-quick-btn">
+              <span class="cta-main">⚡ 바로 주행 시작</span>
+              <span class="cta-sub">현재 차량·모드로 즉시 서킷 출격</span>
+            </button>
+          </div>
+        </aside>
+
+        <!-- Right-Side Slide-Out Map / Circuit Picker (Opens when clicking a Game Mode) -->
+        <aside id="title-map-panel" class="title-map-panel hidden" aria-label="서킷 맵 선택">
+          <div class="tmp-head">
+            <div class="tmp-head-meta">
+              <span class="tmp-kicker">CIRCUIT &amp; STAGE SELECT</span>
+              <strong id="title-map-mode-badge" class="tmp-title">🏁 AI 레이스 · 맵 선택</strong>
+            </div>
+            <button type="button" id="title-map-close" class="vol-close-btn tmp-close-btn" title="맵 선택 닫기 (Esc)">✕</button>
+          </div>
+
+          <div id="title-track-cat-tabs" class="track-cat-tabs" role="tablist" aria-label="맵 카테고리">
+            <button type="button" class="track-cat-btn active" data-track-cat="circuit">🏁 서킷 · 공도 (10)</button>
+            <button type="button" class="track-cat-btn" data-track-cat="practice">🌀 연습장 (2)</button>
+          </div>
+
+          <div id="title-track-list" class="title-track-grid"></div>
+
+          <div id="title-map-selected-desc" class="tmp-desc">APEX GP 서킷 — 고속 헤어핀과 연속 에스자가 어우러진 표준 GP 서킷</div>
+
+          <div id="title-map-race-diff" class="tmp-race-diff hidden">
+            <span class="tmp-diff-lbl">AI 난이도</span>
+            <div class="tmp-diff-pills">
+              <button type="button" class="race-opt-btn" data-title-diff="beginner">초급</button>
+              <button type="button" class="race-opt-btn active" data-title-diff="intermediate">중급</button>
+              <button type="button" class="race-opt-btn" data-title-diff="pro">고급 PRO</button>
+            </div>
+          </div>
+
+          <button type="button" id="title-map-go-btn" class="primary-btn tmp-go-btn">
+            ⚡ 선택한 서킷으로 바로 출격
+          </button>
+        </aside>
+      </div>
+
+      <!-- Bottom Lobby Footer -->
+      <footer class="title-footer">
+        <div class="title-footer-ver">APEX CIRCUIT <strong>v30.1</strong> · WebGL 3D Simcade Engine</div>
+        <div class="title-footer-keys">
+          <span><kbd>W/S</kbd> 가감속</span>
+          <span><kbd>A/D</kbd> 조향</span>
+          <span><kbd>Shift</kbd> 사이드브레이크</span>
+          <span><kbd>T</kbd> TCS</span>
+          <span><kbd>B</kbd> 코스맵</span>
+          <span><kbd>Esc</kbd> 메뉴·튜닝·기록</span>
+          <span><kbd>H</kbd> UI숨김</span>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ================= GARAGE / GAME SHOWROOM OVERLAY ================= -->
+  <div id="garage-overlay" class="hidden">
+    <header id="garage-topbar" class="garage-topbar">
+      <div class="topbar-brand">
+        <button id="return-title-btn" type="button" class="hud-icon-btn topbar-home-btn" title="타이틀 로비로 이동">메인</button>
+        <span class="brand-badge">SIMCADE</span>
+        <h1 class="brand-title">APEX CIRCUIT</h1>
+        <span class="version-pill compact" title="현재 빌드 버전">v30.1</span>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="topbar-summary" class="topbar-summary">GT-R R35 · APEX GP 서킷</div>
+        <button type="button" id="garage-records-btn" class="records-link-btn" data-open-records title="서킷별 차량 순위표 · 차량 프로필 · 기록 비교">🏆 기록실</button>
+        <a href="engine-studio.html" target="_blank" class="studio-link-btn" title="사운드 · 드리프트 · 물리 엔진 통합 튜닝 스튜디오 열기">🛠️ 엔진 스튜디오</a>
+        <button type="button" id="garage-lowspec-btn" class="lowspec-quick-btn" data-low-spec-toggle title="저사양 모드 켜기/끄기 (노트북 최적화)">🔋 저사양 OFF</button>
+        <div class="volume-control" data-vol-wrap>
+          <button type="button" class="vol-trigger-btn" data-vol-toggle title="사운드 볼륨 설정 열기 (마스터 / 배기 / 충돌·효과음 · M 음소거)">
+            <span data-vol-icon>🔊</span>
+            <span class="volume-pct" data-volume-pct>72%</span>
+          </button>
+        </div>
+        <button type="button" id="garage-options-btn" class="options-quick-btn" data-open-options="graphics" title="게임 설정 열기 (그래픽 해상도 · 사운드)">⚙️ 설정</button>
+        <button id="start-race-btn" type="button" class="primary-btn topbar-start-btn">
+          ▶ 주행 시작
+        </button>
+      </div>
+    </header>
+
+    <div class="garage-orbit-hint">🖱️ 드래그: 360° 시점 회전 · 휠: 줌 · 더블클릭: 정면 복귀</div>
+    <main class="garage-stage">
+      <!-- TAB 1: UNIFIED SHOWROOM (CAR + CIRCUIT/MODE + 3D CAR) -->
+      <section id="gtab-cars" class="gtab-pane">
+        <div class="showroom-upper">
+          <aside class="panel hero-car-card">
+            <div class="hero-car-top">
+              <span id="hero-car-group" class="group-badge extreme">익스트림</span>
+              <span id="hero-car-concept" class="concept-badge drift">드리프트</span>
+              <span id="hero-car-ind" class="ind-badge turbo">터보 TURBO</span>
+              <span id="hero-car-drive" class="card-tag">AWD</span>
+            </div>
+            <h2 id="hero-car-name" class="hero-car-name">GT-R R35</h2>
+            <p id="hero-car-cat" class="hero-car-cat">3.8L V6 VR38DETT 트윈터보 (3,799cc)</p>
+            <p id="hero-car-desc" class="hero-car-desc">전자식 사륜구동의 압도적인 런치 트랙션과 직선 가속, 어떤 코너에서도 묵직하게 밀고 나가는 플래그십 GT-R</p>
+
+            <div class="spec-sheet-grid">
+              <div class="spec-cell">
+                <span class="spec-label">엔진 · 기통</span>
+                <strong id="hero-spec-engine" class="spec-val">V6 · 6기통</strong>
+              </div>
+              <div class="spec-cell">
+                <span class="spec-label">공차 중량</span>
+                <strong id="hero-spec-weight" class="spec-val">1,620 kg</strong>
+              </div>
+              <div class="spec-cell">
+                <span class="spec-label">최고 출력</span>
+                <strong id="hero-stat-hp" class="spec-val">600 HP</strong>
+              </div>
+              <div class="spec-cell">
+                <span class="spec-label">최대 토크</span>
+                <strong id="hero-spec-torque" class="spec-val">66.5 kg·m</strong>
+              </div>
+              <div class="spec-cell">
+                <span class="spec-label">0-100 km/h</span>
+                <strong id="hero-stat-0100" class="spec-val">2.6 s</strong>
+              </div>
+              <div class="spec-cell">
+                <span class="spec-label">최고 속도</span>
+                <strong id="hero-stat-topspeed" class="spec-val">257 km/h</strong>
+              </div>
+            </div>
+
+            <div class="spec-meta-row">
+              <span>레드라인 <strong id="hero-spec-redline">7,400 RPM</strong></span>
+              <span>마력당 중량 <strong id="hero-spec-pw">2.70 kg/HP</strong></span>
+            </div>
+            <div id="hero-car-rec-strip" class="car-rec-strip hero-rec-strip" data-open-records title="클릭하여 기록실 열기">
+              <span>차량 최고 <strong id="hero-car-best">--:--.---</strong></span>
+              <span>순위 <strong id="hero-car-rank">-</strong></span>
+              <span>주행 <strong id="hero-car-odo">0.0km</strong></span>
+            </div>
+
+            <div class="stat-bars compact-bars">
+              <div class="bar-row">
+                <span>가속 성능</span>
+                <div class="bar-track"><div id="hero-accel-bar" class="bar-fill accel" style="width: 82%"></div></div>
+              </div>
+              <div class="bar-row">
+                <span>코너링 그립</span>
+                <div class="bar-track"><div id="hero-grip-bar" class="bar-fill grip" style="width: 75%"></div></div>
+              </div>
+              <div class="bar-row">
+                <span>드리프트 제어</span>
+                <div class="bar-track"><div id="hero-drift-bar" class="bar-fill drift" style="width: 68%"></div></div>
+              </div>
+            </div>
+
+            <div class="paint-rev-row">
+              <button id="garage-rev-btn" type="button" class="rev-btn" title="스페이스바(Space) 또는 마우스를 누르고 있는 동안 배기음이 재생됩니다">
+                🔥 REV(space)
+              </button>
+            </div>
+
+            <div class="garage-inline-tuning">
+              <div class="inline-tuning-header">
+                <span class="section-label">🔧 정밀 튜닝 (SETUP)</span>
+                <button type="button" id="garage-tune-detail-btn" class="inline-tune-detail-btn" aria-haspopup="dialog" aria-controls="garage-tuning-modal">세부 세팅 ▸</button>
+              </div>
+              <div class="preset-row inline-presets">
+                <button type="button" class="preset-btn" data-preset="stock">순정</button>
+                <button type="button" class="preset-btn" data-preset="grip">그립</button>
+                <button type="button" class="preset-btn" data-preset="drift">드리프트</button>
+                <button type="button" class="preset-btn" data-preset="highspeed">탑스피드</button>
+              </div>
+              <div id="garage-tune-summary" class="inline-tune-summary">기본 ECU · 기본 타이어 · 기본 · 기본</div>
+            </div>
+          </aside>
+
+          <aside class="panel quick-track-panel">
+            <div class="section-label">주행 모드 (MODE)</div>
+            <div class="mode-row compact">
+              <button type="button" class="mode-btn active" data-mode="time_attack">
+                타임어택 <small>서버기록측정</small>
+              </button>
+              <button type="button" class="mode-btn" data-mode="race">
+                AI 레이스 <small id="mode-race-laps">2L · 2~8인</small>
+              </button>
+              <button type="button" class="mode-btn" data-mode="ai_style_battle">
+                AI 시뮬대전 <small>차량별 · 스타일별 배틀</small>
+              </button>
+              <button type="button" class="mode-btn" data-mode="free_drive">
+                자율주행 <small>무제한 자유주행</small>
+              </button>
+            </div>
+            <div id="ta-fixed-laps-badge" class="ta-fixed-laps-badge">
+              ⏱️ 서버 기록 측정 공식 랩: <strong id="ta-fixed-laps-val">2 LAP</strong> 고정 (변경 불가)
+            </div>
+            <div id="lap-options-panel" class="lap-options-panel hidden">
+              <div class="lap-opt-head">
+                <span class="race-opt-label">목표 랩 수 (LAPS)</span>
+                <div class="lap-stepper">
+                  <button type="button" class="lap-step-btn" data-lap-delta="-1" title="1랩 감소">-</button>
+                  <strong id="lap-count-val" class="lap-count-val">2 LAP</strong>
+                  <button type="button" class="lap-step-btn" data-lap-delta="1" title="1랩 증가">+</button>
+                </div>
+                <div class="lap-preset-row">
+                  <button type="button" class="race-opt-btn" data-lap-preset="1">1L</button>
+                  <button type="button" class="race-opt-btn active" data-lap-preset="2">2L</button>
+                  <button type="button" class="race-opt-btn" data-lap-preset="3">3L</button>
+                  <button type="button" class="race-opt-btn" data-lap-preset="5">5L</button>
+                  <button type="button" class="race-opt-btn" data-lap-preset="10">10L</button>
+                </div>
+              </div>
+            </div>
+            <div id="ai-sim-options-panel" class="race-options-panel hidden">
+              <div class="sim-opt-head">
+                <span class="race-opt-label">AI 시뮬대전 배틀 편성 (1~6대)</span>
+                <div class="sim-head-right">
+                  <label class="sim-col-toggle" title="체크 시 AI 차량 간 물리 충돌 적용, 미체크 시 고스팅(비충돌) 최적 주행"><input type="checkbox" id="ai-sim-collision-chk" /> 차량 충돌</label>
+                  <span id="ai-sim-total-badge" class="sim-total-badge">총 4대</span>
+                  <button type="button" id="ai-sim-add-btn" class="sim-add-btn" title="배틀 엔트리 1대 추가 (최대 6대)">+ 추가</button>
+                </div>
+              </div>
+              <div class="sim-preset-row" id="ai-sim-presets">
+                <button type="button" class="race-opt-btn sim-preset-btn" data-sim-preset="extreme4">익스트림 4파전</button>
+                <button type="button" class="race-opt-btn sim-preset-btn" data-sim-preset="perf4">퍼포먼스 4파전</button>
+                <button type="button" class="race-opt-btn sim-preset-btn" data-sim-preset="std4">스탠다드 4파전</button>
+                <button type="button" class="race-opt-btn sim-preset-btn" data-sim-preset="same_styles">현재차 스타일전</button>
+              </div>
+              <div id="ai-sim-roster-list" class="sim-roster-list"></div>
+            </div>
+            <div id="race-options-panel" class="race-options-panel hidden">
+              <div class="race-opt-row">
+                <span class="race-opt-label">AI 난이도</span>
+                <div class="race-diff-row">
+                  <button type="button" class="race-opt-btn" data-race-diff="beginner">초급</button>
+                  <button type="button" class="race-opt-btn active" data-race-diff="intermediate">중급</button>
+                  <button type="button" class="race-opt-btn" data-race-diff="pro">고급</button>
+                </div>
+              </div>
+              <div class="race-opt-row">
+                <span class="race-opt-label">참가 인원 (나 포함)</span>
+                <div class="race-grid-row">
+                  <button type="button" class="race-opt-btn" data-race-grid="2">2인</button>
+                  <button type="button" class="race-opt-btn" data-race-grid="3">3인</button>
+                  <button type="button" class="race-opt-btn active" data-race-grid="4">4인</button>
+                  <button type="button" class="race-opt-btn" data-race-grid="5">5인</button>
+                  <button type="button" class="race-opt-btn" data-race-grid="6">6인</button>
+                  <button type="button" class="race-opt-btn" data-race-grid="7">7인</button>
+                  <button type="button" class="race-opt-btn" data-race-grid="8">8인</button>
+                </div>
+              </div>
+            </div>
+            <div class="section-label">서킷 · 연습장 선택 (CIRCUIT &amp; PRACTICE)</div>
+            <div id="garage-weather-preset-row" class="weather-preset-row garage-weather-row" role="group" aria-label="차고지 날씨/시간대 선택">
+              <div class="weather-pills-wrap">
+                <button type="button" class="weather-pill-btn active" data-weather-preset="track">기본</button>
+                <button type="button" class="weather-pill-btn" data-weather-preset="clear">맑음</button>
+                <button type="button" class="weather-pill-btn" data-weather-preset="sunset">노을</button>
+                <button type="button" class="weather-pill-btn" data-weather-preset="night">야간</button>
+                <button type="button" class="weather-pill-btn" data-weather-preset="rain">비/Wet</button>
+              </div>
+              <span id="garage-weather-lock-hint" class="weather-lock-hint"></span>
+            </div>
+            <button type="button" id="garage-ghost-toggle-btn" class="ghost-toggle-btn hidden" data-ghost-toggle title="타임어택 고스트 전환">👻 내 베스트 고스트</button>
+            <div id="garage-track-cat-tabs" class="track-cat-tabs" role="tablist" aria-label="맵 카테고리">
+              <button type="button" class="track-cat-btn active" data-track-cat="circuit">🏁 서킷 · 공도 (10)</button>
+              <button type="button" class="track-cat-btn" data-track-cat="practice">🌀 연습장 (2)</button>
+            </div>
+            <div id="track-list" class="track-card-stack"></div>
+            <div id="selected-track-desc" class="selected-track-desc"></div>
+          </aside>
+        </div>
+
+        <div class="panel car-carousel-dock">
+          <div class="dock-header">
+            <div class="dock-title-group">
+              <span class="section-label">차량 쇼룸 (15대)</span>
+              <div class="group-filter-row" aria-label="차량 클래스 필터">
+                <button type="button" class="group-filter-btn active" data-group="all">전체 (15)</button>
+                <button type="button" class="group-filter-btn" data-group="standard">스탠다드 <small>&lt;300HP</small></button>
+                <button type="button" class="group-filter-btn" data-group="performance">퍼포먼스 <small>300~500</small></button>
+                <button type="button" class="group-filter-btn" data-group="extreme">익스트림 <small>500HP+</small></button>
+              </div>
+            </div>
+          </div>
+          <div id="car-list" class="car-carousel-strip"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ================= IN-RACE HUD (UNIFIED SINGLE-BAR LAYOUT) ================= -->
+  <div id="race-hud" class="hidden">
+    <!-- TOP-LEFT: SLIM PROGRESS / TIMING STRIP -->
+    <div id="hud-widget-timing" class="rm-timing-bar hud-widget" data-hud-widget="timing">
+      <div class="rm-timing-top">
+        <div class="rm-prog-pill">
+          <span id="hud-top-prog" class="rm-prog-pct">0%</span>
+          <span id="hud-cur-time" class="rm-pill-time">00:00.000</span>
+        </div>
+        <span id="hud-delta" class="delta-pill">---</span>
+        <span class="rm-best-inline">BEST <strong id="hud-best-time">--:--.---</strong></span>
+      </div>
+      <div class="rm-progress-track">
+        <div id="hud-top-progress-fill" class="rm-progress-fill" style="width: 0%"></div>
+        <span id="hud-top-progress-car" class="rm-progress-car" style="left: 0%"></span>
+      </div>
+      <div class="rm-sector-mini">
+        <span id="hud-mode-pos" class="rm-mode-tag">TIME ATTACK</span>
+        <span>S1 <strong id="hud-s1">--:--</strong></span>
+        <span>S2 <strong id="hud-s2">--:--</strong></span>
+        <span>S3 <strong id="hud-s3">--:--</strong></span>
+      </div>
+    </div>
+
+    <!-- TOP-LEFT (BELOW TIMING): TRANSLUCENT CIRCULAR ROTATING RADAR MINIMAP -->
+    <div id="hud-widget-navmap" class="navmap-card rm-radar-map hud-widget" data-hud-widget="navmap">
+      <canvas id="navmap-canvas" width="164" height="164"></canvas>
+    </div>
+
+    <!-- TOP-CENTER TOAST / 0-100 POPUP (Direct child of #race-hud so visible even when UI is hidden via H; editable in HUD mode) -->
+    <div id="hud-toast" class="hud-widget hidden" data-hud-widget="hud_toast"></div>
+
+    <!-- TOP-CENTER MULTIPLAYER ROOM / CONNECTION BADGE -->
+    <div id="hud-mp-badge" class="hud-mp-badge hidden" aria-live="polite">
+      <span class="mp-live-dot" aria-hidden="true"></span>
+      <span id="hud-mp-room-text">ROOM ------</span>
+      <span class="hud-mp-sep">·</span>
+      <span id="hud-mp-mode-text">RACE</span>
+      <span class="hud-mp-sep">·</span>
+      <span id="hud-mp-players-text">1/4</span>
+      <span class="hud-mp-sep">·</span>
+      <span id="hud-mp-ping-text">--ms</span>
+      <button type="button" id="hud-mp-summon-btn" class="hud-mp-summon-btn hidden" title="모든 참가자를 호스트 로비로 불러들이기">🏠 전원 로비</button>
+    </div>
+
+    <!-- TOP-CENTER AERO / SURFACE STATUS BADGES -->
+    <div id="hud-aero-status" class="hud-aero-status hidden" aria-live="off">
+      <span id="hud-slipstream-badge" class="hud-status-pill draft hidden">DRAFT</span>
+      <span id="hud-wet-badge" class="hud-status-pill wet hidden">WET</span>
+      <span id="hud-hydro-badge" class="hud-status-pill hydro hidden">HYDRO</span>
+    </div>
+
+    <!-- PHASE 3: MULTIPLAYER PING QUALITY BADGE -->
+    <div id="hud-mp-ping-badge" class="hud-mp-ping hidden" aria-live="off">
+      <span class="ping-dot"></span>
+      <span id="hud-mp-ping-val" class="ping-text">--ms</span>
+    </div>
+
+    <!-- PHASE 3: MULTIPLAYER QUICK-CHAT WIDGET -->
+    <div id="hud-mp-quickchat" class="hud-mp-quickchat hidden">
+      <div id="hud-mp-chat-feed" class="mp-chat-feed" aria-live="polite"></div>
+      <div id="hud-mp-chat-bar" class="mp-qchat-bar hidden" role="group" aria-label="멀티 퀵채팅">
+        <button type="button" class="mp-qchat-btn" data-qchat-idx="0">1 출발! 🏁</button>
+        <button type="button" class="mp-qchat-btn" data-qchat-idx="1">2 나이스! 🔥</button>
+        <button type="button" class="mp-qchat-btn" data-qchat-idx="2">3 조심! ⚠️</button>
+        <button type="button" class="mp-qchat-btn" data-qchat-idx="3">4 GG! 👏</button>
+        <button type="button" class="mp-qchat-btn" data-qchat-idx="4">5 리매치? 🔄</button>
+        <button type="button" class="mp-qchat-btn" data-qchat-idx="5">6 ㅋㅋ 😂</button>
+      </div>
+      <button type="button" id="hud-mp-chat-toggle" class="mp-qchat-toggle" title="퀵채팅 (1~6)" aria-label="퀵채팅 열기">💬</button>
+    </div>
+
+    <!-- PHASE 3: MULTIPLAYER POST-FINISH SPECTATOR BAR -->
+    <div id="mp-spectate-bar" class="mp-spectate-bar hidden" role="group" aria-label="멀티 유저 관전">
+      <button type="button" id="mp-spec-prev" class="mp-spec-btn" aria-label="이전 유저">◀</button>
+      <span id="mp-spec-label" class="mp-spec-label">👁️ 관전 중</span>
+      <button type="button" id="mp-spec-next" class="mp-spec-btn" aria-label="다음 유저">▶</button>
+      <button type="button" id="mp-spec-results-btn" class="mp-spec-results-btn">📊 결과 보기</button>
+    </div>
+
+    <!-- TOP-RIGHT (BELOW UTILITY): MINIMAL FRAMELESS LAP & STANDINGS -->
+    <div id="hud-widget-standings" class="standings-card rm-standings hud-widget" data-hud-widget="standings">
+      <div class="rm-lap-head">
+        <span class="rm-lap-prefix">랩</span>
+        <strong id="hud-lap" class="rm-lap-num">1/3</strong>
+        <span id="standings-cp-badge" class="rm-cp-mini">CP 1/8</span>
+      </div>
+      <div id="hud-ghost-badge" class="hud-ghost-badge hidden" aria-live="off">👻 내 기록</div>
+      <span id="standings-title" class="sr-only">RACE STANDINGS</span>
+      <div id="standings-list" class="standings-list rm-standings-list"></div>
+    </div>
+
+    <!-- BOTTOM-LEFT: UNIFIED SINGLE-BAR CLUSTER (RANK + CAR + PEDALS + TCS/ABS + STEERING WHEEL + SPEED + RPM + GEAR) -->
+    <div id="hud-widget-unified" class="rm-unified-bar hud-widget" data-hud-widget="unified">
+      <div class="rm-uni-main">
+        <div class="rm-uni-head">
+        <span id="hud-uni-rank" class="rm-uni-rank">1</span>
+        <span id="hud-uni-car" class="rm-uni-car">GT-R R35</span>
+        <span id="hud-uni-mode-badge" class="rm-uni-status">GRIP</span>
+        <span id="hud-uni-prog" class="rm-uni-prog">0%</span>
+      </div>
+
+      <div class="rm-uni-mid">
+        <!-- Left: Segmented Pedals (Throttle, Brake, Handbrake) + TCS/ABS Pills -->
+        <div class="rm-pedals-col">
+          <div class="rm-pedal-row">
+            <div class="rm-pedal-track-wrap">
+              <span class="rm-pedal-lbl">액셀</span>
+              <div id="hud-seg-thr" class="rm-seg-bar thr"></div>
+            </div>
+            <button type="button" id="hud-tcs-lamp" class="rm-assist-pill tcs on" title="TCS 차체 자세제어 토글 (T)">
+              <span>TCS</span>
+            </button>
+          </div>
+          <div class="rm-pedal-row">
+            <div class="rm-pedal-track-wrap">
+              <span class="rm-pedal-lbl">브레이크</span>
+              <div id="hud-seg-brk" class="rm-seg-bar brk"></div>
+            </div>
+            <div id="hud-abs-lamp" class="rm-assist-pill abs" title="ABS 잠김 방지 제동">
+              <span>ABS</span>
+            </div>
+          </div>
+          <div class="rm-pedal-row rm-hb-row">
+            <div class="rm-pedal-track-wrap">
+              <span class="rm-pedal-lbl hb-icon">((!))</span>
+              <div id="hud-seg-hb" class="rm-seg-bar hb"></div>
+            </div>
+            <span id="hud-uni-trans" class="rm-trans-pill" title="변속 모드 전환 (G)">AT</span>
+          </div>
+        </div>
+
+        <!-- Center: Real-Time Rotating Steering Wheel + Rim Angle Ring -->
+        <div class="rm-steer-wrap" title="실시간 스티어링 휠 타각">
+          <svg class="rm-steer-svg" viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="32" cy="32" r="28" fill="rgba(8,12,20,0.55)" stroke="rgba(255,255,255,0.16)" stroke-width="2.4" />
+            <path id="hud-uni-steer-arc" d="" fill="none" stroke="#38bdf8" stroke-width="3.2" stroke-linecap="round" />
+            <g id="hud-uni-steer-wheel" transform="rotate(0 32 32)">
+              <circle cx="32" cy="32" r="21" fill="none" stroke="#e2e8f0" stroke-width="3.6" />
+              <line x1="32" y1="11" x2="32" y2="17" stroke="#f97316" stroke-width="3.2" stroke-linecap="round" />
+              <line x1="13" y1="34" x2="26" y2="32" stroke="#cbd5e1" stroke-width="3.4" stroke-linecap="round" />
+              <line x1="51" y1="34" x2="38" y2="32" stroke="#cbd5e1" stroke-width="3.4" stroke-linecap="round" />
+              <line x1="32" y1="37" x2="32" y2="51" stroke="#cbd5e1" stroke-width="3.6" stroke-linecap="round" />
+              <circle cx="32" cy="32" r="6" fill="#0f172a" stroke="#94a3b8" stroke-width="2" />
+            </g>
+          </svg>
+          <span id="hud-uni-steer-deg" class="rm-steer-deg">0°</span>
+        </div>
+
+        <!-- Right: Large Digital Speedometer -->
+        <div class="rm-speed-wrap">
+          <div id="hud-uni-speed" class="rm-speed-num">0</div>
+          <div class="rm-speed-unit">km/h</div>
+        </div>
+      </div>
+
+      <!-- Bottom Full-Width Strip: Segmented RPM Bar + R 1 2 3 4 5 6 Gear Strip -->
+      <div class="rm-uni-bottom">
+        <div id="hud-uni-rpm-segs" class="rm-rpm-segs"></div>
+        <div id="hud-uni-gears" class="rm-gear-strip">
+          <span data-gear="-1">R</span>
+          <span data-gear="1" class="active">1</span>
+          <span data-gear="2">2</span>
+          <span data-gear="3">3</span>
+          <span data-gear="4">4</span>
+          <span data-gear="5">5</span>
+          <span data-gear="6">6</span>
+        </div>
+      </div>
+      </div>
+
+      <!-- Right Column: Merged 4-Wheel Tire Grip & Real Weight-Transfer G-Force Monitor -->
+      <div class="rm-uni-tire-col" title="실시간 4륜 타이어 그립 · 실제 하중 이동(G-포스) 계측">
+        <canvas id="hud-tire-canvas" width="112" height="134"></canvas>
+      </div>
+    </div>
+
+    <!-- BOTTOM-RIGHT: UNIFIED VERTICAL UTILITY & QUICK ACTION RAIL (v30.1) -->
+    <div id="hud-quick-rail" class="rm-quick-rail">
+      <button type="button" id="hud-esc-btn" class="rm-rail-btn rm-rail-garage" title="차고로 나가기">
+        <span class="rm-rail-ico">🏠</span>
+        <span class="rm-rail-lbl">차고</span>
+      </button>
+      <button type="button" id="hud-ta-result-btn" class="rm-rail-btn hud-ta-result-btn hidden" title="타임어택 결과 화면 · 트랙 순위표 바로가기 (Esc)">
+        <span id="hud-ta-result-ico" class="rm-rail-ico">🏁</span>
+        <span id="hud-ta-result-lbl" class="rm-rail-lbl">결과</span>
+      </button>
+      <button type="button" class="rm-rail-btn rm-rail-vol" data-vol-toggle title="볼륨 설정 열기 (마스터 / 배기 / 충돌·효과음 · M 음소거)">
+        <span class="rm-rail-ico" data-vol-icon>🔊</span>
+        <span class="rm-rail-lbl" data-volume-pct>72%</span>
+      </button>
+      <button type="button" id="hud-edit-btn" class="rm-rail-btn" title="HUD 위치·크기 편집 (랩 팝업 · 코스맵 포함)">
+        <span class="rm-rail-ico">📐</span>
+        <span class="rm-rail-lbl">HUD 편집</span>
+      </button>
+      <button type="button" id="hud-save-default-btn" class="rm-rail-btn hud-save-btn" title="현재 HUD 위치 · 코스맵 · 주행 기본 세팅을 로컬에 저장">
+        <span class="rm-rail-ico">💾</span>
+        <span class="rm-rail-lbl">저장</span>
+      </button>
+      <button type="button" id="hud-reset-btn" class="rm-rail-btn" title="저장된 기본 세팅 복원 (Shift+클릭: 공장 초기화)">
+        <span class="rm-rail-ico">↺</span>
+        <span class="rm-rail-lbl">복원</span>
+      </button>
+
+      <div class="rm-rail-sep" aria-hidden="true"></div>
+
+      <button type="button" id="hud-btn-pit" class="rm-rail-btn" title="차량 정보 · 피트 튜닝 (Esc)">
+        <span class="rm-rail-ico">🔧</span>
+        <span class="rm-rail-lbl">차량·튜닝</span>
+      </button>
+      <button type="button" id="hud-btn-cam" class="rm-rail-btn" title="카메라 시점 변경 (C)">
+        <span class="rm-rail-ico">📷</span>
+        <span class="rm-rail-lbl">시점 변경</span>
+      </button>
+      <button type="button" id="hud-btn-detail" class="rm-rail-btn" title="전체 코스맵 표시/숨김 (B)">
+        <span class="rm-rail-ico">📊</span>
+        <span class="rm-rail-lbl">코스맵</span>
+      </button>
+      <button type="button" id="hud-btn-hide" class="rm-rail-btn" title="인터페이스 숨김/표시 (H)">
+        <span class="rm-rail-ico">👁️</span>
+        <span class="rm-rail-lbl">UI 숨김</span>
+      </button>
+      <button type="button" id="hud-btn-lowspec" class="rm-rail-btn" data-low-spec-toggle title="저사양 모드 켜기/끄기 (노트북 최적화)">
+        <span class="rm-rail-ico">🔋</span>
+        <span class="rm-rail-lbl" data-low-spec-lbl>저사양</span>
+      </button>
+    </div>
+
+    <!-- OPTIONAL DETAIL WIDGETS (HIDDEN BY DEFAULT, TOGGLED VIA 📊 상세 계측) -->
+    <div id="hud-widget-minimap" class="hud-bottom-left rm-extra-widget hud-extra-hidden hud-widget" data-hud-widget="minimap">
+      <div class="card-micro-header minimap-header">
+        <span id="minimap-track-name">COURSE MAP</span>
+        <span id="minimap-track-meta" class="minimap-meta">2.02km</span>
+      </div>
+      <canvas id="minimap-canvas" width="180" height="136"></canvas>
+    </div>
+
+    <!-- FRAMELESS DIRECTIONAL DRIFT GAUGE (LEFT DRIFT -> RIGHT SIDE / RIGHT DRIFT -> LEFT SIDE, NO BOX) -->
+    <div id="drift-gauge-wrap" class="drift-gauge-wrap drift-frameless drift-side-left hud-widget" data-hud-widget="drift_gauge" data-hud-label="드리프트 게이지">
+      <canvas id="drift-gauge-canvas" width="176" height="236"></canvas>
+    </div>
+
+    <!-- RESTORE UI BUTTON (ONLY VISIBLE WHEN UI IS HIDDEN VIA H) -->
+    <button type="button" id="hud-restore-btn" class="rm-restore-btn hidden" title="인터페이스 다시 표시 (H)">👁️ UI 표시 (H)</button>
+
+    <div id="spectator-panel" class="spectator-panel style-battle hidden">
+      <div class="spectator-header">
+        <span class="spec-title">AI 시뮬레이션 관전 · 카드 또는 3D 차량 클릭 시 시점 전환</span>
+        <span id="spec-cam-badge" class="spec-cam-badge">전체 조감 카메라 (1.0×) · 휠 확대/축소 · 더블클릭 1× · 1~6 / C</span>
+      </div>
+      <div id="spec-opt-bar" class="spec-opt-bar hidden">
+        <span id="spec-opt-status" class="spec-opt-status">🏁 1× AI 시뮬레이션 진행 중...</span>
+        <div class="spec-speed-group" aria-label="배속 선택">
+          <button type="button" class="spec-speed-btn active" data-sim-speed="1">1×</button>
+          <button type="button" class="spec-speed-btn" data-sim-speed="1.5">1.5×</button>
+          <button type="button" class="spec-speed-btn" data-sim-speed="2">2×</button>
+          <button type="button" class="spec-speed-btn" data-sim-speed="4">4×</button>
+          <button type="button" class="spec-speed-btn" data-sim-speed="8">8×</button>
+          <button type="button" class="spec-speed-btn" data-sim-speed="20">20×</button>
+          <button type="button" class="spec-speed-btn" data-sim-speed="40">40×</button>
+        </div>
+        <label class="spec-col-toggle" title="AI 차량 간 물리 충돌 켜기/끄기 (미체크: 고스팅)"><input type="checkbox" id="spec-sim-collision-chk" /> 차량 충돌</label>
+        <button type="button" id="spec-report-btn" class="spec-action-btn">📊 결과 보고</button>
+      </div>
+      <div id="spectator-cards" class="spectator-cards"></div>
+    </div>
+
+    <!-- DRAGGABLE / RESIZABLE LAP COMPLETION POPUP (EDITABLE IN HUD MODE) -->
+    <div id="lap-banner" class="lap-banner hud-widget hidden" data-hud-widget="lap_banner" aria-live="polite">
+      <div id="lap-banner-tag" class="lap-banner-tag">LAP 1 COMPLETE</div>
+      <div id="lap-banner-time" class="lap-banner-time">00:00.000</div>
+      <div id="lap-banner-sub" class="lap-banner-sub">BEST --:--.---</div>
+      <div id="lap-banner-actions" class="lap-banner-actions hidden">
+        <button type="button" id="lap-banner-result-btn" class="lap-banner-btn">🏆 결과 · 순위표 보기 (Esc)</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="countdown-banner" class="hidden">3</div>
+
+  <div id="ghost-banner" class="ghost-banner hidden" aria-live="polite">
+    👻 고스팅 적용중 <strong id="ghost-banner-sec">5</strong>
+  </div>
+
+  <!-- ================= BROADCAST FINISH MODAL (v30.1) ================= -->
+  <div id="finish-modal" class="modal-backdrop hidden">
+    <div class="modal-card finish-broadcast-card">
+      <div class="fin-bg-slash" aria-hidden="true"></div>
+      <div class="modal-header fin-sim-header hidden" id="finish-sim-header">
+        <h2 id="finish-title">레이스 완주!</h2>
+      </div>
+
+      <!-- Broadcast Race/TimeAttack Result Body -->
+      <div id="finish-broadcast-body" class="fin-bc-body">
+        <div class="fin-rank-hero">
+          <div class="fin-rank-num-wrap">
+            <span id="finish-rank-big" class="fin-rank-big">1</span>
+            <span id="finish-rank-unit" class="fin-rank-unit">등</span>
+          </div>
+          <div class="fin-rank-meta">
+            <span id="finish-mode-badge" class="fin-mode-pill">AI RACE · 중급</span>
+            <span id="finish-car-pill" class="fin-car-pill">GT-R R35</span>
+          </div>
+        </div>
+
+        <div id="finish-track-name" class="fin-track-name">APEX GP 서킷</div>
+        <div id="finish-main-time" class="fin-main-time">01:07.184</div>
+
+        <div class="fin-records-panel">
+          <div class="fin-rec-bar-head">
+            <span class="fin-rec-title">트랙 기록</span>
+            <button type="button" id="finish-open-records-btn" class="fin-rec-chart-btn" title="이 서킷의 그룹별 차량 순위표 보기">
+              <span class="fin-bar-ico" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span>순위표</span>
+            </button>
+          </div>
+          <div class="fin-ribbon track-best">
+            <span class="fin-rib-lbl">역대 최고</span>
+            <strong id="finish-track-best" class="fin-rib-time">--:--.---</strong>
+            <span id="finish-track-new" class="fin-new-tag hidden">NEW!</span>
+          </div>
+          <div class="fin-ribbon car-best">
+            <span class="fin-rib-lbl">차량 최고</span>
+            <strong id="finish-car-best" class="fin-rib-time">--:--.---</strong>
+            <span id="finish-car-new" class="fin-new-tag hidden">NEW!</span>
+          </div>
+        </div>
+
+        <div class="fin-eval-row">
+          <div id="finish-grade-laurel" class="fin-laurel grade-S" aria-label="주행 등급">
+            <span class="laurel-wing left" aria-hidden="true"></span>
+            <strong id="finish-grade-letter" class="laurel-letter">S</strong>
+            <span class="laurel-wing right" aria-hidden="true"></span>
+          </div>
+          <div id="finish-badges-col" class="fin-badges-col">
+            <span class="fin-title-ribbon gold">드리프트 마스터</span>
+            <span class="fin-title-ribbon gold">부드러운 드라이빙</span>
+          </div>
+        </div>
+
+        <div class="fin-sub-stats">
+          <span>총 시간 <strong id="finish-total">00:00.000</strong></span>
+          <span>베스트 랩 <strong id="finish-best">00:00.000</strong></span>
+          <span>최고속 <strong id="finish-topspeed">0 km/h</strong></span>
+          <span class="sr-only" id="finish-pos">1위</span>
+        </div>
+      </div>
+
+      <!-- Preserved AI Simulation Battle Comparison Report -->
+      <div id="finish-report-wrap" class="finish-report-wrap hidden"></div>
+
+      <label id="finish-ta-auto-wrap" class="fin-ta-auto-opt hidden">
+        <input type="checkbox" id="finish-ta-auto-check" checked />
+        <span>타임어택 랩 완주마다 결과 화면 자동 표시</span>
+      </label>
+
+      <div class="modal-actions fin-actions">
+        <button id="finish-continue-btn" type="button" class="primary-btn fin-continue-btn hidden">▶ 계속 달리기</button>
+        <button type="button" id="finish-mp-spectate-btn" class="finish-btn secondary hidden">👁️ 다른 유저 관전</button>
+        <button id="finish-retry-btn" type="button" class="primary-btn">다시 달리기</button>
+        <button id="finish-garage-btn" type="button" class="secondary-btn">차고로 이동</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= RECORDS HALL MODAL (🏆 기록실 · v30.1) ================= -->
+  <div id="records-modal" class="records-modal-backdrop hidden" data-records-modal>
+    <div class="records-modal-card" data-records-modal-card>
+      <!-- Top Crimson/Dark Motorsport Header -->
+      <div class="rec-top-banner">
+        <div class="rec-banner-left">
+          <span class="rec-banner-dot"></span>
+          <h2 id="rec-modal-heading" class="rec-banner-title">APEX 기록실</h2>
+        </div>
+        <div class="rec-main-tabs" id="rec-main-tabs">
+          <button type="button" class="rec-mtab active" data-rec-tab="leaderboard">🏁 트랙 순위표</button>
+          <button type="button" class="rec-mtab hidden" id="rec-tab-tuning" data-rec-tab="tuning">🔧 차량 · 튜닝</button>
+          <button type="button" class="rec-mtab" data-rec-tab="profile">🚗 차량 프로필</button>
+          <button type="button" class="rec-mtab" id="rec-tab-compare" data-rec-tab="compare">⚡ 차량 VS 비교</button>
+        </div>
+        <button type="button" id="records-modal-close" class="vol-close-btn" title="닫기 (Esc)">✕</button>
+      </div>
+
+      <!-- TAB 1: TRACK LEADERBOARD (Reference image_46b927.jpg style) -->
+      <div id="rec-pane-leaderboard" class="rec-pane active">
+        <div class="rec-lb-toolbar">
+          <div id="rec-lb-scope-bar" class="rec-lb-scope-bar">
+            <div class="rec-scope-group">
+              <button type="button" class="rec-scope-btn active" data-rec-scope="global">🌐 글로벌 랭킹</button>
+              <button type="button" class="rec-scope-btn" data-rec-scope="local">👤 내 기록</button>
+            </div>
+            <div class="rec-scope-actions">
+              <button type="button" id="rec-lb-nick-btn" class="rec-scope-nick" data-open-nickname title="드라이버 닉네임 변경">👤 <span data-driver-nick>DRIVER</span></button>
+              <button type="button" id="rec-lb-refresh-btn" class="rec-scope-refresh" title="글로벌 랭킹 새로고침">↻</button>
+            </div>
+          </div>
+          <div class="rec-track-picker">
+            <button type="button" id="rec-track-prev" class="rec-nav-arrow" title="이전 서킷">◀</button>
+            <select id="rec-track-select" class="rec-select" aria-label="서킷 선택"></select>
+            <button type="button" id="rec-track-next" class="rec-nav-arrow" title="다음 서킷">▶</button>
+          </div>
+          <div class="rec-group-tabs" id="rec-group-tabs">
+            <button type="button" class="rec-gtab active" data-rec-group="all">전체 그룹</button>
+            <button type="button" class="rec-gtab" data-rec-group="extreme">익스트림 그룹</button>
+            <button type="button" class="rec-gtab" data-rec-group="performance">퍼포먼스 그룹</button>
+            <button type="button" class="rec-gtab" data-rec-group="standard">스탠다드 그룹</button>
+          </div>
+        </div>
+
+        <div id="rec-lb-list" class="rec-lb-list"></div>
+
+        <!-- Sticky Bottom "이번" Recent Run Comparison Bar -->
+        <div id="rec-current-run-bar" class="rec-this-bar hidden">
+          <div class="rec-this-tag">이번</div>
+          <div class="rec-this-info">
+            <span id="rec-this-group" class="rec-this-sub">EXTREME · AWD</span>
+            <strong id="rec-this-car" class="rec-this-name">GT-R R35</strong>
+          </div>
+          <div id="rec-this-time" class="rec-time-pill this-pill">01:07.184</div>
+          <div id="rec-this-thumb" class="rec-car-thumb"></div>
+        </div>
+      </div>
+
+      <!-- TAB 1.5: IN-RACE LIVE VEHICLE INFO & 4-PART TUNING (EMBEDDED IN ESC MENU) -->
+      <div id="rec-pane-tuning" class="rec-pane rec-pane-tuning">
+        <div class="rec-tune-topbar">
+          <div class="rec-tune-title-wrap">
+            <strong>🔧 실시간 차량 제원 · 4종 셋업 튜닝</strong>
+            <span>변경 즉시 현재 주행 차량에 적용됩니다 · <kbd>T</kbd> TCS 전환</span>
+          </div>
+          <div class="pit-head-actions">
+            <a href="engine-studio.html" target="_blank" class="studio-link-btn" title="차량 제원·기어비·사운드·물리 엔진 스튜디오 열기">🛠️ 엔진 스튜디오</a>
+            <button id="pit-reset-btn" type="button" class="secondary-btn rec-pit-reset-btn">순정 초기화</button>
+          </div>
+        </div>
+        <div class="rec-tune-scroll">
+      <div class="pit-two-col">
+        <!-- LEFT: LIVE VEHICLE INFO & GEAR RATIOS -->
+        <div class="pit-car-panel">
+          <div class="pit-car-banner">
+            <div id="pit-car-thumb" class="pit-car-thumb"></div>
+            <div class="pit-car-title-wrap">
+              <div class="pit-badge-row">
+                <span id="pit-car-group" class="group-badge extreme">EXT</span>
+                <span id="pit-car-concept" class="concept-badge drift">드리프트</span>
+                <span id="pit-car-drive" class="card-tag">FR</span>
+                <span id="pit-car-ind" class="ind-badge turbo">터보</span>
+              </div>
+              <div id="pit-car-name" class="pit-car-name">GT-R R35</div>
+              <div class="pit-car-subline">
+                <span id="pit-color-dot" class="sig-color-dot"></span>
+                <span id="pit-car-spec-text">3.8L V6 트윈터보</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="pit-spec-grid">
+            <div class="pit-spec-cell"><span class="spec-label">최고 출력</span><strong id="pit-stat-hp" class="spec-val">600 HP</strong></div>
+            <div class="pit-spec-cell"><span class="spec-label">최대 토크</span><strong id="pit-stat-torque" class="spec-val">66.5 kg·m</strong></div>
+            <div class="pit-spec-cell"><span class="spec-label">공차 중량</span><strong id="pit-stat-weight" class="spec-val">1,620 kg</strong></div>
+            <div class="pit-spec-cell"><span class="spec-label">마력당 중량</span><strong id="pit-stat-pw" class="spec-val">2.70 kg/HP</strong></div>
+            <div class="pit-spec-cell"><span class="spec-label">예상 0-100</span><strong id="pit-stat-0100" class="spec-val">2.6 s</strong></div>
+            <div class="pit-spec-cell"><span class="spec-label">예상 최고속</span><strong id="pit-stat-topspeed" class="spec-val">257 km/h</strong></div>
+          </div>
+
+          <div class="stat-bars compact-bars pit-bars">
+            <div class="bar-row">
+              <span>가속 성능</span>
+              <div class="bar-track"><div id="pit-accel-bar" class="bar-fill accel" style="width: 82%"></div></div>
+            </div>
+            <div class="bar-row">
+              <span>코너 그립</span>
+              <div class="bar-track"><div id="pit-grip-bar" class="bar-fill grip" style="width: 75%"></div></div>
+            </div>
+            <div class="bar-row">
+              <span>드리프트</span>
+              <div class="bar-track"><div id="pit-drift-bar" class="bar-fill drift" style="width: 68%"></div></div>
+            </div>
+          </div>
+
+          <div class="pit-tech-box">
+            <div class="pit-tech-head">
+              <span id="pit-gear-title">⚙️ 실차 기어비 &amp; 종감속</span>
+              <strong id="pit-fd-info">종감속 3.55:1 · RED 7,400</strong>
+            </div>
+            <div id="pit-gear-chips" class="pit-gear-chips"></div>
+          </div>
+
+          <div class="pit-status-strip">
+            <div class="pit-status-pill"><span>전/후 그립</span><strong id="pit-grip-ratio">1.06 / 1.04</strong></div>
+            <div class="pit-status-pill"><span>변속 모드</span><strong id="pit-trans-mode">자동 AT</strong></div>
+            <div class="pit-status-pill"><span>TCS 제어</span><strong id="pit-tcs-state">ON</strong></div>
+          </div>
+        </div>
+
+        <!-- RIGHT: LIVE 4-PART PIT TUNING -->
+        <div class="pit-tune-panel">
+          <div class="preset-row">
+            <button type="button" class="preset-btn" data-preset="stock">순정</button>
+            <button type="button" class="preset-btn" data-preset="grip">트랙 그립</button>
+            <button type="button" class="preset-btn" data-preset="drift">드리프트</button>
+            <button type="button" class="preset-btn" data-preset="highspeed">탑스피드</button>
+          </div>
+
+          <div class="tune-list">
+            <div class="tune-item">
+              <div class="tune-header">
+                <span class="tune-name">엔진 (ECU)</span>
+                <span class="tune-val" data-tune-val="ecu">기본 ECU</span>
+              </div>
+              <div class="tune-option-row">
+                <button type="button" class="tune-opt-btn active" data-tune-opt="ecu" data-tune-choice="stock">기본 ECU</button>
+                <button type="button" class="tune-opt-btn" data-tune-opt="ecu" data-tune-choice="topspeed">탑스피드</button>
+                <button type="button" class="tune-opt-btn" data-tune-opt="ecu" data-tune-choice="spurt">스퍼트</button>
+              </div>
+              <div class="tune-opt-desc" data-tune-desc="ecu">차량 고유의 순정 출력과 기어비 밸런스 유지</div>
+            </div>
+
+            <div class="tune-item">
+              <div class="tune-header">
+                <span class="tune-name">타이어</span>
+                <span class="tune-val" data-tune-val="tire">기본 타이어</span>
+              </div>
+              <div class="tune-option-row cols-4">
+                <button type="button" class="tune-opt-btn active" data-tune-opt="tire" data-tune-choice="stock">기본</button>
+                <button type="button" class="tune-opt-btn" data-tune-opt="tire" data-tune-choice="track">트랙</button>
+                <button type="button" class="tune-opt-btn" data-tune-opt="tire" data-tune-choice="drift">드리프트</button>
+                <button type="button" class="tune-opt-btn" data-tune-opt="tire" data-tune-choice="offroad">오프로드</button>
+              </div>
+              <div class="tune-opt-desc" data-tune-desc="tire">일상 주행과 서킷 대응이 고르게 잡힌 균형형 컴파운드</div>
+            </div>
+
+            <div class="tune-item">
+              <div class="tune-header">
+                <span class="tune-name">서스펜션</span>
+                <span class="tune-val" data-tune-val="suspension">기본</span>
+              </div>
+              <div class="tune-option-row">
+                <button type="button" class="tune-opt-btn active" data-tune-opt="suspension" data-tune-choice="stock">기본</button>
+                <button type="button" class="tune-opt-btn" data-tune-opt="suspension" data-tune-choice="hard">하드</button>
+                <button type="button" class="tune-opt-btn" data-tune-opt="suspension" data-tune-choice="soft">소프트</button>
+              </div>
+              <div class="tune-opt-desc" data-tune-desc="suspension">연석 통과와 차체 지지력을 고르게 맞춘 순정 서스펜션</div>
+            </div>
+
+            <div class="tune-item">
+              <div class="tune-header">
+                <span class="tune-name">차량 중심 (무게중심)</span>
+                <span class="tune-val" data-tune-val="cg">기본</span>
+              </div>
+              <div class="tune-option-row">
+                <button type="button" class="tune-opt-btn active" data-tune-opt="cg" data-tune-choice="stock">기본</button>
+                <button type="button" class="tune-opt-btn" data-tune-opt="cg" data-tune-choice="high">높은 중심</button>
+                <button type="button" class="tune-opt-btn" data-tune-opt="cg" data-tune-choice="low">낮은 중심</button>
+              </div>
+              <div class="tune-opt-desc" data-tune-desc="cg">제조사 순정 무게중심 세팅</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+        </div>
+      </div>
+
+      <!-- TAB 2: PER-CAR CAREER PROFILE & 10-TRACK COMPLETION BOARD -->
+      <div id="rec-pane-profile" class="rec-pane">
+        <div class="rec-prof-layout">
+          <aside id="rec-prof-car-list" class="rec-prof-sidebar"></aside>
+          <section class="rec-prof-main">
+            <div class="rec-prof-hero">
+              <div id="rec-prof-svg" class="rec-prof-svg"></div>
+              <div class="rec-prof-meta">
+                <div class="rec-prof-badges" id="rec-prof-badges"></div>
+                <h3 id="rec-prof-name">GT-R R35</h3>
+                <p id="rec-prof-sub">AWD · 터보 TURBO</p>
+              </div>
+              <button type="button" id="rec-prof-drive-btn" class="primary-btn rec-drive-btn">▶ 이 차량 선택</button>
+            </div>
+
+            <div class="rec-kpi-grid" id="rec-prof-kpis"></div>
+
+            <div class="rec-perf-strip">
+              <div class="rec-perf-card">
+                <span class="rpc-k">⏱️ 0-100 km/h 실측</span>
+                <strong id="rec-perf-0100" class="rpc-v">--.-- s</strong>
+              </div>
+              <div class="rec-perf-card">
+                <span class="rpc-k">🚀 0-200 km/h 실측</span>
+                <strong id="rec-perf-0200" class="rpc-v">--.-- s</strong>
+              </div>
+              <div class="rec-perf-card">
+                <span class="rpc-k">🛑 100-0 제동거리 실측</span>
+                <strong id="rec-perf-brake" class="rpc-v">--.- m</strong>
+              </div>
+            </div>
+
+            <div class="rec-sec-head">
+              <span>🏁 전 서킷 기록 보드 (도장깨기 현황)</span>
+              <span id="rec-prof-completion" class="rec-comp-badge">0 / 10 서킷 완주</span>
+            </div>
+            <div class="rec-comp-track"><div id="rec-prof-comp-fill" class="rec-comp-fill" style="width: 0%"></div></div>
+            <div id="rec-prof-tracks" class="rec-prof-tracks"></div>
+          </section>
+        </div>
+      </div>
+
+      <!-- TAB 3: VEHICLE VS COMPARISON -->
+      <div id="rec-pane-compare" class="rec-pane">
+        <div class="rec-vs-controls">
+          <div class="rec-vs-pick">
+            <label for="rec-vs-car-a">차량 A</label>
+            <select id="rec-vs-car-a" class="rec-select"></select>
+          </div>
+          <div class="rec-vs-pick track-pick">
+            <label for="rec-vs-track">비교 서킷</label>
+            <select id="rec-vs-track" class="rec-select"></select>
+          </div>
+          <div class="rec-vs-pick">
+            <label for="rec-vs-car-b">차량 B</label>
+            <select id="rec-vs-car-b" class="rec-select"></select>
+          </div>
+        </div>
+        <div id="rec-vs-board" class="rec-vs-board"></div>
+      </div>
+
+      <!-- Footer Management Controls (2-Row Large Accessible Bar · v30.1) -->
+      <div class="rec-modal-foot">
+        <!-- Row 1: Primary In-Race Driving Controls -->
+        <div id="rec-foot-drive-row" class="rec-foot-row rec-foot-drive-row hidden">
+          <button type="button" id="rec-resume-btn" class="rec-foot-btn rec-foot-btn-lg resume hidden">▶ 주행 재개 (3·2·1 · Esc)</button>
+          <button type="button" id="rec-ta-result-btn" class="rec-foot-btn rec-foot-btn-lg ta-res hidden">🏁 세션 결과 보기</button>
+          <button type="button" id="rec-mp-lobby-btn" class="rec-foot-btn rec-foot-btn-lg mp-lobby hidden">🏠 전원 로비로 소환</button>
+          <button type="button" id="rec-garage-btn" class="rec-foot-btn rec-foot-btn-lg garage-exit hidden">🏠 차고로 이동</button>
+        </div>
+
+        <!-- Row 2: Record Data Management Bar + Hint -->
+        <div class="rec-foot-row rec-foot-secondary-row">
+          <div id="rec-data-tools" class="rec-data-tools">
+            <button type="button" id="rec-admin-btn" class="rec-foot-btn admin">🛡️ 관리자기록</button>
+            <button type="button" id="rec-admin-clear-track-btn" class="rec-foot-btn danger hidden">🧹 이 트랙 서버기록 초기화</button>
+            <button type="button" id="rec-clear-scope-btn" class="rec-foot-btn danger">🗑️ 내 기록삭제</button>
+            <button type="button" id="rec-reset-all-btn" class="rec-foot-btn danger">↩️ 내 기록 전체삭제</button>
+          </div>
+          <span id="rec-foot-hint" class="rec-foot-hint">기록은 브라우저에 영구 저장됩니다 · Esc 닫기</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= TITLE LOBBY QUICK CAR PICKER MODAL ================= -->
+  <div id="title-car-modal" class="title-car-modal-backdrop hidden" data-title-car-modal>
+    <div class="title-car-modal-card" data-title-car-modal-card>
+      <div class="tcm-header">
+        <div class="tcm-title-wrap">
+          <h3>🏎️ 차량 선택 (15종)</h3>
+          <span class="tcm-sub">원하는 차량을 클릭하면 로비와 차고지에 즉시 적용됩니다</span>
+        </div>
+        <button type="button" id="title-car-modal-close" class="vol-close-btn" title="닫기 (Esc)">✕</button>
+      </div>
+      <div class="tcm-filter-bar" id="title-car-filters">
+        <button type="button" class="tcm-filter-btn active" data-tcm-group="all">전체 (15)</button>
+        <button type="button" class="tcm-filter-btn" data-tcm-group="standard">스탠다드 (&lt;300HP)</button>
+        <button type="button" class="tcm-filter-btn" data-tcm-group="performance">퍼포먼스 (300~500)</button>
+        <button type="button" class="tcm-filter-btn" data-tcm-group="extreme">익스트림 (500HP+)</button>
+      </div>
+      <div id="title-car-grid" class="tcm-grid"></div>
+    </div>
+  </div>
+
+  <!-- ================= CENTERED TABBED GAME OPTIONS MODAL ================= -->
+  <div id="volume-mixer-modal" class="vol-modal-backdrop hidden" data-vol-modal>
+    <div class="vol-modal-card" data-vol-modal-card data-active-tab="audio">
+      <div class="vol-modal-head">
+        <div class="vol-modal-title">⚙️ 게임 설정</div>
+        <div class="vol-modal-head-actions">
+          <button type="button" class="vol-mute-all-btn" data-mute-btn title="전체 음소거 (M)">전체 음소거</button>
+          <button type="button" class="vol-close-btn" data-vol-close title="닫기 (Esc)">✕</button>
+        </div>
+      </div>
+      <div class="opt-tabs" role="tablist" aria-label="게임 설정 탭">
+        <button type="button" class="opt-tab-btn active" data-opt-tab="audio" role="tab" aria-selected="true">🔊 사운드</button>
+        <button type="button" class="opt-tab-btn" data-opt-tab="graphics" role="tab" aria-selected="false">🖥️ 그래픽</button>
+        <button type="button" class="opt-tab-btn" data-opt-tab="data" role="tab" aria-selected="false">💾 데이터</button>
+      </div>
+      <div class="vol-modal-body">
+        <!-- TAB 1: AUDIO -->
+        <div class="opt-pane active" data-opt-pane="audio" role="tabpanel">
+          <div class="vol-ch-item">
+            <div class="vol-ch-top">
+              <button type="button" class="vol-ch-mute" data-ch-mute="master" title="마스터 음소거">🔊</button>
+              <div class="vol-ch-meta">
+                <span class="vol-ch-lbl">마스터 볼륨</span>
+                <span class="vol-ch-sub">게임 내 모든 사운드 전체 출력</span>
+              </div>
+              <span class="vol-ch-val" data-ch-val="master">72%</span>
+            </div>
+            <input type="range" min="0" max="100" value="72" class="vol-ch-slider" data-ch-slider="master" aria-label="마스터 볼륨" />
+          </div>
+          <div class="vol-ch-item">
+            <div class="vol-ch-top">
+              <button type="button" class="vol-ch-mute" data-ch-mute="exhaust" title="배기 사운드 음소거">🔥</button>
+              <div class="vol-ch-meta">
+                <span class="vol-ch-lbl">배기 사운드</span>
+                <span class="vol-ch-sub">아이들링 · 레빙 · 흡기/과급 · 팝콘 배기음</span>
+              </div>
+              <span class="vol-ch-val" data-ch-val="exhaust">88%</span>
+            </div>
+            <input type="range" min="0" max="100" value="88" class="vol-ch-slider" data-ch-slider="exhaust" aria-label="배기 사운드 볼륨" />
+          </div>
+          <div class="vol-ch-item">
+            <div class="vol-ch-top">
+              <button type="button" class="vol-ch-mute" data-ch-mute="sfx" title="충돌 및 효과음 음소거">💥</button>
+              <div class="vol-ch-meta">
+                <span class="vol-ch-lbl">충돌 및 효과음</span>
+                <span class="vol-ch-sub">벽/차량/착지 충격 · 타이어 스키드 · 노면 · 풍절음</span>
+              </div>
+              <span class="vol-ch-val" data-ch-val="sfx">78%</span>
+            </div>
+            <input type="range" min="0" max="100" value="78" class="vol-ch-slider" data-ch-slider="sfx" aria-label="충돌 및 효과음 볼륨" />
+          </div>
+        </div>
+
+        <!-- TAB 2: GRAPHICS -->
+        <div class="opt-pane" data-opt-pane="graphics" role="tabpanel">
+          <div class="vol-ch-item speed-fx-setting">
+            <div class="speed-fx-head">
+              <span class="vol-ch-lbl">🖥️ 렌더 해상도 품질</span>
+              <span class="vol-ch-sub" id="render-res-badge">네이티브 100% · 자동 감지</span>
+            </div>
+            <div class="low-spec-btn-row res-quality-btn-row" id="res-quality-btns">
+              <button type="button" class="speed-fx-opt-btn active" data-res-quality="native">네이티브 100%</button>
+              <button type="button" class="speed-fx-opt-btn" data-res-quality="high">85%</button>
+              <button type="button" class="speed-fx-opt-btn" data-res-quality="balanced">70%</button>
+              <button type="button" class="speed-fx-opt-btn" data-res-quality="low">55% 저사양</button>
+            </div>
+          </div>
+          <div class="vol-ch-item speed-fx-setting">
+            <div class="speed-fx-head">
+              <span class="vol-ch-lbl">🔋 저사양 모드 (노트북 최적화)</span>
+              <span class="vol-ch-sub">외곽 바람 이펙트 제거 · HUD 25fps · 차량 내부/유리/파티클 경량화</span>
+            </div>
+            <div class="low-spec-btn-row" id="low-spec-btns">
+              <button type="button" class="speed-fx-opt-btn active" data-low-spec="off">끄기</button>
+              <button type="button" class="speed-fx-opt-btn" data-low-spec="on">켜기 (권장·내장GPU)</button>
+            </div>
+          </div>
+          <div class="vol-ch-item speed-fx-setting">
+            <div class="speed-fx-head">
+              <span class="vol-ch-lbl">💨 고속 바람 · 카메라 연출</span>
+              <span class="vol-ch-sub">130km/h+ 3D 바람결 · 외곽 속도선 · 미세 진동 · 패스바이 바람소리</span>
+            </div>
+            <div class="speed-fx-btn-row" id="speed-fx-btns">
+              <button type="button" class="speed-fx-opt-btn" data-speed-fx="off">끄기</button>
+              <button type="button" class="speed-fx-opt-btn active" data-speed-fx="subtle">은은하게 (권장)</button>
+              <button type="button" class="speed-fx-opt-btn" data-speed-fx="strong">강하게</button>
+            </div>
+          </div>
+          <div class="vol-ch-item speed-fx-setting">
+            <div class="speed-fx-head">
+              <span class="vol-ch-lbl">🛣️ 주행 라인 (레이싱 라인)</span>
+              <span class="vol-ch-sub">서킷 코너 브레이킹 · 에이펙스 가이드 라인 표시</span>
+            </div>
+            <div class="low-spec-btn-row" id="racing-line-btns">
+              <button type="button" class="speed-fx-opt-btn active" data-racing-line="on">표시</button>
+              <button type="button" class="speed-fx-opt-btn" data-racing-line="off">숨김</button>
+            </div>
+          </div>
+          <div class="vol-ch-item speed-fx-setting">
+            <label class="opt-check-row" for="opt-haptic-chk">
+              <input type="checkbox" id="opt-haptic-chk" checked />
+              <span>진동 피드백 (연석 · 충돌 햅틱)</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- TAB 3: DATA -->
+        <div class="opt-pane" data-opt-pane="data" role="tabpanel">
+          <div class="vol-ch-item speed-fx-setting">
+            <div class="speed-fx-head">
+              <span class="vol-ch-lbl">💾 기록 · 세팅 파일 동기화</span>
+              <span class="vol-ch-sub" id="save-sync-status">저장 상태 확인 중...</span>
+            </div>
+            <div class="speed-fx-btn-row" id="save-sync-btns">
+              <button type="button" class="speed-fx-opt-btn" id="save-export-btn">내보내기 (.json)</button>
+              <button type="button" class="speed-fx-opt-btn" id="save-import-btn">불러오기 (.json)</button>
+              <button type="button" class="speed-fx-opt-btn" id="save-link-file-btn" hidden>로컬 파일 연결</button>
+              <input type="file" id="save-import-input" accept=".json" hidden />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="vol-modal-foot">
+        <span>단축키 <b>M</b>: 전체 음소거 · 바깥 클릭 또는 <b>Esc</b>: 닫기</span>
+        <button type="button" class="primary-btn vol-done-btn" data-vol-close>확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MULTIPLAYER ROOM MODAL (P2P · MAX 4 PLAYERS) ================= -->
+  <div id="mp-modal" class="mp-modal-backdrop hidden" data-mp-modal>
+    <div class="mp-modal-card" data-mp-modal-card>
+      <div class="mp-modal-head">
+        <div class="mp-head-left">
+          <span class="mp-head-dot" aria-hidden="true"></span>
+          <h2 class="mp-head-title">🌐 APEX MULTIPLAYER</h2>
+          <span id="mp-conn-pill" class="mp-conn-pill">P2P READY</span>
+        </div>
+        <button type="button" id="mp-modal-close" class="vol-close-btn" title="닫기 (Esc)">✕</button>
+      </div>
+
+      <!-- VIEW 1: ENTRY (HOST / JOIN) -->
+      <div id="mp-entry-view" class="mp-entry-view">
+        <div class="mp-entry-nick-row">
+          <label for="mp-nickname-input" class="mp-field-label">드라이버 닉네임</label>
+          <input
+            type="text"
+            id="mp-nickname-input"
+            class="mp-input"
+            maxlength="16"
+            placeholder="RACER-0000"
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="mp-tabs" role="tablist">
+          <button type="button" id="mp-tab-host" class="mp-tab-btn active" data-mp-tab="host" role="tab">🏠 방 만들기 (Host)</button>
+          <button type="button" id="mp-tab-join" class="mp-tab-btn" data-mp-tab="join" role="tab">🔗 방 참가 (Join)</button>
+        </div>
+
+        <!-- HOST TAB PANE -->
+        <div id="mp-pane-host" class="mp-pane active">
+          <div class="mp-form-grid">
+            <div class="mp-field">
+              <span class="mp-field-label">세션 모드</span>
+              <div class="mp-mode-toggle-row">
+                <button type="button" class="mp-pill-btn active" data-mp-entry-mode="multi_race">🏁 실시간 서킷 레이스</button>
+                <button type="button" class="mp-pill-btn" data-mp-entry-mode="multi_freeroam">🌀 자유 주행 / 드리프트</button>
+              </div>
+            </div>
+
+            <div class="mp-field">
+              <label for="mp-host-track-select" class="mp-field-label">서킷 / 스테이지</label>
+              <select id="mp-host-track-select" class="mp-select"></select>
+            </div>
+
+            <div class="mp-field" id="mp-host-laps-field">
+              <span class="mp-field-label">랩 수</span>
+              <div class="mp-laps-row">
+                <button type="button" class="mp-pill-btn" data-mp-entry-laps="2">2L</button>
+                <button type="button" class="mp-pill-btn active" data-mp-entry-laps="3">3L</button>
+                <button type="button" class="mp-pill-btn" data-mp-entry-laps="5">5L</button>
+                <button type="button" class="mp-pill-btn" data-mp-entry-laps="10">10L</button>
+              </div>
+            </div>
+
+            <div class="mp-field">
+              <span class="mp-field-label">차량 등급 제한</span>
+              <div class="mp-laps-row mp-group-row" id="mp-entry-group-btns">
+                <button type="button" class="mp-pill-btn active" data-mp-entry-group="all">전체</button>
+                <button type="button" class="mp-pill-btn" data-mp-entry-group="standard">스탠다드</button>
+                <button type="button" class="mp-pill-btn" data-mp-entry-group="performance">퍼포먼스</button>
+                <button type="button" class="mp-pill-btn" data-mp-entry-group="extreme">익스트림</button>
+              </div>
+            </div>
+
+            <div class="mp-field">
+              <label for="mp-host-weather" class="mp-field-label">날씨 · 시간대</label>
+              <select id="mp-host-weather" class="mp-select">
+                <option value="track">기본</option>
+                <option value="clear">맑음</option>
+                <option value="sunset">노을</option>
+                <option value="night">야간</option>
+                <option value="rain">비/Wet</option>
+              </select>
+            </div>
+
+            <div class="mp-field">
+              <label class="mp-toggle-label">
+                <input type="checkbox" id="mp-host-fill-ai-chk" />
+                <span>🤖 빈 슬롯 AI 채우기 (기본 OFF · 호스트 연산 동기화)</span>
+              </label>
+            </div>
+
+            <div class="mp-field">
+              <label class="mp-toggle-label">
+                <input type="checkbox" id="mp-host-collision-chk" checked />
+                <span>💥 차량 충돌 허용 (해제 시 전체 고스팅)</span>
+              </label>
+            </div>
+          </div>
+
+          <button type="button" id="mp-create-room-btn" class="primary-btn mp-action-btn">
+            🚀 멀티플레이 방 만들기
+          </button>
+        </div>
+
+        <!-- JOIN TAB PANE -->
+        <div id="mp-pane-join" class="mp-pane">
+          <div class="mp-field">
+            <label for="mp-room-code-input" class="mp-field-label">6자리 방 코드 입력</label>
+            <input
+              type="text"
+              id="mp-room-code-input"
+              class="mp-input mp-code-input"
+              maxlength="6"
+              placeholder="ABC123"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <span class="mp-field-hint">초대 링크(?room=XXXXXX)로 접속하면 코드가 자동으로 입력됩니다.</span>
+          </div>
+
+          <button type="button" id="mp-join-room-btn" class="primary-btn mp-action-btn">
+            ⚡ 방 참가하기
+          </button>
+        </div>
+
+        <div id="mp-entry-status" class="mp-status-msg hidden" role="status"></div>
+      </div>
+
+      <!-- VIEW 2: ACTIVE ROOM LOBBY -->
+      <div id="mp-lobby-view" class="mp-lobby-view hidden">
+        <div class="mp-lobby-topbar">
+          <div class="mp-room-code-wrap">
+            <span class="mp-room-kicker">ROOM CODE</span>
+            <strong id="mp-lobby-code" class="mp-room-code-val">------</strong>
+            <span id="mp-lobby-role-badge" class="mp-badge host">HOST</span>
+          </div>
+          <div class="mp-lobby-top-actions">
+            <button type="button" id="mp-copy-invite-btn" class="secondary-btn mp-sm-btn">🔗 초대 링크 복사</button>
+            <button type="button" id="mp-leave-room-btn" class="mp-danger-btn mp-sm-btn">방 나가기</button>
+          </div>
+        </div>
+
+        <div class="mp-lobby-grid">
+          <!-- LEFT: 4 PLAYER SLOTS -->
+          <section class="mp-lobby-section">
+            <div class="mp-sec-head">
+              <span>참가 드라이버</span>
+              <span id="mp-lobby-slot-count" class="mp-sec-meta">1 / 4</span>
+            </div>
+            <div id="mp-player-list" class="mp-player-list"></div>
+          </section>
+
+          <!-- RIGHT: ROOM SETTINGS + LOCAL VEHICLE -->
+          <section class="mp-lobby-section mp-settings-col">
+            <div class="mp-sec-head">
+              <span>방 설정</span>
+              <span id="mp-settings-lock-note" class="mp-sec-meta">호스트 제어</span>
+            </div>
+
+            <div class="mp-field">
+              <span class="mp-field-label">모드</span>
+              <div class="mp-mode-toggle-row" id="mp-lobby-mode-btns">
+                <button type="button" class="mp-pill-btn active" data-mp-mode="multi_race">🏁 실시간 서킷 레이스</button>
+                <button type="button" class="mp-pill-btn" data-mp-mode="multi_freeroam">🌀 자유 주행 / 드리프트</button>
+              </div>
+            </div>
+
+            <div class="mp-field">
+              <label for="mp-lobby-track-select" class="mp-field-label">서킷</label>
+              <select id="mp-lobby-track-select" class="mp-select"></select>
+            </div>
+
+            <div class="mp-field" id="mp-lobby-laps-row">
+              <span class="mp-field-label">랩 수</span>
+              <div class="mp-laps-row" id="mp-lobby-laps-btns">
+                <button type="button" class="mp-pill-btn" data-mp-laps="2">2L</button>
+                <button type="button" class="mp-pill-btn active" data-mp-laps="3">3L</button>
+                <button type="button" class="mp-pill-btn" data-mp-laps="5">5L</button>
+                <button type="button" class="mp-pill-btn" data-mp-laps="10">10L</button>
+              </div>
+            </div>
+
+            <div class="mp-field" id="mp-lobby-group-row">
+              <span class="mp-field-label">차량 등급 제한</span>
+              <div class="mp-laps-row mp-group-row" id="mp-lobby-group-btns">
+                <button type="button" class="mp-pill-btn active" data-mp-group="all">전체</button>
+                <button type="button" class="mp-pill-btn" data-mp-group="standard">스탠다드</button>
+                <button type="button" class="mp-pill-btn" data-mp-group="performance">퍼포먼스</button>
+                <button type="button" class="mp-pill-btn" data-mp-group="extreme">익스트림</button>
+              </div>
+            </div>
+
+            <div class="mp-field" id="mp-lobby-weather-row">
+              <label class="mp-label" for="mp-lobby-weather">날씨 / 시간대</label>
+              <select id="mp-lobby-weather" class="mp-select">
+                <option value="track">기본 (트랙)</option>
+                <option value="clear">맑음</option>
+                <option value="sunset">노을</option>
+                <option value="night">야간</option>
+                <option value="rain">비 / Wet</option>
+              </select>
+            </div>
+
+            <div class="mp-field">
+              <label class="mp-toggle-label">
+                <input type="checkbox" id="mp-lobby-fill-ai" />
+                <span>🤖 빈 슬롯 AI 채우기</span>
+              </label>
+            </div>
+
+            <div class="mp-field">
+              <label class="mp-toggle-label">
+                <input type="checkbox" id="mp-lobby-collision-chk" checked />
+                <span id="mp-lobby-collision-label">💥 차량 충돌 허용 (해제 시 고스팅)</span>
+              </label>
+            </div>
+
+            <div class="mp-divider"></div>
+
+            <div class="mp-sec-head">
+              <span>내 차량 · 도색</span>
+              <span id="mp-lobby-car-group-note" class="mp-sec-meta">전체 등급 허용</span>
+            </div>
+
+            <div class="mp-field">
+              <div id="mp-lobby-car-card" class="mp-selected-car-card" role="button" tabindex="0" aria-label="차량 변경">
+                <div class="mp-sel-car-top">
+                  <div id="mp-lobby-car-thumb" class="mp-sel-car-thumb"></div>
+                  <div class="mp-sel-car-info">
+                    <div id="mp-lobby-car-badges" class="mp-sel-car-badges"></div>
+                    <div id="mp-lobby-car-name" class="mp-sel-car-name">GT-R R35</div>
+                    <div id="mp-lobby-car-sub" class="mp-sel-car-sub">AWD · 6DCT · 터보 TURBO</div>
+                  </div>
+                  <button type="button" id="mp-lobby-car-open-btn" class="mp-sel-car-open-btn">🏎️ 차량 변경</button>
+                </div>
+                <div id="mp-lobby-car-specs" class="mp-sel-car-specs"></div>
+                <div id="mp-lobby-car-bars" class="mp-sel-car-bars"></div>
+              </div>
+              <select id="mp-lobby-car-select" class="mp-select hidden" aria-hidden="true" tabindex="-1"></select>
+            </div>
+
+            <div class="mp-field">
+              <span class="mp-field-label">도색 컬러</span>
+              <div id="mp-lobby-paint-swatches" class="mp-paint-picker"></div>
+            </div>
+          </section>
+        </div>
+
+        <div class="mp-lobby-foot">
+          <span id="mp-lobby-hint" class="mp-lobby-hint">초대 링크를 공유하고 준비가 완료되면 레이스를 시작하세요.</span>
+          <div class="mp-lobby-foot-actions">
+            <button type="button" id="mp-ready-toggle-btn" class="secondary-btn mp-ready-btn hidden">✅ 준비 완료</button>
+            <button type="button" id="mp-start-session-btn" class="primary-btn mp-start-btn">🏁 레이스 시작</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MULTIPLAYER VISUAL CAR PICKER MODAL ================= -->
+  <div id="mp-car-picker-modal" class="mp-car-picker-backdrop hidden" data-mp-car-picker-modal role="dialog" aria-modal="true" aria-labelledby="mp-car-picker-title">
+    <div class="mp-car-picker-card" data-mp-car-picker-card>
+      <div class="mp-cp-header">
+        <div class="mp-cp-title-wrap">
+          <h3 id="mp-car-picker-title">🏎️ 멀티플레이 차량 선택</h3>
+          <span id="mp-car-picker-sub" class="mp-cp-sub">원하는 차량을 선택하면 멀티플레이 로비에 즉시 적용됩니다</span>
+        </div>
+        <button type="button" id="mp-car-picker-close" class="vol-close-btn" title="닫기 (Esc)">✕</button>
+      </div>
+      <div class="tcm-filter-bar mp-cp-filter-bar" id="mp-car-picker-filters">
+        <button type="button" class="tcm-filter-btn active" data-mp-pick-group="all">전체 (15)</button>
+        <button type="button" class="tcm-filter-btn" data-mp-pick-group="standard">스탠다드 (&lt;300HP)</button>
+        <button type="button" class="tcm-filter-btn" data-mp-pick-group="performance">퍼포먼스 (300~500)</button>
+        <button type="button" class="tcm-filter-btn" data-mp-pick-group="extreme">익스트림 (500HP+)</button>
+      </div>
+      <div id="mp-car-picker-grid" class="mp-car-picker-grid"></div>
+    </div>
+  </div>
+
+  <!-- ================= FIRST-LAUNCH DRIVER NICKNAME MODAL ================= -->
+  <div id="nickname-modal" class="nick-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="nick-modal-title">
+    <div class="nick-modal-card">
+      <div class="nick-modal-head">
+        <div>
+          <span class="nick-kicker">APEX GLOBAL LEADERBOARD</span>
+          <h2 id="nick-modal-title" class="nick-title">드라이버 닉네임 등록</h2>
+        </div>
+        <button type="button" id="nick-modal-close" class="vol-close-btn hidden" title="닫기">✕</button>
+      </div>
+      <p class="nick-desc">글로벌 실시간 랭킹과 멀티플레이에서 사용할 드라이버 이름을 입력해 주세요. (언제든 상단 닉네임 버튼으로 변경 가능)</p>
+      <form id="nick-modal-form" class="nick-form">
+        <input type="text" id="nick-modal-input" class="nick-input" maxlength="16" autocomplete="off" spellcheck="false" placeholder="예: APEX_KOREA, 드리프터" />
+        <div id="nick-modal-err" class="nick-err hidden">닉네임을 1~16자로 입력해 주세요.</div>
+        <div class="nick-actions">
+          <button type="button" id="nick-modal-skip" class="secondary-btn nick-skip-btn hidden">취소</button>
+          <button type="submit" id="nick-modal-save" class="primary-btn nick-save-btn">🏁 이 닉네임으로 시작</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= ADMIN RECORDS PASSCODE MODAL ================= -->
+  <div id="admin-pin-modal" class="nick-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="admin-pin-title">
+    <div class="nick-modal-card">
+      <div class="nick-modal-head">
+        <div>
+          <span class="nick-kicker">SERVER ADMIN MODE</span>
+          <h2 id="admin-pin-title" class="nick-title">🛡️ 관리자기록 인증</h2>
+        </div>
+        <button type="button" id="admin-pin-close" class="vol-close-btn" title="닫기">✕</button>
+      </div>
+      <p class="nick-desc">글로벌 서버 기록을 개별 삭제하거나 트랙별로 초기화하려면 관리자 비밀번호를 입력해 주세요.</p>
+      <form id="admin-pin-form" class="nick-form">
+        <input type="password" id="admin-pin-input" class="nick-input" inputmode="numeric" maxlength="16" autocomplete="off" placeholder="비밀번호 입력" />
+        <div id="admin-pin-err" class="nick-err hidden">비밀번호가 올바르지 않습니다.</div>
+        <div class="nick-actions">
+          <button type="button" id="admin-pin-cancel" class="secondary-btn nick-skip-btn">취소</button>
+          <button type="submit" id="admin-pin-submit" class="primary-btn nick-save-btn">🛡️ 관리자 모드 켜기</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= GARAGE DETAILED TUNING MODAL ================= -->
+  <div id="garage-tuning-modal" class="vol-modal-backdrop garage-tuning-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="garage-tuning-title">
+    <div class="vol-modal-card garage-tuning-card">
+      <div class="vol-modal-head">
+        <span id="garage-tuning-title" class="vol-modal-title">🔧 세부 세팅 (TUNING)</span>
+        <button type="button" id="garage-tuning-close" class="vol-close-btn" title="닫기">✕</button>
+      </div>
+      <div class="garage-tuning-body">
+        <div class="preset-row inline-presets garage-modal-presets">
+          <button type="button" class="preset-btn" data-preset="stock">순정</button>
+          <button type="button" class="preset-btn" data-preset="grip">그립</button>
+          <button type="button" class="preset-btn" data-preset="drift">드리프트</button>
+          <button type="button" class="preset-btn" data-preset="highspeed">탑스피드</button>
+        </div>
+        <div class="tune-list inline-tune-list garage-modal-tune-grid">
+          <div class="tune-item">
+            <div class="tune-header">
+              <span class="tune-name">엔진 (ECU)</span>
+              <span class="tune-val" data-tune-val="ecu">기본 ECU</span>
+            </div>
+            <div class="tune-option-row">
+              <button type="button" class="tune-opt-btn active" data-tune-opt="ecu" data-tune-choice="stock">기본</button>
+              <button type="button" class="tune-opt-btn" data-tune-opt="ecu" data-tune-choice="topspeed">탑스피드</button>
+              <button type="button" class="tune-opt-btn" data-tune-opt="ecu" data-tune-choice="spurt">스퍼트</button>
+            </div>
+            <div class="tune-opt-desc" data-tune-desc="ecu">차량 고유의 순정 출력과 기어비 밸런스 유지</div>
+          </div>
+
+          <div class="tune-item">
+            <div class="tune-header">
+              <span class="tune-name">타이어</span>
+              <span class="tune-val" data-tune-val="tire">기본 타이어</span>
+            </div>
+            <div class="tune-option-row cols-4">
+              <button type="button" class="tune-opt-btn active" data-tune-opt="tire" data-tune-choice="stock">기본</button>
+              <button type="button" class="tune-opt-btn" data-tune-opt="tire" data-tune-choice="track">트랙</button>
+              <button type="button" class="tune-opt-btn" data-tune-opt="tire" data-tune-choice="drift">드리프트</button>
+              <button type="button" class="tune-opt-btn" data-tune-opt="tire" data-tune-choice="offroad">오프로드</button>
+            </div>
+            <div class="tune-opt-desc" data-tune-desc="tire">일상 주행과 서킷 대응이 고르게 잡힌 균형형 컴파운드</div>
+          </div>
+
+          <div class="tune-item">
+            <div class="tune-header">
+              <span class="tune-name">서스펜션</span>
+              <span class="tune-val" data-tune-val="suspension">기본</span>
+            </div>
+            <div class="tune-option-row">
+              <button type="button" class="tune-opt-btn active" data-tune-opt="suspension" data-tune-choice="stock">기본</button>
+              <button type="button" class="tune-opt-btn" data-tune-opt="suspension" data-tune-choice="hard">하드</button>
+              <button type="button" class="tune-opt-btn" data-tune-opt="suspension" data-tune-choice="soft">소프트</button>
+            </div>
+            <div class="tune-opt-desc" data-tune-desc="suspension">연석 통과와 차체 지지력을 고르게 맞춘 순정 서스펜션</div>
+          </div>
+
+          <div class="tune-item">
+            <div class="tune-header">
+              <span class="tune-name">차량 중심 (무게중심)</span>
+              <span class="tune-val" data-tune-val="cg">기본</span>
+            </div>
+            <div class="tune-option-row">
+              <button type="button" class="tune-opt-btn active" data-tune-opt="cg" data-tune-choice="stock">기본</button>
+              <button type="button" class="tune-opt-btn" data-tune-opt="cg" data-tune-choice="high">높은 중심</button>
+              <button type="button" class="tune-opt-btn" data-tune-opt="cg" data-tune-choice="low">낮은 중심</button>
+            </div>
+            <div class="tune-opt-desc" data-tune-desc="cg">제조사 순정 무게중심 세팅</div>
+          </div>
+        </div>
+      </div>
+      <div class="garage-tuning-foot">
+        <button type="button" id="garage-tuning-done" class="primary-btn garage-tuning-done-btn">적용 완료</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts in strict dependency order (no ES modules so file:// works cleanly) -->
+  <script src="js/android-bridge.js?v=19c20665"></script>
+  <script src="js/web-touch-pad.js?v=19c20665"></script>
+  <script src="./js/save-sync.js?v=19c20665"></script>
+  <script src="./vendor/three.min.js?v=19c20665"></script>
+  <script src="./js/tracks.js?v=19c20665"></script>
+  <script src="./js/cars.js?v=19c20665"></script>
+  <script src="./js/cars-config.js?v=19c20665"></script>
+  <script src="./js/physics-config.js?v=19c20665"></script>
+  <script src="./js/physics.js?v=19c20665"></script>
+  <script src="./js/engine-sound-config.js?v=19c20665"></script>
+  <script src="./js/audio.js?v=19c20665"></script>
+  <script src="./js/car-fascia-assets.js?v=19c20665"></script>
+  <script src="./js/renderer.js?v=19c20665"></script>
+  <script src="./js/ai.js?v=19c20665"></script>
+  <script src="./js/records.js?v=19c20665"></script>
+  <script src="./js/leaderboard-client.js?v=19c20665"></script>
+  <script src="./vendor/peerjs.min.js?v=19c20665"></script>
+  <script src="./js/multiplayer.js?v=19c20665"></script>
+  <script src="./js/hud.js?v=19c20665"></script>
+  <script src="./js/main.js?v=19c20665"></script>
+</body>
+</html>
