@@ -150,42 +150,42 @@
     ctx.fillStyle = aoGrad;
     ctx.fillRect(0, 230, 512, 26);
 
-    // Main corrugated W-beam guardrail + top cap lip (alternating red / vivid yellow)
-    ctx.fillStyle = '#dc2626';
+    // Main corrugated W-beam guardrail + top cap lip (alternating pastel sakura pink / pearl white)
+    ctx.fillStyle = '#f48fb1';
     ctx.fillRect(0, 0, 256, 164);
-    ctx.fillStyle = '#facc15';
+    ctx.fillStyle = '#f8fafc';
     ctx.fillRect(256, 0, 256, 164);
 
     // Top steel rail cap lip (y = 0..25)
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#1e293b';
     ctx.fillRect(0, 0, 512, 5);
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
     ctx.fillRect(0, 5, 512, 5);
-    ctx.fillStyle = 'rgba(15,23,42,0.45)';
+    ctx.fillStyle = 'rgba(15,23,42,0.34)';
     ctx.fillRect(0, 20, 512, 5);
 
     // Corrugated W-beam horizontal metallic shading
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillStyle = 'rgba(255,255,255,0.24)';
     ctx.fillRect(0, 38, 512, 12);
-    ctx.fillStyle = 'rgba(15,23,42,0.32)';
+    ctx.fillStyle = 'rgba(15,23,42,0.22)';
     ctx.fillRect(0, 66, 512, 14);
-    ctx.fillStyle = 'rgba(15,23,42,0.34)';
+    ctx.fillStyle = 'rgba(15,23,42,0.24)';
     ctx.fillRect(0, 116, 512, 16);
-    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.fillStyle = 'rgba(15,23,42,0.32)';
     ctx.fillRect(0, 152, 512, 12);
 
     // High-visibility retro-reflective center crest stripe (y = 87..99)
-    ctx.fillStyle = 'rgba(254,240,138,0.72)';
+    ctx.fillStyle = 'rgba(255,255,255,0.78)';
     ctx.fillRect(0, 87, 256, 12);
-    ctx.fillStyle = 'rgba(255,255,255,0.72)';
+    ctx.fillStyle = 'rgba(244,143,177,0.72)';
     ctx.fillRect(256, 87, 256, 12);
 
     // Subtle mid-panel vertical ribs
-    ctx.fillStyle = 'rgba(15,23,42,0.38)';
+    ctx.fillStyle = 'rgba(15,23,42,0.28)';
     ctx.fillRect(125, 25, 6, 139);
     ctx.fillRect(381, 25, 6, 139);
 
-    // Dark steel H-posts & splice seams
+    // Dark slate steel H-posts & splice seams
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(0, 24, 10, 140);
     ctx.fillRect(251, 24, 10, 140);
@@ -213,13 +213,13 @@
     canvas.height = 64;
     const ctx = canvas.getContext('2d');
 
-    ctx.fillStyle = '#dc2626';
+    ctx.fillStyle = '#f48fb1';
     ctx.fillRect(0, 0, 256, 64);
-    ctx.fillStyle = '#facc15';
+    ctx.fillStyle = '#f8fafc';
     ctx.fillRect(256, 0, 256, 64);
 
-    // Dark steel inner/outer border rails
-    ctx.fillStyle = '#0f172a';
+    // Dark slate steel inner/outer border rails
+    ctx.fillStyle = '#1e293b';
     ctx.fillRect(0, 0, 512, 7);
     ctx.fillRect(0, 57, 512, 7);
 
@@ -10696,8 +10696,8 @@
       const wallSpan = size + wallThick * 2;
       const wallTiles = Math.max(1, Math.round(wallSpan / 7));
       const isNightArena = this.effectiveWeather === 'night' || track.theme === 'night';
-      const baseFaceEm = isNightArena ? 0.38 : 0.14;
-      const baseTopEm = isNightArena ? 0.42 : 0.18;
+      const baseFaceEm = isNightArena ? 0.34 : 0.10;
+      const baseTopEm = isNightArena ? 0.38 : 0.12;
 
       const pgWallTex = this.textures.barrier.clone();
       pgWallTex.needsUpdate = true;
@@ -10741,9 +10741,9 @@
       });
       if (this._trackBaseEnv && Array.isArray(this._trackBaseEnv.barrierMaterials)) {
         this._trackBaseEnv.barrierMaterials.push(
-          { mat: pgFaceMat, baseEmissiveIntensity: baseFaceEm, nightEmissiveIntensity: 0.42 },
-          { mat: pgTopMatX, baseEmissiveIntensity: baseTopEm, nightEmissiveIntensity: 0.46 },
-          { mat: pgTopMatZ, baseEmissiveIntensity: baseTopEm, nightEmissiveIntensity: 0.46 }
+          { mat: pgFaceMat, baseEmissiveIntensity: baseFaceEm, nightEmissiveIntensity: 0.34 },
+          { mat: pgTopMatX, baseEmissiveIntensity: baseTopEm, nightEmissiveIntensity: 0.38 },
+          { mat: pgTopMatZ, baseEmissiveIntensity: baseTopEm, nightEmissiveIntensity: 0.38 }
         );
       }
 
@@ -10969,10 +10969,10 @@
               : isNight
                 ? bm.nightEmissiveIntensity
                 : isRain
-                  ? 0.24
+                  ? 0.18
                   : isSunset
-                    ? 0.20
-                    : 0.15;
+                    ? 0.15
+                    : 0.10;
           }
         }
       }
@@ -11493,8 +11493,8 @@
       const wallThick = 0.44;
       const tileMeters = 7.0;
       const isNight = this.effectiveWeather === 'night' || track.theme === 'night';
-      const baseFaceEm = isNight ? 0.38 : 0.14;
-      const baseTopEm = isNight ? 0.42 : 0.18;
+      const baseFaceEm = isNight ? 0.34 : 0.10;
+      const baseTopEm = isNight ? 0.38 : 0.12;
 
       const sidePos = [];
       const sideNorm = [];
@@ -11648,8 +11648,8 @@
 
       if (this._trackBaseEnv && Array.isArray(this._trackBaseEnv.barrierMaterials)) {
         this._trackBaseEnv.barrierMaterials.push(
-          { mat: wallFaceMat, baseEmissiveIntensity: baseFaceEm, nightEmissiveIntensity: 0.42 },
-          { mat: wallTopMat, baseEmissiveIntensity: baseTopEm, nightEmissiveIntensity: 0.46 }
+          { mat: wallFaceMat, baseEmissiveIntensity: baseFaceEm, nightEmissiveIntensity: 0.34 },
+          { mat: wallTopMat, baseEmissiveIntensity: baseTopEm, nightEmissiveIntensity: 0.38 }
         );
       }
 
