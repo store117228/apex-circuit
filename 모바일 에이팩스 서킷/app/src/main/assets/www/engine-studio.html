@@ -1459,7 +1459,10 @@
           </div>
 
           <div class="easy-box accent-purple">
-            <div class="sec-title"><span style="color:#c4b5fd;">🌀 드리프트 · 핸들링 핵심 6대 슬라이더</span></div>
+            <div class="sec-title">
+              <span style="color:#c4b5fd;">🌀 드리프트 · 핸들링 핵심 6대 슬라이더</span>
+              <button type="button" id="btnResetCoreDrift" style="padding:4px 9px; font-size:11px;">↩️ 초기화</button>
+            </div>
             <div class="grid-2">
               <div class="f-slider">
                 <div class="f-top"><span class="f-lbl">🎯 저속 최대 타각</span><span class="f-val" data-pv="steering.maxSteerLowDeg">16.9°</span></div>
@@ -1495,7 +1498,10 @@
           </div>
 
           <div class="easy-box" style="border-color:#342b5c;">
-            <span style="font-size:12px; font-weight:900; color:#c4b5fd;">⚙️ 구동계 · 섀시 · 서스펜션 (범프/과속방지턱)</span>
+            <div class="sec-title">
+              <span style="font-size:12px; font-weight:900; color:#c4b5fd;">⚙️ 구동계 · 섀시 · 서스펜션 (범프/과속방지턱)</span>
+              <button type="button" id="btnResetDriveSusp" style="padding:4px 9px; font-size:11px;">↩️ 초기화</button>
+            </div>
             <div class="grid-2">
               <div class="c-row"><span class="c-lbl">기준 코너 그립</span><input type="range" data-p="drivetrain.globalCornerGrip" min="11.5" max="18.0" step="0.1"><span class="c-val" data-pv="drivetrain.globalCornerGrip"></span></div>
               <div class="c-row"><span class="c-lbl">후륜 오버스티어</span><input type="range" data-p="drivetrain.rwdOversteerMult" min="0.50" max="1.70" step="0.02"><span class="c-val" data-pv="drivetrain.rwdOversteerMult"></span></div>
@@ -1511,7 +1517,13 @@
           </div>
 
           <details class="expert">
-            <summary><span>🔧 조향·드리프트 고급 세부 파라미터</span><span style="font-size:10px;color:#64748b;">펼치기 ▾</span></summary>
+            <summary>
+              <span>🔧 조향·드리프트 고급 세부 파라미터</span>
+              <span style="display:inline-flex; align-items:center; gap:8px;">
+                <button type="button" id="btnResetAdvDrift" style="padding:2px 8px; font-size:10px; line-height:1.4;">↩️ 초기화</button>
+                <span style="font-size:10px;color:#64748b;">펼치기 ▾</span>
+              </span>
+            </summary>
             <div class="grid-2">
               <div class="c-row"><span class="c-lbl">저속 조향속도</span><input type="range" data-p="steering.uniformRateLow" min="4.0" max="16.0" step="0.2"><span class="c-val" data-pv="steering.uniformRateLow"></span></div>
               <div class="c-row"><span class="c-lbl">고속 조향속도</span><input type="range" data-p="steering.uniformRateHigh" min="3.0" max="12.0" step="0.2"><span class="c-val" data-pv="steering.uniformRateHigh"></span></div>
@@ -3064,6 +3076,108 @@
       refreshPhysicsLive(true);
       showToast('🌐 전체 차량 공통 물리량을 100% 기본값으로 복원했습니다');
     }
+  };
+
+  function resetPhysSectionPaths(paths, label) {
+    if (physScope === 'car') {
+      const ov = physConfig.carOverrides && physConfig.carOverrides[activeCarId];
+      if (ov) {
+        paths.forEach((p) => {
+          const [sec, key] = p.split('.');
+          if (ov[sec]) {
+            delete ov[sec][key];
+            if (Object.keys(ov[sec]).length === 0) delete ov[sec];
+          }
+        });
+        if (Object.keys(ov).length === 0) delete physConfig.carOverrides[activeCarId];
+      }
+      refreshPhysicsLive(false);
+      showToast(`🚗 [${getCarDef(activeCarId).name}] ${label} 항목을 공통값으로 복원했습니다`);
+      return;
+    }
+
+    const diffFromBundled = paths.some((p) => {
+      const cur = Number(getPath(physConfig, p));
+      const base = Number(getPath(bundledPhysicsDefaults, p));
+      return isFinite(cur) && isFinite(base) && Math.abs(cur - base) > 1e-6;
+    });
+    if (diffFromBundled) {
+      paths.forEach((p) => {
+        const base = getPath(bundledPhysicsDefaults, p);
+        if (typeof base === 'number' && isFinite(base)) setPath(physConfig, p, base);
+      });
+      refreshPhysicsLive(false);
+      showToast(`↩️ ${label} 항목을 기본값으로 초기화했습니다`);
+      return;
+    }
+
+    const diffFromGit = paths.some((p) => {
+      const cur = Number(getPath(physConfig, p));
+      const gitVal = Number(getPath(gitPhysicsDefaults, p));
+      return isFinite(cur) && isFinite(gitVal) && Math.abs(cur - gitVal) > 1e-6;
+    });
+    if (diffFromGit) {
+      paths.forEach((p) => {
+        const gitVal = getPath(gitPhysicsDefaults, p);
+        if (typeof gitVal === 'number' && isFinite(gitVal)) setPath(physConfig, p, gitVal);
+      });
+      refreshPhysicsLive(false);
+      showToast(`↩️ ${label} 항목을 순정 기본값(Git 원본)으로 초기화했습니다`);
+      return;
+    }
+
+    refreshPhysicsLive(false);
+    showToast(`↩️ ${label} 항목이 이미 기본값입니다`);
+  }
+
+  document.getElementById('btnResetCoreDrift').onclick = () => {
+    resetPhysSectionPaths(
+      [
+        'steering.maxSteerLowDeg',
+        'steering.unwindReturnRate',
+        'drift.counterExtraDeg',
+        'drift.unwindMaxYaw',
+        'drift.inwardPowerGain',
+        'drift.neutralUnwindRate'
+      ],
+      '드리프트 · 핸들링 핵심 6대 슬라이더'
+    );
+  };
+
+  document.getElementById('btnResetDriveSusp').onclick = () => {
+    resetPhysSectionPaths(
+      [
+        'drivetrain.globalCornerGrip',
+        'drivetrain.rwdOversteerMult',
+        'drivetrain.awdFrontPullGain',
+        'drivetrain.mrInertiaMult',
+        'drivetrain.yawDampBase',
+        'drivetrain.driftScrubScale',
+        'suspension.gravityMult',
+        'suspension.springMult',
+        'suspension.bumpLaunchMult',
+        'suspension.dampMult'
+      ],
+      '구동계 · 섀시 · 서스펜션'
+    );
+  };
+
+  document.getElementById('btnResetAdvDrift').onclick = (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    resetPhysSectionPaths(
+      [
+        'steering.uniformRateLow',
+        'steering.uniformRateHigh',
+        'steering.maxSteerHighDeg',
+        'steering.driftMaxLockDeg',
+        'drift.neutralAlignRatio',
+        'drift.counterLeadYaw',
+        'drift.torqueVectorAuth',
+        'drift.oppWhipDamp'
+      ],
+      '조향·드리프트 고급 세부 파라미터'
+    );
   };
 
   document.getElementById('btnResetCarPhys').onclick = () => {
