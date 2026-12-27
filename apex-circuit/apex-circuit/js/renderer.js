@@ -2507,24 +2507,26 @@
 
     // Shared Headlight Geometry Specs (used BOTH for physically carving pockets in bodyGeo AND building 3D optics!)
     const hlSpecMap = {
-      gt3:      { shape: 'oval',  xIn: 0.22, xOut: 0.395, yBot: 0.42, yTop: 0.55, riseOut: 0.024 },
-      exige:    { shape: 'oval',  xIn: 0.23, xOut: 0.395, yBot: 0.40, yTop: 0.52, riseOut: 0.024 },
-      huracan:  { shape: 'wedge', xIn: 0.17, xOut: 0.390, yBot: 0.36, yTop: 0.47, riseOut: 0.026 },
-      hellcat:  { shape: 'rect',  xIn: 0.15, xOut: 0.400, yBot: 0.47, yTop: 0.60, riseOut: 0.000 },
-      boss_v8:  { shape: 'rect',  xIn: 0.16, xOut: 0.400, yBot: 0.47, yTop: 0.60, riseOut: 0.010 },
-      m4:       { shape: 'wedge', xIn: 0.18, xOut: 0.400, yBot: 0.43, yTop: 0.55, riseOut: 0.018 },
-      a45:      { shape: 'wedge', xIn: 0.185, xOut: 0.405, yBot: 0.44, yTop: 0.545, riseOut: 0.022 },
-      wrx:      { shape: 'va_hawk',   xIn: 0.160, xOut: 0.415, yBot: 0.440, yTop: 0.544, riseOut: 0.048 },
-      gtr:      { shape: 'wedge', xIn: 0.18, xOut: 0.400, yBot: 0.43, yTop: 0.56, riseOut: 0.024 },
-      rx7:      { shape: 'cat',   xIn: 0.18, xOut: 0.395, yBot: 0.41, yTop: 0.53, riseOut: 0.016 },
-      avante_n: { shape: 'cn7_razor', xIn: 0.135, xOut: 0.422, yBot: 0.456, yTop: 0.530, riseOut: 0.052 },
-      mx5:      { shape: 'nd_dagger', xIn: 0.160, xOut: 0.415, yBot: 0.416, yTop: 0.502, riseOut: 0.044 },
-      gt86:     { shape: 'zn6_hawk',  xIn: 0.158, xOut: 0.415, yBot: 0.412, yTop: 0.514, riseOut: 0.054 },
-      s2k:      { shape: 's2k_spear', xIn: 0.160, xOut: 0.416, yBot: 0.416, yTop: 0.506, riseOut: 0.048 },
-      ioniq6n:  { shape: 'slit',  xIn: 0.145, xOut: 0.410, yBot: 0.468, yTop: 0.520, riseOut: 0.020 }
+      gt3:      { shape: 'oval',       xIn: 0.22,  xOut: 0.395, yBot: 0.42,  yTop: 0.55,  riseOut: 0.024 },
+      exige:    { shape: 'exige_s3',   xIn: 0.205, xOut: 0.408, yBot: 0.398, yTop: 0.512, riseOut: 0.056 },
+      huracan:  { shape: 'wedge',      xIn: 0.17,  xOut: 0.390, yBot: 0.36,  yTop: 0.47,  riseOut: 0.026 },
+      hellcat:  { shape: 'rect',       xIn: 0.15,  xOut: 0.400, yBot: 0.47,  yTop: 0.60,  riseOut: 0.000 },
+      boss_v8:  { shape: 'boss_s197',  xIn: 0.155, xOut: 0.408, yBot: 0.466, yTop: 0.588, riseOut: 0.014 },
+      m4:       { shape: 'bmw_f90',    xIn: 0.162, xOut: 0.414, yBot: 0.432, yTop: 0.530, riseOut: 0.032 },
+      a45:      { shape: 'w177_shark', xIn: 0.180, xOut: 0.418, yBot: 0.440, yTop: 0.534, riseOut: 0.044 },
+      wrx:      { shape: 'va_hawk',    xIn: 0.160, xOut: 0.415, yBot: 0.440, yTop: 0.544, riseOut: 0.048 },
+      gtr:      { shape: 'wedge',      xIn: 0.18,  xOut: 0.400, yBot: 0.43,  yTop: 0.56,  riseOut: 0.024 },
+      rx7:      { shape: 'fd3s_sleek', xIn: 0.168, xOut: 0.412, yBot: 0.412, yTop: 0.494, riseOut: 0.036 },
+      avante_n: { shape: 'cn7_razor',  xIn: 0.135, xOut: 0.422, yBot: 0.456, yTop: 0.530, riseOut: 0.052 },
+      mx5:      { shape: 'nd_dagger',  xIn: 0.160, xOut: 0.415, yBot: 0.416, yTop: 0.502, riseOut: 0.044 },
+      gt86:     { shape: 'zn6_hawk',   xIn: 0.158, xOut: 0.415, yBot: 0.412, yTop: 0.514, riseOut: 0.054 },
+      s2k:      { shape: 's2k_spear',  xIn: 0.160, xOut: 0.416, yBot: 0.416, yTop: 0.506, riseOut: 0.048 },
+      ioniq6n:  { shape: 'slit',       xIn: 0.145, xOut: 0.410, yBot: 0.468, yTop: 0.520, riseOut: 0.020 }
     };
     const hs = hlSpecMap[id] || hlSpecMap.gtr;
     const isStdSharpHl = id === 'mx5' || id === 'gt86' || id === 's2k' || id === 'wrx' || id === 'avante_n';
+    const isPerfSharpHl = id === 'rx7' || id === 'exige' || id === 'boss_v8' || id === 'm4' || id === 'a45';
+    const isSharpHl = isStdSharpHl || isPerfSharpHl;
     const hlWidthMult = Math.max(0.45, Math.min(1.65, typeof style.hlWidth === 'number' && isFinite(style.hlWidth) ? style.hlWidth : 1.0));
     const hlHeightMult = Math.max(0.35, Math.min(1.85, typeof style.hlHeight === 'number' && isFinite(style.hlHeight) ? style.hlHeight : 1.0));
     const hlThickMult = Math.max(0.30, Math.min(1.65, typeof style.hlThickness === 'number' && isFinite(style.hlThickness) ? style.hlThickness : 1.0));
@@ -2544,7 +2546,21 @@
     const isHlDefaultY = Math.abs(hlHeightMult - 1.0) < 0.001 && Math.abs(hlPosYDelta) < 0.001;
     const hlBaseCenterY = (hs.yBot + hs.yTop) * 0.5 + hlYOff;
     const hlBaseHalfH = (hs.yTop - hs.yBot) * 0.5;
-    const minHlH = id === 'ioniq6n' ? 0.052 : id === 'avante_n' ? 0.068 : (id === 'mx5' || id === 's2k') ? 0.078 : isStdSharpHl ? 0.086 : 0.092;
+    const minHlH = id === 'ioniq6n'
+      ? 0.052
+      : (id === 'avante_n' || id === 'rx7')
+        ? 0.068
+        : (id === 'exige' || id === 'a45')
+          ? 0.072
+          : id === 'm4'
+            ? 0.074
+            : (id === 'mx5' || id === 's2k')
+              ? 0.078
+              : id === 'boss_v8'
+                ? 0.088
+                : isStdSharpHl
+                  ? 0.086
+                  : 0.092;
     const yBotAdj = isHlDefaultY
       ? Math.max(0.29, Math.min(hoodTopY - 0.12, hs.yBot + hlYOff))
       : Math.max(0.24, Math.min(hoodTopY - 0.05, hlBaseCenterY - Math.max(0.018, hlBaseHalfH * hlHeightMult)));
@@ -2595,6 +2611,42 @@
         const vLo = 0.34 + 0.30 * Math.pow(u, 1.65) - pocketDrop;
         const vHi = 0.78 + 0.18 * Math.pow(u, 0.85);
         return [Math.max(0.08, Math.min(vLo, vHi - 0.16)), Math.min(0.98, vHi)];
+      }
+      if (hs.shape === 'fd3s_sleek') {
+        // Low, razor-sleek FD3S fixed-kit wedge tapering crisply at inner & outer tips
+        const vLo = 0.22 * Math.pow(1 - u, 1.7) + 0.08 + 0.26 * Math.pow(u, 2.2);
+        const vHi = 0.76 + 0.20 * Math.sin(Math.min(1, u * 1.12) * Math.PI * 0.78);
+        return [Math.max(0.06, Math.min(vLo, vHi - 0.22)), Math.min(0.98, vHi)];
+      }
+      if (hs.shape === 'exige_s3') {
+        // Swept Series 3 Lotus almond-blade climbing aggressively toward front fender crest
+        const vLo = 0.20 * Math.pow(1 - u, 1.8) + 0.06 + 0.44 * Math.pow(u, 2.1);
+        const vHi = u < 0.76
+          ? 0.36 + 0.62 * Math.pow(u / 0.76, 0.76)
+          : 0.98 - 0.14 * Math.pow((u - 0.76) / 0.24, 1.4);
+        return [Math.max(0.05, Math.min(vLo, vHi - 0.18)), Math.min(0.98, vHi)];
+      }
+      if (hs.shape === 'boss_s197') {
+        // Deep-set rectangular 2013 Mustang fascia opening with subtle outer upper brow taper
+        const innerCut = 0.08 * Math.pow(Math.max(0, 0.22 - u) / 0.22, 1.6);
+        const outerCut = 0.10 * Math.pow(Math.max(0, u - 0.78) / 0.22, 1.6);
+        return [0.06 + innerCut * 0.5 + outerCut * 0.4, 0.94 - outerCut];
+      }
+      if (hs.shape === 'bmw_f90') {
+        // BMW F90/F-body: inner kidney-meeting bridge corner widening into sleek angular outer housing
+        const vLo = 0.18 * Math.pow(1 - u, 1.8) + 0.08 + 0.16 * Math.pow(u, 2.4);
+        const vHi = u < 0.22
+          ? 0.74 + (0.88 - 0.74) * (u / 0.22)
+          : 0.88 + 0.10 * Math.sin(((u - 0.22) / 0.78) * Math.PI * 0.72);
+        return [Math.max(0.06, Math.min(vLo, vHi - 0.24)), Math.min(0.98, vHi)];
+      }
+      if (hs.shape === 'w177_shark') {
+        // Mercedes-AMG W177 shark-nose downward-angled inner beak sweeping into wide sharp outer corner
+        const vLo = 0.30 * Math.pow(1 - u, 1.45) + 0.06 + 0.24 * Math.pow(u, 2.5);
+        const vHi = u < 0.68
+          ? 0.46 + 0.50 * Math.pow(u / 0.68, 0.72)
+          : 0.96 - 0.12 * Math.pow((u - 0.68) / 0.32, 1.3);
+        return [Math.max(0.05, Math.min(vLo, vHi - 0.18)), Math.min(0.98, vHi)];
       }
       if (hs.shape === 'oval') {
         const du = (u - 0.5) * 2;
@@ -5081,7 +5133,7 @@
       const hlBackAsset = ApexGP.FasciaAssets.getHeadlightBacking(id, hlTint);
       const hlCoverAsset = ApexGP.FasciaAssets.getHeadlightCoverFrit(id, hlTint);
       hlBackMat = new THREE.MeshStandardMaterial(
-        isStdSharpHl && hlBackAsset.emissiveMap
+        isSharpHl && hlBackAsset.emissiveMap
           ? {
               map: hlBackAsset.map,
               emissive: 0xffffff,
@@ -5151,7 +5203,7 @@
         return new THREE.Vector3(hit.x, hit.y, hit.z + (zOffset || 0) + lift);
       };
 
-      const segU = isStdSharpHl ? 18 : 14;
+      const segU = isSharpHl ? 18 : 14;
       const segV = 8;
       if (hasFascia && hlBackMat) {
         // Surface-mounted 3D dual-layer parallax headlight pod for ALL 13 cars (ZERO body carving, sealed outer skirt, real 3D optics!)
@@ -5160,14 +5212,14 @@
         bodyTilt.add(new THREE.Mesh(hlBackGeo, hlBackMat));
 
         if (!isGhost) {
-          // Layer 2: Watertight beveled gloss-black housing collar (-6mm buried in fender paint -> +16mm lens lip, slimmer flush for sharp Standard cars)
+          // Layer 2: Watertight beveled gloss-black housing collar (-6mm buried in fender paint -> +16mm lens lip, slimmer flush for sharp cars)
           const hlSkirtGeo = buildPerimeterSkirt(
             evalHlOuter,
             segU,
             segV,
-            isStdSharpHl ? -0.005 : -0.006,
-            isStdSharpHl ? 0.011 : 0.016,
-            isStdSharpHl ? 0.0028 : 0.0045
+            isSharpHl ? -0.005 : -0.006,
+            isSharpHl ? 0.011 : 0.016,
+            isSharpHl ? 0.0028 : 0.0045
           );
           bodyTilt.add(new THREE.Mesh(hlSkirtGeo, hlHousingMat));
 
@@ -5175,7 +5227,7 @@
             const sc = scale || 1.0;
             const pOuter = evalHlOuter(u, v, 0);
             const pod = new THREE.Group();
-            pod.position.set(pOuter.x, pOuter.y, pOuter.z + (isStdSharpHl ? 0.0065 : 0.009));
+            pod.position.set(pOuter.x, pOuter.y, pOuter.z + (isSharpHl ? 0.0065 : 0.009));
             pod.rotation.y = side * (0.08 + u * 0.10);
 
             const barrel = new THREE.Mesh(surfProjBarrelGeo, hollowIntake ? hlCavityMat : hlBarrelMat);
@@ -5225,7 +5277,7 @@
             bodyTilt.add(ring);
           };
 
-          // Layer 3: All 13 Real-Car 3D Headlight Optical Signatures (inside +3..+15.5mm behind domed cover!)
+          // Layer 3: All 15 Real-Car 3D Headlight Optical Signatures (inside +3..+15.5mm behind domed cover!)
           if (id === 'gtr') {
             addSurfProjector(0.28, 0.54, 0.64, false);
             addSurfProjector(0.52, 0.58, 0.68, false);
@@ -5239,17 +5291,21 @@
             ambBar.rotation.y = side * 0.22;
             bodyTilt.add(ambBar);
           } else if (id === 'm4') {
-            addSurfProjector(0.32, 0.54, 0.74, false);
-            addSurfProjector(0.70, 0.54, 0.78, false);
-            addSurfDrl([[0.13, 0.62], [0.17, 0.24], [0.46, 0.24], [0.50, 0.52]], 0.0046, 0.0042, hlDrlMat, 0.011);
-            addSurfDrl([[0.54, 0.54], [0.58, 0.24], [0.87, 0.26], [0.90, 0.66]], 0.0046, 0.0042, hlDrlMat, 0.011);
-            addSurfDrl([[0.42, 0.76], [0.64, 0.78]], 0.0040, 0.0036, hlLaserBlueMat, 0.010);
+            // BMW F90 / F-body Adaptive LED: dual projectors + centered flat-bottomed hexagonal Icon Corona DRLs + Laser blue accent + amber tick
+            addSurfProjector(0.34, 0.50, 0.60, false);
+            addSurfProjector(0.68, 0.50, 0.64, false);
+            addSurfDrl([[0.12, 0.56], [0.18, 0.25], [0.46, 0.25], [0.50, 0.54]], 0.0044, 0.0036, hlDrlMat, 0.0086);
+            addSurfDrl([[0.54, 0.54], [0.59, 0.25], [0.85, 0.27], [0.89, 0.60]], 0.0044, 0.0036, hlDrlMat, 0.0086);
+            addSurfDrl([[0.05, 0.68], [0.35, 0.72]], 0.0024, 0.0020, hlDrlMat, 0.0080);
+            addSurfDrl([[0.43, 0.77], [0.62, 0.79]], 0.0038, 0.0032, hlLaserBlueMat, 0.0086);
+            addSurfDrl([[0.89, 0.68], [0.95, 0.74]], 0.0034, 0.0028, amberLightMat, 0.0082);
           } else if (id === 'a45') {
-            // W177 A45 S: dual compact LED projectors + angular boomerang eyebrow DRL + crisp lower LED blade
-            addSurfProjector(0.40, 0.50, 0.68, false);
-            addSurfProjector(0.72, 0.50, 0.72, false);
-            addSurfDrl([[0.12, 0.30], [0.16, 0.75], [0.60, 0.78], [0.89, 0.62]], 0.0050, 0.0044, hlDrlMat, 0.011);
-            addSurfDrl([[0.22, 0.25], [0.76, 0.28]], 0.0040, 0.0036, hlDrlMat, 0.011);
+            // W177 A45 S: dual compact Multibeam projectors + sharp inverted-boomerang torch brow DRL + slim lower blade + amber tick
+            addSurfProjector(0.42, 0.46, 0.58, false);
+            addSurfProjector(0.70, 0.50, 0.62, false);
+            addSurfDrl([[0.08, 0.36], [0.18, 0.74], [0.64, 0.82], [0.92, 0.72]], 0.0048, 0.0038, hlDrlMat, 0.0088);
+            addSurfDrl([[0.22, 0.24], [0.74, 0.28]], 0.0030, 0.0026, hlDrlMat, 0.0082);
+            addSurfDrl([[0.86, 0.46], [0.94, 0.62]], 0.0034, 0.0028, amberLightMat, 0.0082);
           } else if (id === 'gt3') {
             addSurfProjector(0.50, 0.50, 0.90, false);
             addSurfHaloRing(0.50, 0.50, 0.044, 0.0036, hlChromeMat, 1.15, 0.88);
@@ -5286,9 +5342,10 @@
             addSurfHaloRing(0.28, 0.50, 0.032, 0.0044, ringMatInner, 1.0, 0.92);
             addSurfHaloRing(0.72, 0.50, 0.034, 0.0044, hlDrlMat, 1.0, 0.92);
           } else if (id === 'boss_v8') {
-            addSurfProjector(0.72, 0.52, 0.86, false);
-            [0.15, 0.28, 0.41].forEach((gu) => {
-              addSurfDrl([[gu, 0.24], [gu + 0.05, 0.76]], 0.0052, 0.0044, hlDrlMat, 0.011);
+            // 2013 Mustang Boss 302 (S197 FL): large outer HID projector + 2 slanted LED accent bars (inner fluted amber reflector kept clean on backing texture)
+            addSurfProjector(0.68, 0.50, 0.80, false);
+            [0.27, 0.40].forEach((gu) => {
+              addSurfDrl([[gu, 0.24], [gu + 0.05, 0.76]], 0.0052, 0.0042, hlDrlMat, 0.0088);
             });
           } else if (id === 'avante_n') {
             // CN7 FL: compact smoked dual-LED projectors + razor-thin upper DRL brow + dark-chrome separator + outer amber tick
@@ -5334,13 +5391,17 @@
             );
             addSurfDrl([[0.84, 0.44], [0.92, 0.68]], 0.0040, 0.0034, amberLightMat, 0.008);
           } else if (id === 'rx7') {
-            addSurfProjector(0.32, 0.48, 0.74, false);
-            addSurfProjector(0.68, 0.50, 0.78, false);
-            addSurfDrl([[0.14, 0.76], [0.50, 0.78], [0.86, 0.74]], 0.0044, 0.0038, hlDrlMat, 0.011);
+            // FD3S 99-Spec / sleek fixed-kit: twin recessed projectors + slim upper brow + outer amber tick
+            addSurfProjector(0.33, 0.48, 0.60, false);
+            addSurfProjector(0.67, 0.50, 0.64, false);
+            addSurfDrl([[0.10, 0.76], [0.50, 0.80], [0.88, 0.76]], 0.0040, 0.0032, hlDrlMat, 0.0085);
+            addSurfDrl([[0.85, 0.44], [0.93, 0.62]], 0.0034, 0.0028, amberLightMat, 0.0082);
           } else if (id === 'exige') {
-            addSurfProjector(0.42, 0.58, 0.70, false);
-            addSurfProjector(0.65, 0.42, 0.72, false);
-            addSurfDrl([[0.18, 0.26], [0.50, 0.22], [0.82, 0.36]], 0.0046, 0.0040, hlDrlMat, 0.011);
+            // Lotus Exige S V6 Series 3: staggered twin projectors + swept S3 DRL strip + chrome diagonal crease
+            addSurfProjector(0.38, 0.42, 0.56, false);
+            addSurfProjector(0.66, 0.58, 0.60, false);
+            addSurfDrl([[0.08, 0.26], [0.42, 0.22], [0.76, 0.38], [0.92, 0.68]], 0.0044, 0.0036, hlDrlMat, 0.0088);
+            addSurfDrl([[0.18, 0.54], [0.54, 0.78]], 0.0022, 0.0018, hlChromeMat, 0.0072);
           } else if (id === 'mx5') {
             // ND Miata: single sharp Bi-LED central projector + sleek curved lower-outer DRL fang swoosh + outer amber turn jewel
             addSurfProjector(0.52, 0.50, 0.66, false);
@@ -5362,14 +5423,14 @@
           }
         }
 
-        // Layer 4: Outer curved clearcoat polycarbonate lens cover (flush sleek dome for sharp Standard headlights)
+        // Layer 4: Outer curved clearcoat polycarbonate lens cover (flush sleek dome for sharp headlights)
         if (!lowSpec) {
           const hlCoverGeo = buildParametricSurface(
             segU,
             segV,
             (u, v) => {
-              const dome = (isStdSharpHl ? 0.0065 : 0.011) * Math.sin(u * Math.PI) * Math.sin(v * Math.PI);
-              return evalHlOuter(u, v, (isStdSharpHl ? 0.011 : 0.016) + dome);
+              const dome = (isSharpHl ? 0.0065 : 0.011) * Math.sin(u * Math.PI) * Math.sin(v * Math.PI);
+              return evalHlOuter(u, v, (isSharpHl ? 0.011 : 0.016) + dome);
             },
             side < 0
           );
@@ -5528,57 +5589,65 @@
     const showDiffuser = diffWScale > 0.05;
     const isI6nDiff = id === 'ioniq6n';
     const isStdCustomDiff = id === 'mx5' || id === 'gt86' || id === 's2k' || id === 'wrx' || id === 'avante_n';
+    const isPerfCustomDiff = id === 'rx7' || id === 'exige' || id === 'boss_v8' || id === 'm4' || id === 'a45';
+    const isCustomDiff = isStdCustomDiff || isPerfCustomDiff;
     const i6RearHalfW = isI6nDiff
       ? Math.min(wid * 0.43, sampleGeoHalfW(bodyGeo, rearValenceZ + 0.18, 0.18, 0.36) + 0.008)
       : 0;
     const stdDiffWMult = id === 'mx5' ? 0.72 : id === 's2k' ? 0.78 : id === 'gt86' ? 0.81 : id === 'wrx' ? 0.81 : id === 'avante_n' ? 0.83 : 0.78;
     const stdDiffHMult = id === 'mx5' ? 0.105 : id === 's2k' ? 0.118 : id === 'gt86' ? 0.125 : id === 'wrx' ? 0.140 : id === 'avante_n' ? 0.138 : 0.12;
     const stdDiffDMult = id === 'mx5' ? 0.19 : id === 's2k' ? 0.22 : id === 'gt86' ? 0.25 : id === 'wrx' ? 0.31 : id === 'avante_n' ? 0.28 : 0.24;
+    const perfDiffWMult = id === 'rx7' ? 0.84 : id === 'exige' ? 0.87 : id === 'boss_v8' ? 0.89 : id === 'm4' ? 0.87 : id === 'a45' ? 0.88 : 0.86;
+    const perfDiffHMult = id === 'rx7' ? 0.125 : id === 'exige' ? 0.160 : id === 'boss_v8' ? 0.145 : id === 'm4' ? 0.145 : id === 'a45' ? 0.145 : 0.145;
+    const perfDiffDMult = id === 'rx7' ? 0.30 : id === 'exige' ? 0.36 : id === 'boss_v8' ? 0.28 : id === 'm4' ? 0.30 : id === 'a45' ? 0.29 : 0.30;
     const diffWRaw = isI6nDiff
       ? i6RearHalfW * 1.88 * Math.max(0.35, diffWScale)
-      : wid * (isStandard ? stdDiffWMult : isExtreme ? 0.90 : 0.86) * Math.max(0.35, diffWScale);
+      : wid * (isStandard ? stdDiffWMult : isPerfCustomDiff ? perfDiffWMult : isExtreme ? 0.90 : 0.86) * Math.max(0.35, diffWScale);
     const diffW = trunkTaperMult > 1.75
       ? Math.min(diffWRaw, Math.max(wid * 0.34, rearFasciaMaxX * 1.84))
       : diffWRaw;
     const diffH = isI6nDiff
       ? 0.115 * diffHScale
-      : (isStandard ? stdDiffHMult : isExtreme ? 0.17 : 0.145) * diffHScale;
+      : (isStandard ? stdDiffHMult : isPerfCustomDiff ? perfDiffHMult : isExtreme ? 0.17 : 0.145) * diffHScale;
     const diffD = isI6nDiff
       ? 0.16 * diffDScale
-      : (isExtreme ? 0.38 : isStandard ? stdDiffDMult : 0.30) * diffDScale;
+      : (isExtreme ? 0.38 : isStandard ? stdDiffDMult : isPerfCustomDiff ? perfDiffDMult : 0.30) * diffDScale;
     const diffCenterY = isI6nDiff
       ? 0.215 + Math.min(0.05, (diffH - 0.115) * 0.28)
       : 0.20 + Math.min(0.06, (diffH - 0.12) * 0.28);
 
     const diffColOpt = style.diffuserColor || '#151922';
+    const diffMetal = (id === 'avante_n' || id === 'a45') ? 0.22 : id === 'm4' ? 0.24 : id === 'exige' ? 0.28 : (id === 'wrx' || id === 'boss_v8') ? 0.14 : 0.26;
+    const diffRough = id === 'a45' ? 0.26 : id === 'avante_n' ? 0.18 : id === 'm4' ? 0.34 : id === 'rx7' ? 0.38 : id === 'exige' ? 0.40 : id === 'wrx' ? 0.56 : id === 'boss_v8' ? 0.64 : 0.36;
+    const diffEnv = id === 'avante_n' ? 1.55 : isPerfCustomDiff ? 0.92 : 1.25;
     const diffuserMat = isGhost
       ? bodyMat
       : diffColOpt === 'body'
         ? bodyMat
         : new THREE.MeshStandardMaterial({
             color: diffColOpt,
-            metalness: id === 'avante_n' ? 0.28 : id === 'wrx' ? 0.22 : 0.36,
-            roughness: id === 'avante_n' ? 0.18 : id === 'wrx' ? 0.56 : 0.36,
-            envMapIntensity: id === 'avante_n' ? 1.55 : 1.25
+            metalness: diffMetal,
+            roughness: diffRough,
+            envMapIntensity: diffEnv
           });
 
     if (!isGhost && showDiffuser) {
       const diffRearZBase = rearValenceZ - (isI6nDiff ? 0.0 : 0.028 * Math.min(1.2, diffDScale));
-      const diffGunmetalMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.28, envMapIntensity: 1.35 });
+      const diffGunmetalMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.55, roughness: 0.36, envMapIntensity: 1.0 });
       const diffNRedMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, metalness: 0.28, roughness: 0.26, emissive: 0x7f1d1d, emissiveIntensity: 0.14 });
       const diffRevMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xe2e8f0, emissiveIntensity: 0.55, roughness: 0.16 });
 
       // 1) Recessed diffuser tunnel tray anchored into rear lower bumper (custom diffuserColor!)
       const diffTray = new THREE.Mesh(new THREE.BoxGeometry(diffW, diffH, diffD), diffuserMat);
       diffTray.position.set(0, diffCenterY, isI6nDiff ? rearValenceZ + diffD * 0.56 : rearValenceZ + diffD * 0.38);
-      diffTray.rotation.x = isI6nDiff ? 0.06 : id === 'mx5' ? 0.08 : id === 'wrx' ? 0.16 : 0.12;
+      diffTray.rotation.x = isI6nDiff ? 0.06 : id === 'mx5' ? 0.08 : id === 'wrx' ? 0.16 : id === 'exige' ? 0.18 : id === 'boss_v8' ? 0.10 : 0.12;
       bodyTilt.add(diffTray);
 
       // 2) Upper sculpted surround trim bar framing the diffuser opening & exhaust ports
       const diffArch = new THREE.Mesh(
         new THREE.BoxGeometry(
-          isI6nDiff ? diffW + 0.012 : diffW + (isStdCustomDiff ? 0.018 : 0.055) * Math.min(1.1, diffWScale),
-          isI6nDiff ? 0.026 * Math.min(1.25, diffHScale) : (id === 'mx5' ? 0.022 : id === 's2k' ? 0.028 : 0.036) * Math.min(1.25, diffHScale),
+          isI6nDiff ? diffW + 0.012 : diffW + (isCustomDiff ? 0.018 : 0.055) * Math.min(1.1, diffWScale),
+          isI6nDiff ? 0.026 * Math.min(1.25, diffHScale) : (id === 'mx5' ? 0.022 : id === 's2k' ? 0.028 : id === 'exige' ? 0.032 : 0.036) * Math.min(1.25, diffHScale),
           isI6nDiff ? 0.045 * Math.min(1.2, diffDScale) : (id === 'mx5' ? 0.08 : 0.12) * Math.min(1.2, diffDScale)
         ),
         diffuserMat
@@ -5601,16 +5670,41 @@
                   ? [-0.25, -0.085, 0.085, 0.25]
                   : id === 'avante_n'
                     ? [-0.26, -0.095, 0.095, 0.26]
-                    : isStandard
-                      ? [-0.18, 0.18]
-                      : [-0.32, -0.12, 0.12, 0.32];
-      const finW = isI6nDiff ? 0.018 : id === 'mx5' ? 0.016 : id === 'wrx' ? 0.024 : id === 'avante_n' ? 0.022 : 0.026;
+                    : id === 'rx7'
+                      ? [-0.21, -0.075, 0.075, 0.21]
+                      : id === 'exige'
+                        ? [-0.35, -0.22, -0.115, 0.115, 0.22, 0.35]
+                        : id === 'boss_v8'
+                          ? [-0.18, -0.06, 0.06, 0.18]
+                          : id === 'm4'
+                            ? [-0.19, -0.07, 0.07, 0.19]
+                            : id === 'a45'
+                              ? [-0.185, -0.062, 0.062, 0.185]
+                              : isStandard
+                                ? [-0.18, 0.18]
+                                : [-0.32, -0.12, 0.12, 0.32];
+      const finW = isI6nDiff
+        ? 0.018
+        : id === 'mx5'
+          ? 0.016
+          : id === 'exige'
+            ? 0.018
+            : id === 'rx7'
+              ? 0.020
+              : (id === 'avante_n' || id === 'm4')
+                ? 0.022
+                : (id === 'wrx' || id === 'a45')
+                  ? 0.024
+                  : id === 'boss_v8'
+                    ? 0.028
+                    : 0.026;
       const finH = isI6nDiff
         ? 0.098 * diffHScale
-        : (isExtreme ? 0.17 : id === 'mx5' ? 0.072 : id === 's2k' ? 0.088 : id === 'gt86' ? 0.108 : id === 'wrx' ? 0.142 : id === 'avante_n' ? 0.132 : isStandard ? 0.105 : 0.14) * diffHScale;
+        : (isExtreme ? 0.17 : id === 'mx5' ? 0.072 : id === 's2k' ? 0.088 : id === 'gt86' ? 0.108 : id === 'rx7' ? 0.118 : id === 'boss_v8' ? 0.125 : id === 'avante_n' ? 0.132 : id === 'm4' ? 0.135 : id === 'a45' ? 0.140 : id === 'wrx' ? 0.142 : id === 'exige' ? 0.155 : isStandard ? 0.105 : 0.14) * diffHScale;
       const finD = isI6nDiff
         ? 0.115 * diffDScale
-        : (isExtreme ? 0.36 : id === 'mx5' ? 0.14 : id === 's2k' ? 0.18 : id === 'gt86' ? 0.23 : id === 'wrx' ? 0.30 : id === 'avante_n' ? 0.27 : isStandard ? 0.22 : 0.30) * diffDScale;
+        : (isExtreme ? 0.36 : id === 'mx5' ? 0.14 : id === 's2k' ? 0.18 : id === 'gt86' ? 0.23 : id === 'boss_v8' ? 0.24 : (id === 'avante_n' || id === 'a45') ? 0.27 : id === 'm4' ? 0.28 : id === 'rx7' ? 0.29 : id === 'wrx' ? 0.30 : id === 'exige' ? 0.34 : isStandard ? 0.22 : 0.30) * diffDScale;
+      const finRotX = isI6nDiff ? 0.10 : id === 'exige' ? 0.28 : id === 'wrx' ? 0.26 : (id === 'avante_n' || id === 'm4' || id === 'a45') ? 0.22 : id === 'boss_v8' ? 0.16 : 0.20;
       finFracs.forEach((frac) => {
         const fin = new THREE.Mesh(new THREE.BoxGeometry(finW, finH, finD), diffuserMat);
         const finTaperRatio = diffWRaw > 0.01 ? diffW / diffWRaw : 1.0;
@@ -5618,8 +5712,8 @@
         const finXNorm = Math.min(1.0, Math.abs(finX) / Math.max(0.4, wid * 0.455));
         const finSweepOff = trunkTaperMult > 1.75 ? evalTailSweepZ(finXNorm) * 0.72 : 0.0;
         const finZ = (isI6nDiff ? rearValenceZ + finD * 0.50 - 0.015 * diffDScale : rearValenceZ + finD * 0.28 - 0.03 * diffDScale) + finSweepOff;
-        fin.position.set(finX, diffCenterY - (isI6nDiff ? 0.008 : id === 'wrx' ? 0.002 : 0.005), finZ);
-        fin.rotation.x = isI6nDiff ? 0.10 : id === 'wrx' ? 0.26 : id === 'avante_n' ? 0.22 : 0.20;
+        fin.position.set(finX, diffCenterY - (isI6nDiff ? 0.008 : (id === 'wrx' || id === 'exige') ? 0.002 : 0.005), finZ);
+        fin.rotation.x = finRotX;
         bodyTilt.add(fin);
       });
 
@@ -5689,29 +5783,114 @@
         }
       }
 
-      // 5) Left & right rear bumper corner aero spats (tucked flush inside bumper edge on Standard cars!)
+      // 4B) Per-Car Performance Class Signature Rear Diffuser Details
+      if (isPerfCustomDiff) {
+        const faceZ = Math.min(rearValenceZ - 0.014, diffRearZBase);
+        const reflMat = new THREE.MeshStandardMaterial({
+          color: 0xdc2626,
+          emissive: 0x991b1b,
+          emissiveIntensity: 0.42,
+          roughness: 0.22,
+          metalness: 0.15
+        });
+        if (id === 'rx7') {
+          // FD3S RX-7 RE-Spec: central carbon undertray splitter blade + angled vortex endplates + compact low JDM rain light
+          const rxBlade = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.66, 0.016 * Math.min(1.25, diffHScale), 0.064 * Math.min(1.2, diffDScale)), diffuserMat);
+          rxBlade.position.set(0, diffCenterY - diffH * 0.42, faceZ - 0.004);
+          bodyTilt.add(rxBlade);
+          [-1, 1].forEach((side) => {
+            const vGen = new THREE.Mesh(new THREE.BoxGeometry(0.022, diffH * 0.86, 0.072 * Math.min(1.2, diffDScale)), diffuserMat);
+            vGen.position.set(side * (diffW * 0.44), diffCenterY - 0.004, faceZ + 0.010);
+            vGen.rotation.y = side * -0.18;
+            bodyTilt.add(vGen);
+          });
+          const rxRainBox = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.036 * Math.min(1.2, diffHScale), 0.034), diffuserMat);
+          rxRainBox.position.set(0, diffCenterY - diffH * 0.12, faceZ - 0.002);
+          const rxRainLed = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.018 * Math.min(1.2, diffHScale), 0.018), brakeLightMat);
+          rxRainLed.position.set(0, diffCenterY - diffH * 0.12, faceZ - 0.016);
+          bodyTilt.add(rxRainBox, rxRainLed);
+        } else if (id === 'exige') {
+          // Lotus Exige S V6: full-width lower aero floor splitter + brushed aluminum center exhaust tunnel walls + heatshield brow
+          const exFloor = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.96, 0.018 * Math.min(1.25, diffHScale), 0.078 * Math.min(1.2, diffDScale)), diffuserMat);
+          exFloor.position.set(0, diffCenterY - diffH * 0.46, faceZ - 0.006);
+          const exVentTrim = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.92, 0.014, 0.026), diffGunmetalMat);
+          exVentTrim.position.set(0, diffCenterY + diffH * 0.56, faceZ + 0.004);
+          const exBrow = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.016, 0.056 * Math.min(1.2, diffDScale)), diffGunmetalMat);
+          exBrow.position.set(0, diffCenterY + diffH * 0.34, faceZ + 0.002);
+          [-0.185, 0.185].forEach((tx) => {
+            const tWall = new THREE.Mesh(new THREE.BoxGeometry(0.016, diffH * 0.78, 0.095 * Math.min(1.2, diffDScale)), diffGunmetalMat);
+            tWall.position.set(tx, diffCenterY - 0.004, faceZ + 0.014);
+            bodyTilt.add(tWall);
+          });
+          bodyTilt.add(exFloor, exVentTrim, exBrow);
+        } else if (id === 'boss_v8') {
+          // 2013 Mustang Boss 302: wide muscular matte-black valance lip + recessed center apron + outboard exhaust arch walls
+          const bLip = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.96, 0.024 * Math.min(1.25, diffHScale), 0.062 * Math.min(1.2, diffDScale)), diffuserMat);
+          bLip.position.set(0, diffCenterY - diffH * 0.42, faceZ + 0.008);
+          const bApron = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.46, diffH * 0.62, 0.030), diffuserMat);
+          bApron.position.set(0, diffCenterY + 0.006, faceZ + 0.018);
+          [-1, 1].forEach((side) => {
+            const bWall = new THREE.Mesh(new THREE.BoxGeometry(0.028, diffH * 0.88, 0.068 * Math.min(1.2, diffDScale)), diffuserMat);
+            bWall.position.set(side * (diffW * 0.46), diffCenterY + 0.002, faceZ + 0.010);
+            bodyTilt.add(bWall);
+          });
+          bodyTilt.add(bLip, bApron);
+        } else if (id === 'm4') {
+          // BMW F90 / F-body M4: stepped trapezoidal central carbon bridge + quad-bay arch frames + flush red bumper reflectors
+          const mBridge = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.56, 0.020 * Math.min(1.25, diffHScale), 0.056 * Math.min(1.2, diffDScale)), diffuserMat);
+          mBridge.position.set(0, diffCenterY - diffH * 0.42, faceZ - 0.005);
+          const mUpperBar = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.58, 0.014, 0.026), diffGunmetalMat);
+          mUpperBar.position.set(0, diffCenterY + diffH * 0.52, faceZ + 0.002);
+          const reflY = diffCenterY + diffH * 0.66 + 0.042;
+          [-1, 1].forEach((side) => {
+            const bayArch = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.25, 0.020, 0.044 * Math.min(1.2, diffDScale)), diffuserMat);
+            bayArch.position.set(side * (diffW * 0.34), diffCenterY + diffH * 0.42, faceZ + 0.006);
+            const rPt = projectPointOntoRear(side * (diffW * 0.40), reflY);
+            const refl = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.015, 0.010), reflMat);
+            refl.position.set(rPt.x, reflY, rPt.z - 0.006);
+            bodyTilt.add(bayArch, refl);
+          });
+          bodyTilt.add(mBridge, mUpperBar);
+        } else if (id === 'a45') {
+          // Mercedes-AMG W177 A45 S: gloss-black center spoiler blade + dark-titanium upper trim bar + outboard aero-gill flics
+          const aBlade = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.56, 0.020 * Math.min(1.25, diffHScale), 0.058 * Math.min(1.2, diffDScale)), diffuserMat);
+          aBlade.position.set(0, diffCenterY - diffH * 0.44, faceZ - 0.006);
+          const aTrim = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.94, 0.013, 0.024), diffGunmetalMat);
+          aTrim.position.set(0, diffCenterY + diffH * 0.52, faceZ + 0.002);
+          [-1, 1].forEach((side) => {
+            const gill = new THREE.Mesh(new THREE.BoxGeometry(0.020, diffH * 0.92, 0.048 * Math.min(1.2, diffDScale)), diffuserMat);
+            gill.position.set(side * (diffW * 0.48), diffCenterY + 0.018, faceZ + 0.008);
+            const gillSub = new THREE.Mesh(new THREE.BoxGeometry(0.012, diffH * 0.64, 0.036 * Math.min(1.2, diffDScale)), diffuserMat);
+            gillSub.position.set(side * (diffW * 0.455), diffCenterY + 0.028, faceZ + 0.010);
+            bodyTilt.add(gill, gillSub);
+          });
+          bodyTilt.add(aBlade, aTrim);
+        }
+      }
+
+      // 5) Left & right rear bumper corner aero spats (tucked flush inside bumper edge on Standard & Performance cars!)
       const spatW = isI6nDiff
         ? 0.048 * Math.min(1.2, Math.max(0.65, diffWScale))
-        : (isStdCustomDiff ? 0.068 : 0.11) * Math.min(1.15, Math.max(0.65, diffWScale));
+        : (isCustomDiff ? 0.068 : 0.11) * Math.min(1.15, Math.max(0.65, diffWScale));
       [-1, 1].forEach((side) => {
         const spat = new THREE.Mesh(
           new THREE.BoxGeometry(
             spatW,
-            isI6nDiff ? 0.095 * Math.min(1.35, diffHScale) : (isExtreme ? 0.13 : id === 'wrx' || id === 'avante_n' ? 0.12 : id === 'mx5' ? 0.078 : 0.095) * Math.min(1.35, diffHScale),
-            isI6nDiff ? 0.085 * Math.min(1.25, diffDScale) : (id === 'mx5' ? 0.14 : id === 'wrx' ? 0.24 : 0.20) * Math.min(1.25, diffDScale)
+            isI6nDiff ? 0.095 * Math.min(1.35, diffHScale) : (isExtreme ? 0.13 : (id === 'wrx' || id === 'avante_n' || id === 'm4' || id === 'a45') ? 0.12 : id === 'mx5' ? 0.078 : 0.095) * Math.min(1.35, diffHScale),
+            isI6nDiff ? 0.085 * Math.min(1.25, diffDScale) : (id === 'mx5' ? 0.14 : (id === 'wrx' || id === 'exige') ? 0.24 : 0.20) * Math.min(1.25, diffDScale)
           ),
-          diffColOpt === 'body' ? bodyMat : (id === 'avante_n' || id === 'wrx' || id === 'gt86' ? diffuserMat : isStandard && !style.diffuserColor ? bodyMat : diffuserMat)
+          diffColOpt === 'body' ? bodyMat : (id === 'avante_n' || id === 'wrx' || id === 'gt86' || isPerfCustomDiff ? diffuserMat : isStandard && !style.diffuserColor ? bodyMat : diffuserMat)
         );
         spat.position.set(
-          side * (isI6nDiff || isStdCustomDiff ? diffW * 0.5 - spatW * 0.42 : diffW * 0.5 + spatW * 0.36),
+          side * (isI6nDiff || isCustomDiff ? diffW * 0.5 - spatW * 0.42 : diffW * 0.5 + spatW * 0.36),
           diffCenterY,
           isI6nDiff ? rearValenceZ + 0.052 * Math.min(1.2, diffDScale) : rearValenceZ + 0.08
         );
         bodyTilt.add(spat);
       });
 
-      // 6) Motorsport F1-style center rear rain / fog light (non-Standard cars; Standard gt86/wrx/avante_n have bespoke center lamps above)
-      if (!isGhost && (id === 'gt3' || id === 'huracan' || id === 'exige' || id === 'gtr' || id === 'rx7' || id === 'a45')) {
+      // 6) Motorsport F1-style center rear rain / fog light (Extreme gt3/huracan/gtr only; Standard/Performance have bespoke rear lamps above)
+      if (!isGhost && (id === 'gt3' || id === 'huracan' || id === 'gtr')) {
         const diffTrayRearZ = rearValenceZ - diffD * 0.12;
         const diffArchRearZ = rearValenceZ + 0.015 - 0.06 * Math.min(1.2, diffDScale);
         const diffRearFaceZ = Math.min(diffTrayRearZ, diffArchRearZ);
@@ -7208,12 +7387,12 @@
           addCurvedRoofStripe(0.5 + (sx > 0 ? 0.17 : -0.17), 0.07, 0.04, 0.96, matteStripeMat);
         });
       } else if (id === 'm4') {
-        // BMW F82 M4: Wide horizontal double-kidney grilles between headlights (with vertical twin slats) + hood powerdome + M lip badge
-        const kYLo = Math.max(0.415, yBotAdj + 0.005);
-        const kYHi = Math.min(yTopAdj - 0.005, 0.545);
+        // BMW F90 / F-body M4: Wide horizontal double-slat kidney grilles meeting headlights flush + hood powerdome + M lip badge
+        const kYLo = Math.max(0.420, yBotAdj + 0.002);
+        const kYHi = Math.min(yTopAdj - 0.004, 0.532);
         [-1, 1].forEach((side) => {
-          const xA = side > 0 ? 0.020 : -wid * 0.155;
-          const xB = side > 0 ? wid * 0.155 : -0.020;
+          const xA = side > 0 ? 0.016 : -wid * 0.160;
+          const xB = side > 0 ? wid * 0.160 : -0.016;
           buildCurvedFrontIntake(xA, xB, kYLo, kYHi, 0.06, false, side > 0 ? 'kidney_r' : 'kidney_l');
         });
 

@@ -857,57 +857,113 @@
     b.height = H;
     const bctx = b.getContext('2d');
 
-    // Deep recessed dark-gray cavity behind vertical F82 double-spoke kidney slats
+    // Deep recessed dark-graphite cavity behind F90/F-body paired double-slat M kidneys
     const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0.0, '#090c12');
-    bg.addColorStop(0.45, '#19202b');
-    bg.addColorStop(1.0, '#0b0e15');
+    bg.addColorStop(0.0, '#070a0f');
+    bg.addColorStop(0.45, '#151b26');
+    bg.addColorStop(1.0, '#080b11');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
     bctx.fillStyle = '#000000';
     bctx.fillRect(0, 0, W, H);
 
-    // Classic BMW F82 M4 vertical double-spoke kidney slats (7 crisp vertical ribs)
-    const slatCount = 7;
-    const padX = 24;
-    const usableW = W - padX * 2;
-    const mColors = ['#38bdf8', '#1d4ed8', '#dc2626'];
-    for (let i = 0; i < slatCount; i++) {
-      const cx = padX + ((i + 0.5) / slatCount) * usableW;
-      const isMSlat = side > 0 && i >= slatCount - 3;
-      const mCol = isMSlat ? mColors[i - (slatCount - 3)] : null;
-
-      // Drop shadow
-      ctx.fillStyle = '#05070b';
-      ctx.fillRect(cx - 5, 10, 12, H - 20);
-
-      // Twin-bar vertical rib
-      const sg = ctx.createLinearGradient(cx - 5, 0, cx + 5, 0);
-      sg.addColorStop(0.0, mCol || '#526075');
-      sg.addColorStop(0.45, mCol || '#2b3545');
-      sg.addColorStop(1.0, '#121720');
-      ctx.fillStyle = sg;
-      ctx.fillRect(cx - 4.5, 10, 9, H - 20);
-
-      bctx.fillStyle = '#909090';
-      bctx.fillRect(cx - 4.5, 10, 9, H - 20);
+    // Subtle dark horizontal backing radiator core
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+    for (let y = 26; y < H - 20; y += 15) {
+      ctx.fillRect(16, y, W - 32, 3);
     }
 
-    // Beveled gloss-black & satin outer kidney surround ring
-    ctx.strokeStyle = '#0d121b';
-    ctx.lineWidth = 14;
-    roundedRectPath(ctx, 7, 7, W - 14, H - 14, 22);
+    // Authentic BMW F90 / F-body: 6 crisp paired double-bar vertical M slats
+    const pairCount = 6;
+    const padX = 28;
+    const usableW = W - padX * 2;
+    const mColors = ['#38bdf8', '#1d4ed8', '#dc2626'];
+    const drawKidneyPath = (tCtx, inset) => {
+      const x0 = inset;
+      const y0 = inset;
+      const x1 = W - inset;
+      const y1 = H - inset;
+      const innerLeft = side > 0;
+      tCtx.beginPath();
+      if (innerLeft) {
+        tCtx.moveTo(x0 + 28, y0);
+        tCtx.lineTo(x1 - 24, y0 + 2);
+        tCtx.quadraticCurveTo(x1, y0 + 4, x1, y0 + 30);
+        tCtx.lineTo(x1 - 4, y1 - 28);
+        tCtx.quadraticCurveTo(x1 - 8, y1, x1 - 36, y1);
+        tCtx.lineTo(x0 + 22, y1);
+        tCtx.quadraticCurveTo(x0, y1, x0, y1 - 24);
+        tCtx.lineTo(x0 + 4, y0 + 26);
+        tCtx.quadraticCurveTo(x0 + 6, y0, x0 + 28, y0);
+      } else {
+        tCtx.moveTo(x0 + 24, y0 + 2);
+        tCtx.lineTo(x1 - 28, y0);
+        tCtx.quadraticCurveTo(x1 - 6, y0, x1 - 4, y0 + 26);
+        tCtx.lineTo(x1, y1 - 24);
+        tCtx.quadraticCurveTo(x1, y1, x1 - 22, y1);
+        tCtx.lineTo(x0 + 36, y1);
+        tCtx.quadraticCurveTo(x0 + 8, y1, x0 + 4, y1 - 28);
+        tCtx.lineTo(x0, y0 + 30);
+        tCtx.quadraticCurveTo(x0, y0 + 4, x0 + 24, y0 + 2);
+      }
+      tCtx.closePath();
+    };
+
+    ctx.save();
+    drawKidneyPath(ctx, 10);
+    ctx.clip();
+
+    for (let i = 0; i < pairCount; i++) {
+      const cx = padX + ((i + 0.5) / pairCount) * usableW;
+      const isMSlat = side > 0 && i >= pairCount - 3;
+      const mCol = isMSlat ? mColors[i - (pairCount - 3)] : null;
+
+      // Recessed shadow gap between paired double-bars
+      ctx.fillStyle = '#030508';
+      ctx.fillRect(cx - 10, 8, 20, H - 16);
+
+      [-5.2, 5.2].forEach((off, bi) => {
+        const bx = cx + off;
+        const sg = ctx.createLinearGradient(bx - 3.2, 0, bx + 3.2, 0);
+        if (mCol) {
+          sg.addColorStop(0.0, mCol);
+          sg.addColorStop(0.55, mCol);
+          sg.addColorStop(1.0, '#111827');
+        } else {
+          sg.addColorStop(0.0, '#94a3b8');
+          sg.addColorStop(0.35, bi === 0 ? '#64748b' : '#475569');
+          sg.addColorStop(0.8, '#1e293b');
+          sg.addColorStop(1.0, '#0f172a');
+        }
+        ctx.fillStyle = sg;
+        ctx.fillRect(bx - 3.1, 8, 6.2, H - 16);
+
+        bctx.fillStyle = '#a8a8a8';
+        bctx.fillRect(bx - 3.1, 8, 6.2, H - 16);
+      });
+    }
+    ctx.restore();
+
+    // Bold beveled gloss-black F90 outer kidney surround + crisp satin edge highlight
+    ctx.strokeStyle = '#0a0e15';
+    ctx.lineWidth = 16;
+    drawKidneyPath(ctx, 8);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.36)';
+    ctx.strokeStyle = 'rgba(203, 213, 225, 0.42)';
     ctx.lineWidth = 2.5;
-    roundedRectPath(ctx, 13, 13, W - 26, H - 26, 17);
+    drawKidneyPath(ctx, 14);
     ctx.stroke();
 
-    bctx.strokeStyle = '#b0b0b0';
-    bctx.lineWidth = 12;
-    roundedRectPath(bctx, 6, 6, W - 12, H - 12, 22);
+    ctx.strokeStyle = '#1f2937';
+    ctx.lineWidth = 3;
+    drawKidneyPath(ctx, 4);
+    ctx.stroke();
+
+    bctx.strokeStyle = '#c8c8c8';
+    bctx.lineWidth = 14;
+    drawKidneyPath(bctx, 7);
     bctx.stroke();
 
     return {
@@ -2136,6 +2192,307 @@
     };
   }
 
+  function buildPerfSharpHeadlightBackingTexture(carId, tint) {
+    const isYellow = tint === 'yellow';
+    const isSmoke = tint === 'smoke';
+    const W = 512;
+    const H = 256;
+
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+
+    const e = document.createElement('canvas');
+    e.width = W;
+    e.height = H;
+    const ectx = e.getContext('2d');
+    ectx.fillStyle = '#000000';
+    ectx.fillRect(0, 0, W, H);
+
+    // Deep dark-graphite / piano-black optical housing base
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0.0, isSmoke ? '#020408' : '#04060a');
+    bg.addColorStop(0.46, isSmoke ? '#080c15' : '#0c121e');
+    bg.addColorStop(1.0, '#04060b');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const drlCol = isYellow ? '#fde047' : '#f0f9ff';
+    const drlGlow = isYellow ? 'rgba(250, 204, 21, 0.58)' : 'rgba(186, 230, 253, 0.58)';
+    const drlEmissive = isYellow ? 'rgba(250, 204, 21, 0.90)' : 'rgba(224, 242, 254, 0.88)';
+
+    const drawProjWell = (cx, cy, r, ringHi) => {
+      const pg = ctx.createRadialGradient(cx, cy, r * 0.14, cx, cy, r);
+      pg.addColorStop(0.0, '#020408');
+      pg.addColorStop(0.50, '#1e293b');
+      pg.addColorStop(0.74, isSmoke ? '#334155' : (ringHi || '#94a3b8'));
+      pg.addColorStop(0.88, '#1e293b');
+      pg.addColorStop(1.0, 'rgba(6, 8, 14, 0)');
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    };
+
+    if (carId === 'rx7') {
+      // FD3S RX-7 99-Spec / sleek fixed-kit: twin 90mm recessed round projector buckets + slim upper brow + outer amber tick
+      // Subtle woven carbon interior tray
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.28)';
+      for (let y = 12; y < H - 12; y += 12) {
+        for (let x = ((y / 12) % 2) * 10; x < W - 12; x += 20) {
+          ctx.fillRect(x, y, 10, 6);
+        }
+      }
+      drawProjWell(W * 0.33, H * 0.52, 54, '#94a3b8');
+      drawProjWell(W * 0.67, H * 0.50, 58, '#cbd5e1');
+
+      // Slim upper glowing brow channel
+      [
+        { target: ctx, lw: 18, col: drlGlow },
+        { target: ctx, lw: 8, col: drlCol },
+        { target: ectx, lw: 14, col: drlGlow },
+        { target: ectx, lw: 7, col: drlEmissive }
+      ].forEach(({ target, lw, col }) => {
+        target.strokeStyle = col;
+        target.lineWidth = lw;
+        target.lineCap = 'round';
+        target.beginPath();
+        target.moveTo(W * 0.08, H * 0.22);
+        target.quadraticCurveTo(W * 0.48, H * 0.16, W * 0.88, H * 0.22);
+        target.stroke();
+      });
+
+      // Outer amber corner strip
+      const ambG = ctx.createLinearGradient(W * 0.84, 0, W * 0.95, 0);
+      ambG.addColorStop(0.0, '#b45309');
+      ambG.addColorStop(0.6, '#f59e0b');
+      ambG.addColorStop(1.0, '#fbbf24');
+      ctx.fillStyle = ambG;
+      roundedRectPath(ctx, W * 0.84, H * 0.32, W * 0.11, H * 0.34, 5);
+      ctx.fill();
+      ectx.fillStyle = 'rgba(245, 158, 11, 0.28)';
+      roundedRectPath(ectx, W * 0.84, H * 0.32, W * 0.11, H * 0.34, 5);
+      ectx.fill();
+    } else if (carId === 'exige') {
+      // Lotus Exige S V6 Series 3: staggered twin projector wells + sweeping lower-to-outer LED DRL blade + outer amber dot
+      drawProjWell(W * 0.38, H * 0.58, 48, '#cbd5e1');
+      drawProjWell(W * 0.66, H * 0.42, 54, '#cbd5e1');
+
+      // Diagonal brushed internal shroud crease separating staggered optics
+      ctx.strokeStyle = isSmoke ? '#334155' : '#64748b';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.18, H * 0.46);
+      ctx.lineTo(W * 0.56, H * 0.22);
+      ctx.stroke();
+
+      // Sweeping lower-to-outer LED DRL channel
+      const traceS3Drl = (target) => {
+        target.beginPath();
+        target.moveTo(W * 0.08, H * 0.74);
+        target.quadraticCurveTo(W * 0.42, H * 0.80, W * 0.76, H * 0.62);
+        target.lineTo(W * 0.92, H * 0.32);
+      };
+      [
+        { target: ctx, lw: 20, col: drlGlow },
+        { target: ctx, lw: 9, col: drlCol },
+        { target: ectx, lw: 16, col: drlGlow },
+        { target: ectx, lw: 8, col: drlEmissive }
+      ].forEach(({ target, lw, col }) => {
+        target.strokeStyle = col;
+        target.lineWidth = lw;
+        target.lineCap = 'round';
+        target.lineJoin = 'round';
+        traceS3Drl(target);
+        target.stroke();
+      });
+
+      // Subtle outer amber marker dot
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(W * 0.86, H * 0.68, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ectx.fillStyle = 'rgba(245, 158, 11, 0.35)';
+      ectx.beginPath();
+      ectx.arc(W * 0.86, H * 0.68, 10, 0, Math.PI * 2);
+      ectx.fill();
+    } else if (carId === 'boss_v8') {
+      // 2013 Ford Mustang Boss 302 (S197 FL): large outer HID projector + 2 bold slanted LED accent bars + inner amber turn reflector
+      drawProjWell(W * 0.68, H * 0.50, 68, '#cbd5e1');
+
+      // Deep dark-chrome framing ribs around the inner twin LED accent blades
+      ctx.fillStyle = '#141c28';
+      roundedRectPath(ctx, W * 0.22, H * 0.16, W * 0.28, H * 0.68, 8);
+      ctx.fill();
+      ctx.strokeStyle = isSmoke ? '#334155' : '#64748b';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Two bold slanted glowing LED accent bars on inner side
+      [W * 0.29, W * 0.41].forEach((bx) => {
+        [
+          { target: ctx, lw: 24, col: drlGlow },
+          { target: ctx, lw: 12, col: drlCol },
+          { target: ectx, lw: 20, col: drlGlow },
+          { target: ectx, lw: 10, col: drlEmissive }
+        ].forEach(({ target, lw, col }) => {
+          target.strokeStyle = col;
+          target.lineWidth = lw;
+          target.lineCap = 'round';
+          target.beginPath();
+          target.moveTo(bx - 14, H * 0.76);
+          target.lineTo(bx + 14, H * 0.22);
+          target.stroke();
+        });
+      });
+
+      // Recessed inner-corner fluted amber turn-signal reflector
+      const ambG = ctx.createLinearGradient(W * 0.06, 0, W * 0.20, 0);
+      ambG.addColorStop(0.0, '#fbbf24');
+      ambG.addColorStop(0.55, '#f59e0b');
+      ambG.addColorStop(1.0, '#b45309');
+      ctx.fillStyle = ambG;
+      roundedRectPath(ctx, W * 0.06, H * 0.26, W * 0.14, H * 0.48, 6);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(120, 53, 15, 0.36)';
+      for (let rx = W * 0.08; rx < W * 0.19; rx += 9) {
+        ctx.fillRect(rx, H * 0.28, 3, H * 0.44);
+      }
+      ectx.fillStyle = 'rgba(245, 158, 11, 0.32)';
+      roundedRectPath(ectx, W * 0.06, H * 0.26, W * 0.14, H * 0.48, 6);
+      ectx.fill();
+    } else if (carId === 'm4') {
+      // BMW F90 / F-body Adaptive LED: gloss-black housing + twin hexagonal Icon Corona DRLs + BMW Laser blue brow + outer amber tick
+      drawProjWell(W * 0.34, H * 0.50, 48, '#94a3b8');
+      drawProjWell(W * 0.68, H * 0.48, 52, '#cbd5e1');
+
+      // Angled flat-bottom hexagonal open-top Icon Corona cups (left inner & right outer)
+      const traceCorona = (target, pts) => {
+        target.beginPath();
+        target.moveTo(pts[0][0], pts[0][1]);
+        for (let k = 1; k < pts.length; k++) target.lineTo(pts[k][0], pts[k][1]);
+      };
+      const innerCup = [
+        [W * 0.12, H * 0.44],
+        [W * 0.18, H * 0.75],
+        [W * 0.46, H * 0.75],
+        [W * 0.50, H * 0.46]
+      ];
+      const outerCup = [
+        [W * 0.54, H * 0.46],
+        [W * 0.59, H * 0.75],
+        [W * 0.85, H * 0.73],
+        [W * 0.89, H * 0.40]
+      ];
+      [innerCup, outerCup].forEach((cup) => {
+        [
+          { target: ctx, lw: 22, col: drlGlow },
+          { target: ctx, lw: 10, col: drlCol },
+          { target: ectx, lw: 18, col: drlGlow },
+          { target: ectx, lw: 9, col: drlEmissive }
+        ].forEach(({ target, lw, col }) => {
+          target.strokeStyle = col;
+          target.lineWidth = lw;
+          target.lineCap = 'round';
+          target.lineJoin = 'round';
+          traceCorona(target, cup);
+          target.stroke();
+        });
+      });
+
+      // Slim inner kidney-bridge eyebrow linking into F90 twin kidney frame
+      [
+        { target: ctx, lw: 12, col: drlGlow },
+        { target: ctx, lw: 5, col: drlCol },
+        { target: ectx, lw: 10, col: drlEmissive }
+      ].forEach(({ target, lw, col }) => {
+        target.strokeStyle = col;
+        target.lineWidth = lw;
+        target.lineCap = 'round';
+        target.beginPath();
+        target.moveTo(W * 0.03, H * 0.34);
+        target.lineTo(W * 0.36, H * 0.28);
+        target.stroke();
+      });
+
+      // BMW Laserlight subtle electric-blue upper accent bar
+      ctx.fillStyle = '#0ea5e9';
+      roundedRectPath(ctx, W * 0.42, H * 0.19, W * 0.22, H * 0.055, 4);
+      ctx.fill();
+      ectx.fillStyle = 'rgba(14, 165, 233, 0.82)';
+      roundedRectPath(ectx, W * 0.42, H * 0.19, W * 0.22, H * 0.055, 4);
+      ectx.fill();
+
+      // Outer amber sidemarker tick
+      ctx.fillStyle = '#f59e0b';
+      roundedRectPath(ctx, W * 0.88, H * 0.22, W * 0.08, H * 0.18, 4);
+      ctx.fill();
+      ectx.fillStyle = 'rgba(245, 158, 11, 0.28)';
+      roundedRectPath(ectx, W * 0.88, H * 0.22, W * 0.08, H * 0.18, 4);
+      ectx.fill();
+    } else if (carId === 'a45') {
+      // Mercedes-AMG W177 A45 S: piano-black Multibeam housing + twin projectors + inverted-boomerang torch DRL + lower accent + amber tick
+      drawProjWell(W * 0.42, H * 0.54, 46, '#94a3b8');
+      drawProjWell(W * 0.70, H * 0.48, 50, '#cbd5e1');
+
+      // Iconic W177 inverted-boomerang / torch upper eyebrow DRL
+      const traceW177Brow = (target) => {
+        target.beginPath();
+        target.moveTo(W * 0.08, H * 0.64);
+        target.lineTo(W * 0.18, H * 0.26);
+        target.quadraticCurveTo(W * 0.44, H * 0.15, W * 0.64, H * 0.18);
+        target.lineTo(W * 0.92, H * 0.28);
+      };
+      [
+        { target: ctx, lw: 24, col: drlGlow },
+        { target: ctx, lw: 11, col: drlCol },
+        { target: ectx, lw: 20, col: drlGlow },
+        { target: ectx, lw: 9.5, col: drlEmissive }
+      ].forEach(({ target, lw, col }) => {
+        target.strokeStyle = col;
+        target.lineWidth = lw;
+        target.lineCap = 'round';
+        target.lineJoin = 'round';
+        traceW177Brow(target);
+        target.stroke();
+      });
+
+      // Slim lower glowing accent line
+      [
+        { target: ctx, lw: 12, col: drlGlow },
+        { target: ctx, lw: 5, col: drlCol },
+        { target: ectx, lw: 10, col: drlEmissive }
+      ].forEach(({ target, lw, col }) => {
+        target.strokeStyle = col;
+        target.lineWidth = lw;
+        target.lineCap = 'round';
+        target.beginPath();
+        target.moveTo(W * 0.22, H * 0.76);
+        target.lineTo(W * 0.74, H * 0.72);
+        target.stroke();
+      });
+
+      // Outer amber corner tick
+      ctx.fillStyle = '#f59e0b';
+      roundedRectPath(ctx, W * 0.86, H * 0.36, W * 0.09, H * 0.22, 4);
+      ctx.fill();
+      ectx.fillStyle = 'rgba(245, 158, 11, 0.30)';
+      roundedRectPath(ectx, W * 0.86, H * 0.36, W * 0.09, H * 0.22, 4);
+      ectx.fill();
+    }
+
+    // Slim crisp outer perimeter stroke (preserves sharp outer tips!)
+    ctx.strokeStyle = '#05070b';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, W - 6, H - 6);
+
+    return {
+      map: markSharedTex(new THREE.CanvasTexture(c)),
+      emissiveMap: markSharedTex(new THREE.CanvasTexture(e))
+    };
+  }
+
   function buildSharpHeadlightCoverFritTexture(tint) {
     const W = 512;
     const H = 256;
@@ -2204,6 +2561,9 @@
     if (carId === 'ioniq6n') return buildIoniq6nHeadlightBackingTexture(tint);
     if (carId === 'mx5' || carId === 'gt86' || carId === 's2k' || carId === 'wrx' || carId === 'avante_n') {
       return buildStdSharpHeadlightBackingTexture(carId, tint);
+    }
+    if (carId === 'rx7' || carId === 'exige' || carId === 'boss_v8' || carId === 'm4' || carId === 'a45') {
+      return buildPerfSharpHeadlightBackingTexture(carId, tint);
     }
     const isYellow = tint === 'yellow';
     const isSmoke = tint === 'smoke';
@@ -2318,7 +2678,10 @@
     },
     getHeadlightCoverFrit(carId, tint) {
       const t = tint === 'yellow' ? 'yellow' : tint === 'smoke' ? 'smoke' : 'clear';
-      if (carId === 'mx5' || carId === 'gt86' || carId === 's2k' || carId === 'wrx' || carId === 'avante_n') {
+      if (
+        carId === 'mx5' || carId === 'gt86' || carId === 's2k' || carId === 'wrx' || carId === 'avante_n' ||
+        carId === 'rx7' || carId === 'exige' || carId === 'boss_v8' || carId === 'm4' || carId === 'a45'
+      ) {
         return getCachedAsset(`std_sharp|hl_cover|${t}`, () => buildSharpHeadlightCoverFritTexture(t));
       }
       return getCachedAsset(`shared|hl_cover|${t}`, () => buildGtrHeadlightCoverFritTexture(t));
