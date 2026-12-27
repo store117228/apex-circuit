@@ -2379,6 +2379,16 @@
       this.skidBiteEnv = Math.min(1.0, Math.max(this.skidBiteEnv * 0.88, dSlide * 4.5 + hbAmt * 0.65));
       this.prevSlideAmt = slideAmt;
 
+      const isOffCenter = carPhys.surface === 'offtrack' || carPhys.surface === 'sand' || carPhys.surface === 'gravel';
+      const offRatio = typeof carPhys.offtrackWheelRatio === 'number'
+        ? Math.max(0, Math.min(1, carPhys.offtrackWheelRatio))
+        : (isOffCenter ? 1 : 0);
+      const kerbRatio = typeof carPhys.kerbWheelRatio === 'number'
+        ? Math.max(0, Math.min(1, carPhys.kerbWheelRatio))
+        : (carPhys.surface === 'kerb' ? 1 : 0);
+      const pavedGain = Math.max(0, 1 - offRatio);
+      const offGain = offRatio > 0 ? Math.min(1, 0.22 + offRatio * 0.78) : 0;
+
       const baseSampleRate = Math.max(
         0.72,
         Math.min(
@@ -2386,17 +2396,18 @@
           massPitch *
             compPitch *
             (0.86 + Math.min(0.24, speedKmh / 620) + Math.min(0.14, slipAngleDeg / 180)) *
-            (carPhys.surface === 'kerb' ? 1.09 : 1.0)
+            (1.0 + 0.09 * kerbRatio)
         )
       );
 
       let rumbleVol = 0;
       let rumbleFreq = 160;
+      let pavedScrubFreq = (340 + Math.min(280, speedKmh * 1.25)) * massPitch;
 
-      const isOffSurface = carPhys.surface === 'offtrack' || carPhys.surface === 'sand' || carPhys.surface === 'gravel';
-      if (!isOffSurface) {
-        const isKerb = carPhys.surface === 'kerb';
-        const kerbCadence = isKerb ? 0.62 + 0.38 * Math.sin(now * 62) : 1.0;
+      if (pavedGain > 0.01) {
+        const isKerb = kerbRatio > 0;
+        const kerbOsc = 0.62 + 0.38 * Math.sin(now * 62);
+        const kerbCadence = isKerb ? 1.0 + (kerbOsc - 1.0) * (0.45 + 0.55 * kerbRatio) : 1.0;
 
         scrubVol =
           slideAmt > 0.05
@@ -2541,24 +2552,33 @@
             );
           }
         }
-        this.scrubFilter.frequency.setTargetAtTime(
-          (340 + Math.min(280, speedKmh * 1.25)) * massPitch,
-          now,
-          0.035
-        );
         this.sizzleFilter.frequency.setTargetAtTime(
           2350 + Math.min(1250, speedKmh * 4.5) + hbAmt * 220,
           now,
           0.035
         );
 
-        if (isKerb && speedKmh > 18) {
-          const kPulse = 0.52 + 0.48 * Math.sin(now * (42 + speedKmh * 0.25));
-          rumbleVol = Math.min(0.28, (speedKmh / 135) * 0.24 * massScrubBoost) * kPulse;
-          rumbleFreq = 165 + Math.min(60, speedKmh * 0.25);
-        }
-      } else {
-        // Off-track dirt / grass / gravel trap: mute asphalt squeal and play real dirt crunch + subtle low spray
+        // Scale paved outputs smoothly by paved wheel ratio (1.0 when all 4 wheels are paved)
+        scrubVol *= pavedGain;
+        squealVol *= pavedGain;
+        resBVol *= pavedGain;
+        toneVol *= pavedGain;
+        sizzleVol *= pavedGain;
+        sustainVol *= pavedGain;
+        chirpVol *= pavedGain;
+        chatterDepth *= pavedGain;
+        breathDepth *= pavedGain;
+      }
+
+      let kerbRumble = 0;
+      if (kerbRatio > 0 && speedKmh > 18) {
+        const kPulse = 0.52 + 0.48 * Math.sin(now * (42 + speedKmh * 0.25));
+        kerbRumble = Math.min(0.28, (speedKmh / 135) * 0.24 * massScrubBoost) * kPulse * (0.58 + 0.42 * kerbRatio);
+      }
+
+      let offRumble = 0;
+      if (offGain > 0.01) {
+        // Off-track dirt / grass / gravel trap: blend crunch proportional to offtrack wheel count
         const gravelSpeedGate = Math.max(0, Math.min(1, (speedKmh - 6) / 18));
         const gravelFlutter = 0.72 + 0.28 * Math.sin(now * 34 + speedKmh * 0.1);
         const dirtSpeedEnergy =
@@ -2566,11 +2586,11 @@
         dirtVol = Math.min(
           0.56,
           (0.18 + slideAmt * 0.34) * gravelSpeedGate * dirtSpeedEnergy * massScrubBoost
-        );
+        ) * offGain;
         gravelVol = Math.min(
           0.44,
           (0.14 + slideAmt * 0.28) * gravelSpeedGate * gravelFlutter * massScrubBoost
-        );
+        ) * offGain;
         if (this.dirtSampleReady) {
           gravelVol *= 0.16;
           if (this.dirtSrc) {
@@ -2585,17 +2605,22 @@
             );
           }
         }
-        scrubVol = Math.min(0.20, (0.05 + slideAmt * 0.14) * gravelSpeedGate * dirtSpeedEnergy * massScrubBoost);
-        rumbleVol = speedKmh > 10 ? Math.min(0.28, (speedKmh / 100) * 0.26 * massScrubBoost) : 0;
-        rumbleFreq = 240;
+        const offScrub = Math.min(0.20, (0.05 + slideAmt * 0.14) * gravelSpeedGate * dirtSpeedEnergy * massScrubBoost) * offGain;
+        scrubVol = Math.max(scrubVol, offScrub);
+        offRumble = speedKmh > 10 ? Math.min(0.28, (speedKmh / 100) * 0.26 * massScrubBoost) * offGain : 0;
 
-        this.scrubFilter.frequency.setTargetAtTime(290, now, 0.035);
         this.gravelFilter.frequency.setTargetAtTime(
           1050 + Math.min(800, speedKmh * 10) + slideAmt * 550,
           now,
           0.03
         );
       }
+
+      const scrubFreqTarget = pavedScrubFreq + (290 - pavedScrubFreq) * offRatio;
+      this.scrubFilter.frequency.setTargetAtTime(scrubFreqTarget, now, 0.035);
+
+      rumbleVol = Math.max(kerbRumble, offRumble);
+      rumbleFreq = offRumble > kerbRumble ? 240 : (165 + Math.min(60, speedKmh * 0.25));
 
       if (this.tireChatterLfo) this.tireChatterLfo.frequency.setTargetAtTime(chatterHz, now, 0.03);
       if (this.tireChatterDepth) this.tireChatterDepth.gain.setTargetAtTime(chatterDepth, now, 0.03);

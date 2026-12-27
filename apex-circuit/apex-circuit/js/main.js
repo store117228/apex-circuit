@@ -743,7 +743,7 @@
     let snap = lastHapticSnapshots.get(p);
     const wallHits = p.wallHitCount || p.wallHits || 0;
     const carHits = p.carHitCount || 0;
-    const onKerb = p.surface === 'kerb';
+    const onKerb = p.surface === 'kerb' || (p.kerbWheelRatio || 0) > 0;
     if (!snap) {
       snap = { wallHits, carHits, onKerb };
       lastHapticSnapshots.set(p, snap);
@@ -1920,6 +1920,7 @@
       const optStyle = ApexGP.AI.resolveOptimalStyle ? ApexGP.AI.resolveOptimalStyle(def, state.track) : 'grip';
       const profile = ApexGP.AI.buildRaceProfile('intermediate', i, emptySlots.length, optStyle);
       const phys = new ApexGP.Physics.CarPhysics(state.track, def, def.defaultTuning);
+      phys.isAi = true;
       phys.tcsEnabled = optStyle !== 'drift';
       phys.resetToGrid(grid.sOff, grid.lane);
 
@@ -2800,6 +2801,7 @@
           ? Object.assign({}, def.defaultTuning, { tire: optStyle === 'drift' ? 'drift' : 'track' })
           : def.defaultTuning;
       const phys = new ApexGP.Physics.CarPhysics(state.track, def, aiTuning);
+      phys.isAi = true;
       phys.tcsEnabled = optStyle !== 'drift';
       phys.resetToGrid(sOff, lane);
       aiRenderEntries.push({ carDef: def, color });

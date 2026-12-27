@@ -1068,6 +1068,74 @@
         return ySurf;
       },
 
+      sampleCornerSurface(wx, wz, baseInfo, out) {
+        const res = out || { surface: 'asphalt', density: 0, offDepth: 0 };
+        if (def.isOpenArena) {
+          const pg = sampleProvingGroundSurface(wx, wz);
+          res.surface = pg.surface || 'asphalt';
+          res.density = res.surface === 'offtrack' ? 0.75 : 0;
+          res.offDepth = res.surface === 'offtrack' ? 1.0 : 0;
+          return res;
+        }
+        if (!baseInfo || !baseInfo.centerPoint || !baseInfo.tangent) {
+          res.surface = 'asphalt';
+          res.density = 0;
+          res.offDepth = 0;
+          return res;
+        }
+        const dx = wx - baseInfo.centerPoint.x;
+        const dz = wz - baseInfo.centerPoint.z;
+        const dAlong = dx * baseInfo.tangent.x + dz * baseInfo.tangent.z;
+        const sRaw = (baseInfo.s || 0) + dAlong / Math.max(totalLength, 1);
+        const sNorm = isClosed ? ((sRaw % 1) + 1) % 1 : Math.max(0, Math.min(1, sRaw));
+        const fIdx = isClosed ? (((startIndex + sNorm * n) % n) + n) % n : sNorm * (n - 1);
+        const i1 = isClosed ? Math.floor(fIdx) % n : Math.min(n - 1, Math.floor(fIdx));
+        const i2 = wrapOrClamp(i1 + 1);
+        const t = fIdx - Math.floor(fIdx);
+        const p1 = points[i1];
+        const p2 = points[i2];
+        const cx = p1.x + (p2.x - p1.x) * t;
+        const cz = p1.z + (p2.z - p1.z) * t;
+        const r1 = rights[i1];
+        const r2 = rights[i2];
+        let rx = r1.x + (r2.x - r1.x) * t;
+        let rz = r1.z + (r2.z - r1.z) * t;
+        const rLen = Math.hypot(rx, rz) || 1;
+        rx /= rLen;
+        rz /= rLen;
+        const dLat = (wx - cx) * rx + (wz - cz) * rz;
+        const absLat = Math.abs(dLat);
+        const localHalfW = halfWidths[i1] + (halfWidths[i2] - halfWidths[i1]) * t;
+        const nearestIdx = t > 0.5 ? i2 : i1;
+        const onKerb = dLat > 0 ? kerbRight[nearestIdx] : kerbLeft[nearestIdx];
+
+        let surface = track.getSurfaceTypeAt(sNorm);
+        let offDepth = 0;
+        if (absLat > localHalfW + kerbWidth) {
+          surface = 'offtrack';
+          const penM = onKerb ? (absLat - (localHalfW + kerbWidth)) : (absLat - localHalfW);
+          offDepth = Math.max(0.35, Math.min(1.0, 0.35 + (penM / 0.55) * 0.65));
+        } else if (absLat > localHalfW - 0.15) {
+          if (onKerb) {
+            surface = 'kerb';
+          } else if (absLat > localHalfW) {
+            surface = 'offtrack';
+            const penM = absLat - localHalfW;
+            offDepth = Math.max(0.35, Math.min(1.0, 0.35 + (penM / 0.55) * 0.65));
+          }
+        }
+        if (surface === 'sand' || surface === 'gravel') {
+          offDepth = 1.0;
+        }
+        const density = (surface === 'sand' || surface === 'gravel')
+          ? track.getSurfaceDensityAt(sNorm)
+          : surface === 'offtrack' ? 0.75 : 0;
+        res.surface = surface;
+        res.density = density;
+        res.offDepth = offDepth;
+        return res;
+      },
+
       getPointAtProgress(s, out) {
         let i0, i1, alpha;
         if (!isClosed) {

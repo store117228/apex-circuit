@@ -334,6 +334,15 @@
       this.wheelOffsetY = [0, 0, 0, 0];
       this.wheelCompression = [0, 0, 0, 0];
       this.wheelCamberDyn = [0, 0, 0, 0];
+      this.wheelSurfaces = ['asphalt', 'asphalt', 'asphalt', 'asphalt'];
+      this.wheelSurfaceGrip = [1.0, 1.0, 1.0, 1.0];
+      this.wheelSurfaceDrag = [0.014, 0.014, 0.014, 0.014];
+      this.wheelSurfaceCrr = [0.024, 0.024, 0.024, 0.024];
+      this.offtrackWheelRatio = 0;
+      this.kerbWheelRatio = 0;
+      this.looseWheelRatio = 0;
+      this.splitMuYawNorm = 0;
+      this._wheelSurfOut = this._wheelSurfOut || { surface: 'asphalt', density: 0, offDepth: 0 };
       this.rearAxleRoll = 0;
       this.chassisPitch = eqPitch;
       this.chassisPitchVel = 0;
@@ -439,10 +448,10 @@
       this.slipstreamDragFactor = 1.0;
       this.hydroplane = 0;
       this.wheels = {
-        fl: { load: 0.5, grip: 0 },
-        fr: { load: 0.5, grip: 0 },
-        rl: { load: 0.5, grip: 0 },
-        rr: { load: 0.5, grip: 0 }
+        fl: { load: 0.5, grip: 0, surface: 'asphalt', surfaceGrip: 1.0 },
+        fr: { load: 0.5, grip: 0, surface: 'asphalt', surfaceGrip: 1.0 },
+        rl: { load: 0.5, grip: 0, surface: 'asphalt', surfaceGrip: 1.0 },
+        rr: { load: 0.5, grip: 0, surface: 'asphalt', surfaceGrip: 1.0 }
       };
       this.pitch = 0;
       this.slopePitch = 0;
@@ -456,6 +465,15 @@
       this.weightShiftY = 0;
       this.isDrifting = false;
       this.surface = 'asphalt';
+      this.wheelSurfaces = ['asphalt', 'asphalt', 'asphalt', 'asphalt'];
+      this.wheelSurfaceGrip = [1.0, 1.0, 1.0, 1.0];
+      this.wheelSurfaceDrag = [0.014, 0.014, 0.014, 0.014];
+      this.wheelSurfaceCrr = [0.024, 0.024, 0.024, 0.024];
+      this.offtrackWheelRatio = 0;
+      this.kerbWheelRatio = 0;
+      this.looseWheelRatio = 0;
+      this.splitMuYawNorm = 0;
+      this._wheelSurfOut = this._wheelSurfOut || { surface: 'asphalt', density: 0, offDepth: 0 };
       this.pendingImpacts = [];
       this.impactSoundCooldown = 0;
       this.collisionGhostTimer = 0;
@@ -593,6 +611,14 @@
       this.handbrakeBlend = 0;
       this.isDrifting = false;
       this.slipAngleDeg = 0;
+      this.wheelSurfaces = ['asphalt', 'asphalt', 'asphalt', 'asphalt'];
+      this.wheelSurfaceGrip = [1.0, 1.0, 1.0, 1.0];
+      this.wheelSurfaceDrag = [0.014, 0.014, 0.014, 0.014];
+      this.wheelSurfaceCrr = [0.024, 0.024, 0.024, 0.024];
+      this.offtrackWheelRatio = 0;
+      this.kerbWheelRatio = 0;
+      this.looseWheelRatio = 0;
+      this.splitMuYawNorm = 0;
     }
 
     triggerExhaustFlame(duration, intensity) {
@@ -1218,7 +1244,11 @@
         this.postImpactDirectSteerTimer = Math.max(0, this.postImpactDirectSteerTimer - dt);
       }
       // Always guarantee direct player steering on offroad (offtrack / sand / gravel) or right after wall/car impact
-      const isOffSurface = this.surface === 'offtrack' || this.surface === 'sand' || this.surface === 'gravel';
+      const isOffSurface =
+        this.surface === 'offtrack' ||
+        this.surface === 'sand' ||
+        this.surface === 'gravel' ||
+        (this.offtrackWheelRatio || 0) >= 0.5;
       const isDirectSteerPriority = isOffSurface || this.postImpactDirectSteerTimer > 0;
 
       const prevSlipRad = speed > 4 && this.vLong > 1.5 ? Math.atan2(this.vLat, Math.max(this.vLong, 2.5)) : 0;
@@ -1465,50 +1495,148 @@
         this.lapOffTrackSec = (this.lapOffTrackSec || 0) + dt;
       }
 
-      // Surface grip, road bumps & rolling drag
-      let surfaceGrip = 1.0;
-      let rollingDrag = 0.014;
-      if (this.surface === 'kerb') {
-        surfaceGrip = 0.92 * rt.suspOpt.kerbGripMult;
-        rollingDrag = 0.018;
-      } else if (this.surface === 'gravel' || this.surface === 'sand') {
-        const baseOffGrip = rt.tireOpt.offtrackGrip;
-        const lowSpdOffBlend = clamp(1 - (speedKmh - 12) / 48, 0, 1);
-        const offDensity = clamp(tInfo.surfaceDensity !== undefined ? tInfo.surfaceDensity : 0.6, 0.2, 1.0);
-        const surfGripMult = this.surface === 'sand'
-          ? lerp(0.96, 0.74, offDensity)
-          : lerp(1.00, 0.80, offDensity);
-        const surfDragMult = this.surface === 'sand'
-          ? lerp(0.95, 1.65, offDensity)
-          : lerp(0.95, 1.45, offDensity);
-        const effOffGrip = baseOffGrip * surfGripMult;
-        surfaceGrip = lerp(effOffGrip, Math.max(effOffGrip, Math.min(0.90, effOffGrip + 0.14)), lowSpdOffBlend);
-        rollingDrag = rt.tireOpt.offtrackDrag * surfDragMult * lerp(1.0, 0.55, lowSpdOffBlend);
-      } else if (this.surface === 'offtrack') {
-        const baseOffGrip = rt.tireOpt.offtrackGrip;
-        // At low speed (< 60 km/h), tires bite into sand/gravel so gentle steering & throttle escape cleanly;
-        // at higher speeds, full offtrack grip loss & rolling drag still apply.
-        const lowSpdOffBlend = clamp(1 - (speedKmh - 12) / 48, 0, 1);
-        surfaceGrip = lerp(baseOffGrip, Math.max(baseOffGrip, Math.min(0.92, baseOffGrip + 0.16)), lowSpdOffBlend);
-        rollingDrag = rt.tireOpt.offtrackDrag * lerp(1.0, 0.55, lowSpdOffBlend);
+      // Per-wheel surface sampling, grip, rolling drag & Crr (FL=0, FR=1, RL=2, RR=3)
+      const brakeFrontFrac = rt.brakeFrontFrac;
+      const cStyle = car.style || {};
+      const wFrontZ = (cStyle.bodyLen || 4.46) * 0.31 + clamp(Number(cStyle.dashToAxle) || 0, -0.28, 0.36) * 0.62;
+      const wRearZ = -wFrontZ;
+      const wWheelbase = Math.max(1.8, wFrontZ - wRearZ);
+      const wHalfTrack = (cStyle.bodyWidth || 1.88) * 0.470;
+      const wLocalX = this._wLocalX || (this._wLocalX = [0, 0, 0, 0]);
+      wLocalX[0] = wHalfTrack; wLocalX[1] = -wHalfTrack; wLocalX[2] = wHalfTrack; wLocalX[3] = -wHalfTrack;
+      const wLocalZ = this._wLocalZ || (this._wLocalZ = [0, 0, 0, 0]);
+      wLocalZ[0] = wFrontZ; wLocalZ[1] = wFrontZ; wLocalZ[2] = wRearZ; wLocalZ[3] = wRearZ;
+      const sinHPre = Math.sin(this.heading);
+      const cosHPre = Math.cos(this.heading);
+
+      if (!this.wheelSurfaces || this.wheelSurfaces.length !== 4) {
+        this.wheelSurfaces = ['asphalt', 'asphalt', 'asphalt', 'asphalt'];
       }
+      if (!this.wheelSurfaceGrip || this.wheelSurfaceGrip.length !== 4) {
+        this.wheelSurfaceGrip = [1.0, 1.0, 1.0, 1.0];
+      }
+      if (!this.wheelSurfaceDrag || this.wheelSurfaceDrag.length !== 4) {
+        this.wheelSurfaceDrag = [0.014, 0.014, 0.014, 0.014];
+      }
+      if (!this.wheelSurfaceCrr || this.wheelSurfaceCrr.length !== 4) {
+        this.wheelSurfaceCrr = [0.024, 0.024, 0.024, 0.024];
+      }
+      const surfOut = this._wheelSurfOut || (this._wheelSurfOut = { surface: 'asphalt', density: 0, offDepth: 0 });
+      const hasCornerSurfSampler = !!(this.track && typeof this.track.sampleCornerSurface === 'function');
+      const lowSpdOffBlend = clamp(1 - (speedKmh - 12) / 48, 0, 1);
+      const surfSmoothAlpha = clamp(dt * 22, 0, 1);
+      const rawWGrip = this._rawWGrip || (this._rawWGrip = [1, 1, 1, 1]);
+      const rawWDrag = this._rawWDrag || (this._rawWDrag = [0.014, 0.014, 0.014, 0.014]);
+      const rawWCrr = this._rawWCrr || (this._rawWCrr = [0.024, 0.024, 0.024, 0.024]);
+      const rawWOffFlag = this._rawWOffFlag || (this._rawWOffFlag = [0, 0, 0, 0]);
+      let offCount = 0;
+      let kerbCount = 0;
+      let looseCount = 0;
+
+      for (let wi = 0; wi < 4; wi++) {
+        let wSurf = this.surface || 'asphalt';
+        let wDens = tInfo.surfaceDensity !== undefined ? tInfo.surfaceDensity : 0.6;
+        let wOffDepth = (wSurf === 'offtrack' || wSurf === 'sand' || wSurf === 'gravel') ? 1.0 : 0;
+        if (hasCornerSurfSampler) {
+          const wx = this.x + wLocalZ[wi] * sinHPre + wLocalX[wi] * cosHPre;
+          const wz = this.z + wLocalZ[wi] * cosHPre - wLocalX[wi] * sinHPre;
+          this.track.sampleCornerSurface(wx, wz, tInfo, surfOut);
+          wSurf = surfOut.surface || 'asphalt';
+          wDens = surfOut.density !== undefined ? surfOut.density : 0;
+          wOffDepth = surfOut.offDepth !== undefined ? surfOut.offDepth : 0;
+        }
+        this.wheelSurfaces[wi] = wSurf;
+
+        let gW = 1.0;
+        let dW = 0.014;
+        let cW = 0.024;
+        let isOffW = 0;
+        if (wSurf === 'kerb') {
+          gW = 0.92 * rt.suspOpt.kerbGripMult;
+          dW = 0.018;
+          cW = 0.032;
+          kerbCount++;
+        } else if (wSurf === 'sand' || wSurf === 'gravel') {
+          isOffW = 1;
+          offCount++;
+          looseCount++;
+          const baseOffGrip = rt.tireOpt.offtrackGrip;
+          const offDensity = clamp(wDens, 0.2, 1.0);
+          const surfGripMult = wSurf === 'sand'
+            ? lerp(0.96, 0.74, offDensity)
+            : lerp(1.00, 0.80, offDensity);
+          const surfDragMult = wSurf === 'sand'
+            ? lerp(0.95, 1.65, offDensity)
+            : lerp(0.95, 1.45, offDensity);
+          const densCrrScale = wSurf === 'sand'
+            ? lerp(0.95, 1.70, offDensity)
+            : lerp(0.90, 1.45, offDensity);
+          const effOffGrip = baseOffGrip * surfGripMult;
+          gW = lerp(effOffGrip, Math.max(effOffGrip, Math.min(0.90, effOffGrip + 0.14)), lowSpdOffBlend);
+          dW = rt.tireOpt.offtrackDrag * surfDragMult * lerp(1.0, 0.55, lowSpdOffBlend);
+          cW = rt.tireOpt.offtrackCrr * densCrrScale;
+        } else if (wSurf === 'offtrack') {
+          isOffW = 1;
+          offCount++;
+          const baseOffGrip = rt.tireOpt.offtrackGrip;
+          const fullOffGrip = lerp(baseOffGrip, Math.max(baseOffGrip, Math.min(0.92, baseOffGrip + 0.16)), lowSpdOffBlend);
+          const fullOffDrag = rt.tireOpt.offtrackDrag * lerp(1.0, 0.55, lowSpdOffBlend);
+          const fullOffCrr = rt.tireOpt.offtrackCrr;
+          const edgeBlend = clamp(wOffDepth, 0.35, 1.0);
+          gW = lerp(1.0, fullOffGrip, edgeBlend);
+          dW = lerp(0.014, fullOffDrag, edgeBlend);
+          cW = lerp(0.024, fullOffCrr, edgeBlend);
+        }
+        rawWGrip[wi] = gW;
+        rawWDrag[wi] = dW;
+        rawWCrr[wi] = cW;
+        rawWOffFlag[wi] = isOffW;
+      }
+
+      this.offtrackWheelRatio = offCount * 0.25;
+      this.kerbWheelRatio = kerbCount * 0.25;
+      this.looseWheelRatio = looseCount * 0.25;
+
       if (this.wetness > 0) {
-        const isOffSurface = this.surface === 'offtrack' || this.surface === 'sand' || this.surface === 'gravel';
-        if (isOffSurface) {
-          this.hydroplane = lerp(this.hydroplane || 0, 0, Math.min(1, dt * 4.5));
-          surfaceGrip *= 1.0 - 0.06 * this.wetness;
-        } else {
-          const wetGripMult = 1.0 - 0.18 * this.wetness;
-          const hydroTarget =
-            speedKmh > 130 && this.wetness > 0.35
-              ? clamp((speedKmh - 130) / 130, 0, 1) * this.wetness
-              : 0;
-          this.hydroplane = lerp(this.hydroplane || 0, hydroTarget, Math.min(1, dt * 4.5));
-          surfaceGrip *= wetGripMult * (1.0 - this.hydroplane * 0.08);
+        const pavedWheelRatio = 1.0 - this.offtrackWheelRatio;
+        const hydroTarget =
+          speedKmh > 130 && this.wetness > 0.35
+            ? clamp((speedKmh - 130) / 130, 0, 1) * this.wetness * pavedWheelRatio
+            : 0;
+        this.hydroplane = lerp(this.hydroplane || 0, hydroTarget, Math.min(1, dt * 4.5));
+        const wetPavedMult = (1.0 - 0.18 * this.wetness) * (1.0 - this.hydroplane * 0.08);
+        const wetOffMult = 1.0 - 0.06 * this.wetness;
+        for (let wi = 0; wi < 4; wi++) {
+          rawWGrip[wi] *= rawWOffFlag[wi] ? wetOffMult : wetPavedMult;
         }
       } else {
         this.hydroplane = 0;
       }
+
+      for (let wi = 0; wi < 4; wi++) {
+        this.wheelSurfaceGrip[wi] = lerp(this.wheelSurfaceGrip[wi], rawWGrip[wi], surfSmoothAlpha);
+        this.wheelSurfaceDrag[wi] = lerp(this.wheelSurfaceDrag[wi], rawWDrag[wi], surfSmoothAlpha);
+        this.wheelSurfaceCrr[wi] = lerp(this.wheelSurfaceCrr[wi], rawWCrr[wi], surfSmoothAlpha);
+      }
+
+      const gFL = this.wheelSurfaceGrip[0];
+      const gFR = this.wheelSurfaceGrip[1];
+      const gRL = this.wheelSurfaceGrip[2];
+      const gRR = this.wheelSurfaceGrip[3];
+      const frontSurfaceGrip = (gFL + gFR) * 0.5;
+      const rearSurfaceGrip = (gRL + gRR) * 0.5;
+      const surfaceGrip = (frontSurfaceGrip + rearSurfaceGrip) * 0.5;
+      const driveSurfaceGrip = isFF
+        ? frontSurfaceGrip
+        : isRWD
+          ? rearSurfaceGrip
+          : frontSurfaceGrip * 0.45 + rearSurfaceGrip * 0.55;
+      const brakeSurfaceGrip = frontSurfaceGrip * brakeFrontFrac + rearSurfaceGrip * (1 - brakeFrontFrac);
+      const rollingDrag =
+        (this.wheelSurfaceDrag[0] + this.wheelSurfaceDrag[1] + this.wheelSurfaceDrag[2] + this.wheelSurfaceDrag[3]) * 0.25;
+      const crr =
+        (this.wheelSurfaceCrr[0] + this.wheelSurfaceCrr[1] + this.wheelSurfaceCrr[2] + this.wheelSurfaceCrr[3]) * 0.25;
+
       const bumpMag = tInfo.bump || 0;
       const suspBumpMult =
         rt.suspOpt.id === 'soft' ? 0.55 : rt.suspOpt.id === 'hard' ? 1.55 : 1.0;
@@ -1532,7 +1660,6 @@
       const finalDriveRatio = this.getFinalDriveRatio();
       const suspNorm = rt.suspNorm;
       const aeroNorm = rt.aeroNorm;
-      const brakeFrontFrac = rt.brakeFrontFrac;
 
       // Shift reject, cooldown, BOV & clutched transmission logic
       if (this.shiftRejectTimer > 0) {
@@ -2001,6 +2128,7 @@
       // V26.7 Drivetrain-aware longitudinal tire traction envelope (incl. FF e-LSD) + traction-channel TCS demand
       let targetLongSpin = 0;
       let tcsSpinDemand = 0;
+      let longTractionCapVal = effMass * g;
       if (fDrive > 0 && this.gear > 0) {
         // Real FF e-LSD sports cars (Avante N) hold ~0.88G base traction (not 0.72G worn-tire cap!)
         const baseTractionG = isAWD ? 1.24 : isRR ? 1.07 : isMR ? 0.99 : isRWD ? (car.concept === 'straight' ? 1.03 : 0.91) : 0.88;
@@ -2017,10 +2145,11 @@
           baseTractionG *
           (tires.peakGrip / 1.10) *
           drivenGrip *
-          surfaceGrip *
+          driveSurfaceGrip *
           gripLoadScale *
           (1 + preAeroLoad * 0.45) *
           launchGripBonus;
+        longTractionCapVal = longTractionCap;
 
         // Excess wheel force above longitudinal grip limit drives realistic tire slip, screech & smoke!
         const rawDriveRatio = fDrive / Math.max(longTractionCap, 1.0);
@@ -2029,6 +2158,12 @@
           const dtSpinBias = isFF ? 0.92 : isRWD && !isMR && !isRR ? (car.concept === 'straight' ? 1.04 : 1.12) : (isMR || isRR) ? 0.96 : 0.78;
           const speedFade = clamp(1 - (speedKmh - 28) / 92, 0.20, 1.0);
           targetLongSpin = clamp(overSlip * dtSpinBias * speedFade, 0, 1.0);
+        }
+        const drvGripDiff = Math.abs(
+          isFF ? gFL - gFR : isRWD ? gRL - gRR : (gFL * 0.45 + gRL * 0.55) - (gFR * 0.45 + gRR * 0.55)
+        );
+        if (drvGripDiff > 0.08 && this.throttle > 0.35 && rawDriveRatio > 0.55) {
+          targetLongSpin = Math.max(targetLongSpin, clamp(drvGripDiff * 1.4 * this.throttle * rawDriveRatio, 0, 0.75));
         }
         if (launchFracNow > 0.35 && this.throttle > 0.55 && this.gear === 1 && this.vLong > 0.25) {
           const lcBite = Math.pow((launchFracNow - 0.35) / 0.65, 0.85) * (isAWD ? 0.58 : isRR || isMR ? 0.74 : isFF ? 0.72 : 0.92);
@@ -2148,7 +2283,7 @@
         effMass *
         g *
         tires.peakGrip *
-        surfaceGrip *
+        brakeSurfaceGrip *
         gripLoadScale *
         Math.pow(globalBrakeMult, 0.72) *
         (1.14 + preAeroLoad * 0.62) *
@@ -2209,25 +2344,11 @@
       // Aero drag, tire rolling resistance & drivetrain viscous drag
       const aeroAreaDrag = (0.31 + aeroNorm * 0.085) * rt.ecuOpt.aeroDragMult * (0.7 + 0.3 * globalAeroMult);
       const fAeroDrag = -0.5 * 1.225 * aeroAreaDrag * 2.15 * (this.slipstreamDragFactor || 1.0) * this.vLong * Math.abs(this.vLong);
-      const offDensCrr = clamp(tInfo.surfaceDensity !== undefined ? tInfo.surfaceDensity : 0.6, 0.2, 1.0);
-      const densCrrScale = this.surface === 'sand'
-        ? lerp(0.95, 1.70, offDensCrr)
-        : this.surface === 'gravel'
-          ? lerp(0.90, 1.45, offDensCrr)
-          : 1.0;
-      const crr =
-        this.surface === 'offtrack' || this.surface === 'sand' || this.surface === 'gravel'
-          ? rt.tireOpt.offtrackCrr * densCrrScale
-          : this.surface === 'kerb'
-            ? 0.032
-            : 0.024;
       const fRolling =
         Math.abs(this.vLong) > 0.15
           ? -Math.sign(this.vLong) * crr * effMass * g - this.vLong * rollingDrag * effMass * 0.9
           : 0;
 
-      const sinHPre = Math.sin(this.heading);
-      const cosHPre = Math.cos(this.heading);
       const gradeSin = tInfo.isOpenArena
         ? clamp((tInfo.slopeX || 0) * sinHPre + (tInfo.slopeZ || 0) * cosHPre, -0.34, 0.34)
         : clamp(
@@ -2271,7 +2392,7 @@
 
       const slipPeakRad = (tires.slipPeakDeg * Math.PI) / 180;
       const cfgCornerG = dtCfg.globalCornerGrip !== undefined ? dtCfg.globalCornerGrip : 14.7;
-      const baseCornerG = cfgCornerG * car.baseFrontGrip * rt.frontGripMult * tires.peakGrip * surfaceGrip;
+      const baseCornerG = cfgCornerG * car.baseFrontGrip * rt.frontGripMult * tires.peakGrip * frontSurfaceGrip;
 
       const turnInFactor = (1 + (car.baseTurnIn - 1) * 0.45) * rt.cgOpt.turnInMult * rt.turnInMult;
       const frontBiteBoost =
@@ -2468,7 +2589,7 @@
         cfgCornerG *
         car.baseRearGrip * rt.rearGripMult *
         tires.peakGrip *
-        surfaceGrip *
+        rearSurfaceGrip *
         gripLoadScale *
         (rearLoad * 2.0) *
         clamp(normalRearFactor * kammLatFactor * handbrakeLatFactor * sustainRearFactor, 0.32, 1.24);
@@ -2669,6 +2790,68 @@
         yawTorque += steerKick * suspBumpMult * effMass * 1.35;
       }
 
+      // Sim-Feel Split-mu Asymmetric Yaw Torque (Rolling Drag Pull + Split-mu Braking + Split-mu Drive)
+      let splitMuYaw = 0;
+      const splitSpdGate = clamp((Math.abs(this.vLong) - 2.2) / 5.5, 0, 1);
+      const splitLoadScale = this.airborne ? 0 : clamp(curNormalLoad, 0, 1.25);
+      if (splitSpdGate > 0 && splitLoadScale > 0) {
+        const vSign = this.vLong >= 0 ? 1 : -1;
+        const qMass = effMass * 0.25;
+
+        // 1) Asymmetric rolling drag: sand/offtrack side drags backward harder -> pulls nose INTO sand side
+        const fRollL =
+          -vSign * (this.wheelSurfaceCrr[0] + this.wheelSurfaceCrr[2]) * qMass * g -
+          this.vLong * (this.wheelSurfaceDrag[0] + this.wheelSurfaceDrag[2]) * qMass * 0.9;
+        const fRollR =
+          -vSign * (this.wheelSurfaceCrr[1] + this.wheelSurfaceCrr[3]) * qMass * g -
+          this.vLong * (this.wheelSurfaceDrag[1] + this.wheelSurfaceDrag[3]) * qMass * 0.9;
+        const tauDrag = (fRollR - fRollL) * wHalfTrack * 2.25;
+
+        // 2) Asymmetric split-mu braking: high-grip asphalt side brakes harder -> pulls nose TOWARD asphalt side
+        let tauBrake = 0;
+        if (this.brake > 0.05 && Math.abs(this.vLong) > 0.8 && brakeSurfaceGrip > 0.05) {
+          const gBrakeL = gFL * brakeFrontFrac + gRL * (1 - brakeFrontFrac);
+          const gBrakeR = gFR * brakeFrontFrac + gRR * (1 - brakeFrontFrac);
+          const sideDemand = rawBrakeDemand * 0.5;
+          const capL = brakeGripCapacity * 0.5 * (gBrakeL / brakeSurfaceGrip);
+          const capR = brakeGripCapacity * 0.5 * (gBrakeR / brakeSurfaceGrip);
+          const fBrakeL = -vSign * Math.min(sideDemand, capL);
+          const fBrakeR = -vSign * Math.min(sideDemand, capR);
+          const absMitig = this.absActive ? 0.82 : 1.0;
+          tauBrake = (fBrakeR - fBrakeL) * wHalfTrack * 1.85 * absMitig;
+        }
+
+        // 3) Asymmetric split-mu drive traction: high-grip driven wheel pushes harder -> twists nose TOWARD low-grip sand side
+        let tauDrive = 0;
+        if (Math.abs(fDrive) > 20 && driveSurfaceGrip > 0.05 && longTractionCapVal > 10) {
+          const gDrvL = isFF ? gFL : isRWD ? gRL : gFL * 0.45 + gRL * 0.55;
+          const gDrvR = isFF ? gFR : isRWD ? gRR : gFR * 0.45 + gRR * 0.55;
+          const drvSign = fDrive >= 0 ? 1 : -1;
+          const absDriveF = Math.abs(fDrive);
+          const capDrvL = longTractionCapVal * 0.5 * (gDrvL / driveSurfaceGrip);
+          const capDrvR = longTractionCapVal * 0.5 * (gDrvR / driveSurfaceGrip);
+          // Symmetric when gDrvL === gDrvR (exact 0); realistic LSD torque bias when asymmetric
+          const dMagL = Math.min(absDriveF * 0.58, capDrvL);
+          const dMagR = Math.min(absDriveF * 0.58, capDrvR);
+          const fDrvL = drvSign * dMagL;
+          const fDrvR = drvSign * dMagR;
+          const dtDriveGain = isRWD ? 1.45 : isFF ? 1.05 : 0.72;
+          const tcsDriveMitig = this.tcsEnabled && !this.intentionalDriftLock ? 0.55 : 1.0;
+          tauDrive = (fDrvR - fDrvL) * wHalfTrack * dtDriveGain * tcsDriveMitig;
+        }
+
+        const escMitig = this.tcsEnabled && !this.intentionalDriftLock ? 0.78 : 1.0;
+        const aiSplitScale = (fastSim || this.isAi) ? 0.42 : 1.0;
+        const maxSplitYaw = effMass * 3.4;
+        splitMuYaw = clamp(
+          (tauDrag + tauBrake + tauDrive) * splitSpdGate * splitLoadScale * escMitig * aiSplitScale,
+          -maxSplitYaw,
+          maxSplitYaw
+        );
+        yawTorque += splitMuYaw;
+      }
+      this.splitMuYawNorm = clamp(splitMuYaw / Math.max(effMass * 2.5, 1), -1, 1);
+
       const yawAccel = yawTorque / Math.max(izz, 200);
       const fLatTotal = fyF * Math.cos(this.steerAngle) + fyR;
 
@@ -2844,15 +3027,6 @@
       // V28.2 Mass-Coupled Gravity & Real-World Architecture 4-Wheel Suspension Solver
       // Integrates true vehicle mass, front/rear CG weight distribution, hysteretic bump-stops,
       // anti-catapult ground tracking & mid-air gravity nose-pitch arc!
-      const cStyle = car.style || {};
-      const wFrontZ = (cStyle.bodyLen || 4.46) * 0.31 + clamp(Number(cStyle.dashToAxle) || 0, -0.28, 0.36) * 0.62;
-      const wRearZ = -wFrontZ;
-      const wWheelbase = Math.max(1.8, wFrontZ - wRearZ);
-      const wHalfTrack = (cStyle.bodyWidth || 1.88) * 0.470;
-      const wLocalX = this._wLocalX || (this._wLocalX = [0, 0, 0, 0]);
-      wLocalX[0] = wHalfTrack; wLocalX[1] = -wHalfTrack; wLocalX[2] = wHalfTrack; wLocalX[3] = -wHalfTrack;
-      const wLocalZ = this._wLocalZ || (this._wLocalZ = [0, 0, 0, 0]);
-      wLocalZ[0] = wFrontZ; wLocalZ[1] = wFrontZ; wLocalZ[2] = wRearZ; wLocalZ[3] = wRearZ;
       const wGroundY = this._wGroundY || (this._wGroundY = [0, 0, 0, 0]);
       const hasCornerSampler = !!(this.track && typeof this.track.sampleCornerHeight === 'function');
       const fallbackGY = postInfo.centerPoint.y;
@@ -3252,14 +3426,23 @@
 
       const outerBiasL = 1 + Math.max(0, latTransfer) * 0.35;
       const outerBiasR = 1 + Math.max(0, -latTransfer) * 0.35;
+      const surfStress = (gVal) => clamp(1 / Math.max(0.75, gVal), 1.0, 1.33);
       this.wheels.fl.load = flLoad;
-      this.wheels.fl.grip = clamp(Math.hypot(fLatDem * outerBiasL, fLongDem), 0, 1.3);
+      this.wheels.fl.grip = clamp(Math.hypot(fLatDem * outerBiasL, fLongDem) * surfStress(gFL), 0, 1.3);
+      this.wheels.fl.surface = this.wheelSurfaces[0];
+      this.wheels.fl.surfaceGrip = gFL;
       this.wheels.fr.load = frLoad;
-      this.wheels.fr.grip = clamp(Math.hypot(fLatDem * outerBiasR, fLongDem), 0, 1.3);
+      this.wheels.fr.grip = clamp(Math.hypot(fLatDem * outerBiasR, fLongDem) * surfStress(gFR), 0, 1.3);
+      this.wheels.fr.surface = this.wheelSurfaces[1];
+      this.wheels.fr.surfaceGrip = gFR;
       this.wheels.rl.load = rlLoad;
-      this.wheels.rl.grip = clamp(Math.hypot(rLatDem * outerBiasL, rLongDem), 0, 1.3);
+      this.wheels.rl.grip = clamp(Math.hypot(rLatDem * outerBiasL, rLongDem) * surfStress(gRL), 0, 1.3);
+      this.wheels.rl.surface = this.wheelSurfaces[2];
+      this.wheels.rl.surfaceGrip = gRL;
       this.wheels.rr.load = rrLoad;
-      this.wheels.rr.grip = clamp(Math.hypot(rLatDem * outerBiasR, rLongDem), 0, 1.3);
+      this.wheels.rr.grip = clamp(Math.hypot(rLatDem * outerBiasR, rLongDem) * surfStress(gRR), 0, 1.3);
+      this.wheels.rr.surface = this.wheelSurfaces[3];
+      this.wheels.rr.surfaceGrip = gRR;
 
       if (!fastSim && !this.launchControlArmed) {
         this.updateOverrunAndInduction(dt, rpmNorm, this.fuelCutActive);

@@ -8252,19 +8252,31 @@
       if (phys.airborne || (phys.normalLoad !== undefined && phys.normalLoad < 0.12)) {
         this.lastPoints.delete(id + '_L');
         this.lastPoints.delete(id + '_R');
+        this.lastPoints.delete(id + '_L_R');
+        this.lastPoints.delete(id + '_R_R');
+        this.lastPoints.delete(id + '_L_F');
+        this.lastPoints.delete(id + '_R_F');
         return;
       }
       const spdKmh = phys.getSpeedKmh();
       const longSpinMark = spdKmh > 2.5 && (phys.longWheelspin || 0) > 0.22;
-      const isOffSurf = phys.surface === 'offtrack' || phys.surface === 'sand' || phys.surface === 'gravel';
-      const shouldMark =
+      const anyWheelOff =
+        (phys.offtrackWheelRatio || 0) > 0 ||
+        phys.surface === 'offtrack' ||
+        phys.surface === 'sand' ||
+        phys.surface === 'gravel';
+      const baseSlipMark =
         longSpinMark ||
         (spdKmh > 18 &&
-          (phys.handbrakeBlend > 0.35 || phys.isDrifting || phys.rearSlip > 0.85 || isOffSurf));
+          (phys.handbrakeBlend > 0.35 || phys.isDrifting || phys.rearSlip > 0.85));
 
-      if (!shouldMark) {
+      if (!baseSlipMark && !(spdKmh > 18 && anyWheelOff)) {
         this.lastPoints.delete(id + '_L');
         this.lastPoints.delete(id + '_R');
+        this.lastPoints.delete(id + '_L_R');
+        this.lastPoints.delete(id + '_R_R');
+        this.lastPoints.delete(id + '_L_F');
+        this.lastPoints.delete(id + '_R_F');
         return;
       }
 
@@ -8275,10 +8287,6 @@
       const y = phys.y + 0.04;
 
       const alpha = Math.min(0.62, 0.22 + phys.rearSlip * 0.35);
-      const isOff = isOffSurf;
-      const cr = phys.surface === 'sand' ? 0.48 : isOff ? 0.32 : 0.05;
-      const cg = phys.surface === 'sand' ? 0.38 : isOff ? 0.25 : 0.05;
-      const cb = phys.surface === 'sand' ? 0.24 : isOff ? 0.18 : 0.06;
 
       const isFFBurnout =
         longSpinMark &&
@@ -8290,8 +8298,21 @@
       const axleTag = isFFBurnout ? '_F' : '_R';
 
       for (let s = 0; s < 2; s++) {
+        // rightX/rightZ points to driver's right: side = -1 is LEFT (FL=0, RL=2), side = +1 is RIGHT (FR=1, RR=3)
         const side = s === 0 ? -1 : 1;
         const key = (s === 0 ? id + '_L' : id + '_R') + axleTag;
+        const wIdx = isFFBurnout ? (s === 0 ? 0 : 1) : (s === 0 ? 2 : 3);
+        const wSurf = (phys.wheelSurfaces && phys.wheelSurfaces[wIdx]) || phys.surface || 'asphalt';
+        const wIsOff = wSurf === 'offtrack' || wSurf === 'sand' || wSurf === 'gravel';
+        const wShouldMark = baseSlipMark || (spdKmh > 18 && wIsOff);
+        if (!wShouldMark) {
+          this.lastPoints.delete(key);
+          continue;
+        }
+        const cr = wSurf === 'sand' ? 0.48 : wIsOff ? 0.32 : 0.05;
+        const cg = wSurf === 'sand' ? 0.38 : wIsOff ? 0.25 : 0.05;
+        const cb = wSurf === 'sand' ? 0.24 : wIsOff ? 0.18 : 0.06;
+
         const wx = phys.x + sinH * axleZ + rightX * rearHalfWidth * side;
         const wz = phys.z + cosH * axleZ + rightZ * rearHalfWidth * side;
 
@@ -8582,15 +8603,22 @@
       }
       const speed = phys.getSpeedKmh();
       const longSpinSmoke = speed > 2.5 && (phys.longWheelspin || 0) > 0.24;
-      const isLooseSurface = phys.surface === 'sand' || phys.surface === 'gravel';
-      const isOffSurf = phys.surface === 'offtrack' || isLooseSurface;
+      const anyLoose =
+        (phys.looseWheelRatio || 0) > 0 ||
+        phys.surface === 'sand' ||
+        phys.surface === 'gravel';
+      const anyOff =
+        (phys.offtrackWheelRatio || 0) > 0 ||
+        phys.surface === 'offtrack' ||
+        anyLoose;
       const hasTireSlip =
         longSpinSmoke ||
         (speed > 22 && (phys.handbrakeBlend > 0.35 || phys.isDrifting || phys.rearSlip > 0.85));
-      const rainSpray = this.isRain && speed > 35 && !isLooseSurface;
+      const rainSprayAny = this.isRain && speed > 35 && !anyLoose;
+      const rainSprayAll = this.isRain && speed > 35 && !(phys.surface === 'sand' || phys.surface === 'gravel');
       const emit = this.isIOSBillboard
-        ? hasTireSlip || rainSpray || (speed > 26 && isLooseSurface) || (speed > 32 && phys.surface === 'offtrack' && phys.rearSlip > 0.45)
-        : hasTireSlip || rainSpray || (speed > 22 && isOffSurf);
+        ? hasTireSlip || rainSprayAny || (speed > 26 && anyLoose) || (speed > 32 && anyOff && phys.rearSlip > 0.45)
+        : hasTireSlip || rainSprayAny || (speed > 22 && anyOff);
       if (!emit) {
         if (this.isIOSBillboard && carId) this.lastPosMap.delete(carId);
         return;
@@ -8608,20 +8636,20 @@
       const cosH = Math.cos(phys.heading);
       const rightX = -cosH;
       const rightZ = sinH;
-      const axleZ = longSpinSmoke && !phys.isDrifting && phys.carDef && phys.carDef.drivetrain === 'FF' ? -rearZ : rearZ;
+      const isFFSmokeAxle = !!(longSpinSmoke && !phys.isDrifting && phys.carDef && phys.carDef.drivetrain === 'FF');
+      const axleZ = isFFSmokeAxle ? -rearZ : rearZ;
       const cap = this.activePoolCap || this.poolSize;
-      const useRainSpray = rainSpray && !hasTireSlip;
+      const useRainSpray = (rainSprayAll || rainSprayAny) && !hasTireSlip;
       const rainSpeedNorm = Math.max(0, Math.min(1, (speed - 35) / 160));
       const isPlayerCar = !carId || carId === 'player';
+      const getWheelSurf = (isFront, side) => {
+        // rightX/rightZ points to driver's right: side < 0 is LEFT (FL=0, RL=2), side > 0 is RIGHT (FR=1, RR=3)
+        const idx = isFront ? (side < 0 ? 0 : 1) : (side < 0 ? 2 : 3);
+        return (phys.wheelSurfaces && phys.wheelSurfaces[idx]) || phys.surface || 'asphalt';
+      };
 
       if (this.isIOSBillboard) {
         // Pure white smoke on asphalt/kerb; soft light tan only on real sand/gravel rally sections; cool mist in rain
-        const useDust = isLooseSurface && !hasTireSlip;
-        const useSoftOff = phys.surface === 'offtrack' && !hasTireSlip && !useRainSpray;
-        const rCol = useRainSpray ? 0.804 : useDust ? (phys.surface === 'sand' ? 0.90 : 0.84) : (useSoftOff ? 0.88 : 0.96);
-        const gCol = useRainSpray ? 0.871 : useDust ? (phys.surface === 'sand' ? 0.84 : 0.80) : (useSoftOff ? 0.87 : 0.97);
-        const bCol = useRainSpray ? 0.933 : useDust ? (phys.surface === 'sand' ? 0.72 : 0.74) : (useSoftOff ? 0.84 : 0.99);
-
         const baseX = phys.x + sinH * axleZ;
         const baseY = phys.y + (useRainSpray ? 0.24 : 0.34);
         const baseZ = phys.z + cosH * axleZ;
@@ -8650,21 +8678,37 @@
           const sy = prev && steps > 1 ? prev.y + dy * t : baseY;
           const sz = prev && steps > 1 ? prev.z + dz * t : baseZ;
           for (let side = -1; side <= 1; side += 2) {
+            const wSurf = getWheelSurf(isFFSmokeAxle, side);
+            const wIsLoose = wSurf === 'sand' || wSurf === 'gravel';
+            const wRain = this.isRain && speed > 35 && !wIsLoose;
+            const wEmit =
+              hasTireSlip ||
+              wRain ||
+              (speed > 26 && wIsLoose) ||
+              (speed > 32 && wSurf === 'offtrack' && phys.rearSlip > 0.45);
+            if (!wEmit) continue;
+            const wUseRain = wRain && !hasTireSlip;
+            const wUseDust = wIsLoose && !hasTireSlip;
+            const wUseSoftOff = wSurf === 'offtrack' && !hasTireSlip && !wUseRain;
+            const rCol = wUseRain ? 0.804 : wUseDust ? (wSurf === 'sand' ? 0.90 : 0.84) : (wUseSoftOff ? 0.88 : 0.96);
+            const gCol = wUseRain ? 0.871 : wUseDust ? (wSurf === 'sand' ? 0.84 : 0.80) : (wUseSoftOff ? 0.87 : 0.97);
+            const bCol = wUseRain ? 0.933 : wUseDust ? (wSurf === 'sand' ? 0.72 : 0.74) : (wUseSoftOff ? 0.84 : 0.99);
+
             const p = this.particles[this.cursor % cap];
             this.cursor = (this.cursor + 1) % cap;
             p.x = sx + rightX * rearHalfWidth * side + (Math.random() - 0.5) * 0.24;
             p.y = sy + Math.random() * 0.14;
             p.z = sz + rightZ * rearHalfWidth * side + (Math.random() - 0.5) * 0.24;
-            p.vx = carryVx * (useRainSpray ? 0.08 : 0.22) + (Math.random() - 0.5) * 1.1;
-            p.vy = useRainSpray ? (0.55 + rainSpeedNorm * 0.85 + Math.random() * 0.4) : (0.65 + Math.random() * 0.75);
-            p.vz = carryVz * (useRainSpray ? 0.08 : 0.22) + (Math.random() - 0.5) * 1.1;
-            p.maxLife = useRainSpray ? (0.48 + rainSpeedNorm * 0.22) : (useDust ? 0.85 : 1.05);
+            p.vx = carryVx * (wUseRain ? 0.08 : 0.22) + (Math.random() - 0.5) * 1.1;
+            p.vy = wUseRain ? (0.55 + rainSpeedNorm * 0.85 + Math.random() * 0.4) : (0.65 + Math.random() * 0.75);
+            p.vz = carryVz * (wUseRain ? 0.08 : 0.22) + (Math.random() - 0.5) * 1.1;
+            p.maxLife = wUseRain ? (0.48 + rainSpeedNorm * 0.22) : (wUseDust ? 0.85 : 1.05);
             p.life = p.maxLife;
             p.r = rCol;
             p.g = gCol;
             p.b = bCol;
-            p.baseAlpha = useRainSpray ? (0.28 + rainSpeedNorm * 0.20) : (useDust ? 0.52 : 0.62);
-            p.baseSize = useRainSpray ? (0.78 + rainSpeedNorm * 0.55 + Math.random() * 0.25) : (1.05 + Math.random() * 0.45);
+            p.baseAlpha = wUseRain ? (0.28 + rainSpeedNorm * 0.20) : (wUseDust ? 0.52 : 0.62);
+            p.baseSize = wUseRain ? (0.78 + rainSpeedNorm * 0.55 + Math.random() * 0.25) : (1.05 + Math.random() * 0.45);
             p.rot = Math.random() * Math.PI * 2;
             p.rotVel = (Math.random() - 0.5) * 1.2;
           }
@@ -8672,35 +8716,45 @@
         return;
       }
 
-      const isOff = isOffSurf;
-      const rCol = useRainSpray ? 0.804 : (phys.surface === 'sand' ? 0.82 : isOff ? 0.68 : 0.92);
-      const gCol = useRainSpray ? 0.871 : (phys.surface === 'sand' ? 0.72 : isOff ? 0.58 : 0.93);
-      const bCol = useRainSpray ? 0.933 : (phys.surface === 'sand' ? 0.52 : isOff ? 0.46 : 0.95);
-
-      const emitWheelPair = (zOff, alphaMult, sizeMult) => {
+      const emitWheelPair = (zOff, isFrontAxle, alphaMult, sizeMult, offOnly) => {
         for (let side = -1; side <= 1; side += 2) {
+          const wSurf = getWheelSurf(isFrontAxle, side);
+          const wIsLoose = wSurf === 'sand' || wSurf === 'gravel';
+          const wIsOff = wSurf === 'offtrack' || wIsLoose;
+          const wRain = this.isRain && speed > 35 && !wIsLoose;
+          const wEmit = offOnly
+            ? (speed > 24 && wIsOff)
+            : (hasTireSlip || wRain || (speed > 22 && wIsOff));
+          if (!wEmit) continue;
+          const wUseRain = wRain && !hasTireSlip && !offOnly;
+          const rCol = wUseRain ? 0.804 : (wSurf === 'sand' ? 0.82 : wIsOff ? 0.68 : 0.92);
+          const gCol = wUseRain ? 0.871 : (wSurf === 'sand' ? 0.72 : wIsOff ? 0.58 : 0.93);
+          const bCol = wUseRain ? 0.933 : (wSurf === 'sand' ? 0.52 : wIsOff ? 0.46 : 0.95);
+
           const p = this.particles[this.cursor % cap];
           this.cursor = (this.cursor + 1) % cap;
 
           p.x = phys.x + sinH * zOff + rightX * rearHalfWidth * side + (Math.random() - 0.5) * 0.28;
-          p.y = phys.y + (useRainSpray ? 0.20 : 0.26);
+          p.y = phys.y + (wUseRain ? 0.20 : 0.26);
           p.z = phys.z + cosH * zOff + rightZ * rearHalfWidth * side + (Math.random() - 0.5) * 0.28;
-          p.vx = (Math.random() - 0.5) * 1.4 - (useRainSpray ? sinH * (1.2 + rainSpeedNorm * 1.8) : 0);
-          p.vy = useRainSpray ? (0.65 + rainSpeedNorm * 0.75 + Math.random() * 0.55) : (0.85 + Math.random() * 0.95);
-          p.vz = (Math.random() - 0.5) * 1.4 - (useRainSpray ? cosH * (1.2 + rainSpeedNorm * 1.8) : 0);
-          p.maxLife = useRainSpray ? (0.48 + rainSpeedNorm * 0.22) : (isOff ? 0.65 : 0.88);
+          p.vx = (Math.random() - 0.5) * 1.4 - (wUseRain ? sinH * (1.2 + rainSpeedNorm * 1.8) : 0);
+          p.vy = wUseRain ? (0.65 + rainSpeedNorm * 0.75 + Math.random() * 0.55) : (0.85 + Math.random() * 0.95);
+          p.vz = (Math.random() - 0.5) * 1.4 - (wUseRain ? cosH * (1.2 + rainSpeedNorm * 1.8) : 0);
+          p.maxLife = wUseRain ? (0.48 + rainSpeedNorm * 0.22) : (wIsOff ? 0.65 : 0.88);
           p.life = p.maxLife;
           p.r = rCol;
           p.g = gCol;
           p.b = bCol;
-          p.baseAlpha = (useRainSpray ? (0.28 + rainSpeedNorm * 0.22) : (isOff ? 0.68 : 0.60)) * alphaMult;
-          p.baseSize = (useRainSpray ? (0.82 + rainSpeedNorm * 0.60 + Math.random() * 0.30) : (1.15 + Math.random() * 0.55)) * sizeMult;
+          p.baseAlpha = (wUseRain ? (0.28 + rainSpeedNorm * 0.22) : (wIsOff ? 0.68 : 0.60)) * alphaMult;
+          p.baseSize = (wUseRain ? (0.82 + rainSpeedNorm * 0.60 + Math.random() * 0.30) : (1.15 + Math.random() * 0.55)) * sizeMult;
         }
       };
 
-      emitWheelPair(axleZ, 1.0, 1.0);
+      emitWheelPair(axleZ, isFFSmokeAxle, 1.0, 1.0, false);
       if (useRainSpray && isPlayerCar && !this.lowSpecMode && speed > 78) {
-        emitWheelPair(-rearZ * 0.92, 0.55, 0.75);
+        emitWheelPair(-rearZ * 0.92, !isFFSmokeAxle, 0.55, 0.75, false);
+      } else if (!isFFSmokeAxle && !this.lowSpecMode && speed > 26 && anyOff) {
+        emitWheelPair(-rearZ * 0.92, true, 0.58, 0.76, true);
       }
     }
 
