@@ -3776,7 +3776,7 @@
         if (this._mpBusy) {
           this.el.mpConnPill.textContent = 'CONNECTING...';
         } else if (!(ApexGP.Multiplayer && ApexGP.Multiplayer.isInRoom())) {
-          this.el.mpConnPill.textContent = 'P2P READY';
+          this.el.mpConnPill.textContent = 'SERVER READY';
         }
       }
       if (this.el.mpEntryStatus) {
@@ -3816,7 +3816,7 @@
         }
         if (this.el.mpConnPill) {
           this.el.mpConnPill.classList.remove('connected', 'busy');
-          this.el.mpConnPill.textContent = 'P2P READY';
+          this.el.mpConnPill.textContent = 'SERVER READY';
         }
         return;
       }

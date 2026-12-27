@@ -1459,7 +1459,7 @@
         return;
       }
       hud.setMultiplayerError('');
-      hud.setMultiplayerBusy(true, 'P2P 방을 생성하는 중...');
+      hud.setMultiplayerBusy(true, '멀티플레이 방을 생성하는 중...');
       ApexGP.Multiplayer.createRoom({
         name: opts.name,
         carId: state.carId,

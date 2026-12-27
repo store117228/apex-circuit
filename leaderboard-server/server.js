@@ -4,6 +4,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { attachMpWebSocket } = require('./mp-ws');
 const USE_MOCK_DB = process.env.APEX_MOCK_DB === '1';
 
 // Load optional firebase-applet-config.json fallback
@@ -1200,6 +1201,7 @@ const server = http.createServer(async (req, res) => {
         service: 'apex-circuit-leaderboard',
         database: DATABASE_ID,
         mockDb: USE_MOCK_DB,
+        mpRelay: typeof mpRelay !== 'undefined' && mpRelay ? mpRelay.getStats() : null,
       });
     }
 
@@ -1296,6 +1298,8 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+const mpRelay = attachMpWebSocket(server);
+
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`APEX CIRCUIT leaderboard API listening on :${PORT} (project=${PROJECT_ID}, db=${DATABASE_ID}, mockDb=${USE_MOCK_DB})`);
+  console.log(`APEX CIRCUIT leaderboard API listening on :${PORT} (project=${PROJECT_ID}, db=${DATABASE_ID}, mockDb=${USE_MOCK_DB}, ws=/ws/mp)`);
 });

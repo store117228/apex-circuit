@@ -11,24 +11,20 @@
   const ROOM_CODE_LENGTH = 6;
   const MAX_PLAYERS = 4;
 
-  const PEERJS_SOURCES = [
-    './vendor/peerjs.min.js',
-    'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js',
-    'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'
-  ];
-
-  const ICE_SERVERS = [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun2.l.google.com:19302' },
-    { urls: 'stun:stun.cloudflare.com:3478' }
-  ];
+  const DEFAULT_MP_API_BASE = 'https://apex-circuit-leaderboard-967099380629.asia-east1.run.app';
+  const WS_KEEPALIVE_INTERVAL_MS = 15000;
+  const WS_PROBE_TIMEOUT_MS = 3500;
+  const WS_RECONNECT_DELAYS_MS = [400, 1000, 2000, 3500, 5000, 7000, 10000];
+  const WS_MAX_RECONNECT_ATTEMPTS = 8;
 
   const TELEMETRY_INTERVAL_MS = 30; // ~33.3 Hz
   const RELAY_INTERVAL_MS = 30;     // ~33.3 Hz host broadcast tick
   const HEARTBEAT_INTERVAL_MS = 2000;
-  const PEER_TIMEOUT_MS = 10000;
-  const JOIN_TIMEOUT_MS = 20000;
+  const PEER_TIMEOUT_MS = 20000;
+  const CLIENT_RACE_TIMEOUT_MS = 22000;
+  const JOIN_TIMEOUT_MS = 25000;
+  const HELLO_RETRY_INTERVAL_MS = 1200;
+  const HELLO_MAX_RETRIES = 16;
   const INTERP_DELAY_MS = 55; // base adaptive delay (55..160ms)
   const INTERP_EXPECTED_STEP_MS = 50;
   const MAX_JITTER_MS = 120;
@@ -260,67 +256,29 @@
   }
 
   // ---------------------------------------------------------------------------
-  // PeerJS Dynamic Loader
+  // Cloud Run WebSocket Relay URL Resolver
   // ---------------------------------------------------------------------------
-  let peerJsLoadPromise = null;
-
-  function loadScript(src) {
-    return new Promise((resolve, reject) => {
-      if (typeof document === 'undefined') {
-        reject(new Error('DOM unavailable for PeerJS script loading'));
-        return;
-      }
-      const existing = document.querySelector('script[data-apex-peerjs="' + src + '"]');
-      if (existing) {
-        if (typeof window.Peer === 'function') {
-          resolve(window.Peer);
-          return;
-        }
-        existing.addEventListener('load', () => resolve(window.Peer), { once: true });
-        existing.addEventListener('error', () => reject(new Error('Failed to load ' + src)), { once: true });
-        return;
-      }
-      const script = document.createElement('script');
-      script.src = src;
-      script.async = true;
-      script.setAttribute('data-apex-peerjs', src);
-      script.onload = () => {
-        if (typeof window.Peer === 'function') {
-          resolve(window.Peer);
-        } else {
-          reject(new Error('Peer global missing after loading ' + src));
-        }
-      };
-      script.onerror = () => {
-        script.remove();
-        reject(new Error('Failed to load PeerJS from ' + src));
-      };
-      (document.head || document.documentElement).appendChild(script);
-    });
+  function getMpWsUrl() {
+    if (typeof window !== 'undefined' && window.APEX_MP_WS_URL) {
+      const explicit = String(window.APEX_MP_WS_URL).trim();
+      if (/^wss?:\/\//i.test(explicit)) return explicit;
+    }
+    const rawBase =
+      (typeof window !== 'undefined' && window.APEX_LEADERBOARD_API && String(window.APEX_LEADERBOARD_API).trim()) ||
+      DEFAULT_MP_API_BASE;
+    const cleaned = rawBase.replace(/\/+$/, '');
+    if (/^https:\/\//i.test(cleaned)) {
+      return cleaned.replace(/^https:\/\//i, 'wss://') + '/ws/mp';
+    }
+    if (/^http:\/\//i.test(cleaned)) {
+      return cleaned.replace(/^http:\/\//i, 'ws://') + '/ws/mp';
+    }
+    return 'wss://apex-circuit-leaderboard-967099380629.asia-east1.run.app/ws/mp';
   }
 
   function ensurePeerJs() {
-    if (typeof window !== 'undefined' && typeof window.Peer === 'function') {
-      return Promise.resolve(window.Peer);
-    }
-    if (peerJsLoadPromise) return peerJsLoadPromise;
-
-    peerJsLoadPromise = (async () => {
-      let lastErr = null;
-      for (let i = 0; i < PEERJS_SOURCES.length; i++) {
-        try {
-          const PeerCtor = await loadScript(PEERJS_SOURCES[i]);
-          if (typeof PeerCtor === 'function') return PeerCtor;
-        } catch (err) {
-          console.warn('[ApexGP.Multiplayer] PeerJS source failed:', PEERJS_SOURCES[i], err && err.message || err);
-          lastErr = err;
-        }
-      }
-      peerJsLoadPromise = null;
-      throw lastErr || new Error('PeerJS 라이브러리를 불러오지 못했습니다.');
-    })();
-
-    return peerJsLoadPromise;
+    // Compatibility stub kept after migrating from PeerJS WebRTC to Cloud Run WebSocket relay
+    return Promise.resolve(null);
   }
 
   // ---------------------------------------------------------------------------
@@ -409,7 +367,9 @@
   // ---------------------------------------------------------------------------
   // Internal Networking State
   // ---------------------------------------------------------------------------
-  let peer = null;
+  let ws = null;
+  let wsSession = null; // { roomCode, peerId, token, role, hostPeerId }
+  let activePendingJoin = null;
   let role = 'none'; // 'none' | 'host' | 'client'
   let localPlayerId = null;
   let lobbyState = null;
@@ -438,16 +398,31 @@
   let currentSessionId = 0;
   let countdownLaunchedSessionId = -1;
   let isClosing = false;
-  let signalingReconnectTimer = null;
-  let signalingReconnectAttempts = 0;
+  let wsReconnectTimer = null;
+  let wsReconnectAttempts = 0;
+  let wsKeepaliveTimer = null;
+  let wsProbeTimer = null;
+  let wsLastPongMono = 0;
   let helloRetryTimer = null;
+  let activeJoinHelloPayload = null;
 
-  function clearSignalingReconnect() {
-    if (signalingReconnectTimer) {
-      clearTimeout(signalingReconnectTimer);
-      signalingReconnectTimer = null;
+  function clearWsReconnect() {
+    if (wsReconnectTimer) {
+      clearTimeout(wsReconnectTimer);
+      wsReconnectTimer = null;
     }
-    signalingReconnectAttempts = 0;
+    wsReconnectAttempts = 0;
+  }
+
+  function clearWsKeepalive() {
+    if (wsKeepaliveTimer) {
+      clearInterval(wsKeepaliveTimer);
+      wsKeepaliveTimer = null;
+    }
+    if (wsProbeTimer) {
+      clearTimeout(wsProbeTimer);
+      wsProbeTimer = null;
+    }
   }
 
   function clearHelloRetry() {
@@ -457,24 +432,50 @@
     }
   }
 
-  function scheduleSignalingReconnect(targetPeer) {
-    if (isClosing || !targetPeer || targetPeer.destroyed) return;
-    if (signalingReconnectTimer || signalingReconnectAttempts >= 5) return;
-    const delays = [800, 1800, 3500, 6000, 8500];
-    const delay = delays[Math.min(signalingReconnectAttempts, delays.length - 1)];
-    signalingReconnectAttempts += 1;
-    signalingReconnectTimer = setTimeout(() => {
-      signalingReconnectTimer = null;
-      if (isClosing || !targetPeer || targetPeer.destroyed || !targetPeer.disconnected) return;
-      try {
-        targetPeer.reconnect();
-      } catch (e) {
-        console.warn('[ApexGP.Multiplayer] signaling reconnect failed:', e && e.message || e);
+  function wsSend(obj) {
+    if (!ws || ws.readyState !== 1) return false;
+    try {
+      ws.send(JSON.stringify(obj));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function createVirtualConn(remotePeerId) {
+    return {
+      peer: remotePeerId,
+      open: true,
+      send(msg) {
+        if (!this.open) return false;
+        return wsSend({ op: 'send', to: remotePeerId, data: msg });
+      },
+      close() {
+        this.open = false;
       }
-      if (targetPeer.disconnected && !targetPeer.destroyed) {
-        scheduleSignalingReconnect(targetPeer);
+    };
+  }
+
+  function startWsKeepalive() {
+    clearWsKeepalive();
+    wsLastPongMono = nowMono();
+    wsKeepaliveTimer = setInterval(() => {
+      if (isClosing || !ws || ws.readyState !== 1) return;
+      wsSend({ op: 'ws_ping', t: Date.now() });
+    }, WS_KEEPALIVE_INTERVAL_MS);
+  }
+
+  function startHelloRetryLoop(sendFn) {
+    clearHelloRetry();
+    let tries = 0;
+    helloRetryTimer = setInterval(() => {
+      tries += 1;
+      if (!activePendingJoin || activePendingJoin.settled || isClosing || tries >= HELLO_MAX_RETRIES) {
+        clearHelloRetry();
+        return;
       }
-    }, delay);
+      sendFn();
+    }, HELLO_RETRY_INTERVAL_MS);
   }
 
   // Remote vehicle interpolation buffers (both host & clients)
@@ -934,10 +935,11 @@
 
   function broadcastToClients(msg, excludePeerId) {
     if (role !== 'host') return;
-    for (const [cid, entry] of hostClients.entries()) {
-      if (excludePeerId && cid === excludePeerId) continue;
-      safeSend(entry.conn, msg);
-    }
+    wsSend({
+      op: 'broadcast',
+      exclude: excludePeerId || null,
+      data: msg
+    });
   }
 
   function broadcastLobbyState() {
@@ -995,11 +997,13 @@
       if (role !== 'host' || !lobbyState) return;
       const now = nowMono();
       const nowEpoch = Date.now();
+      const isRacing = lobbyState.phase === 'racing';
       const pings = Object.create(null);
       pings[localPlayerId] = 0;
 
       for (const [cid, entry] of Array.from(hostClients.entries())) {
-        if (now - entry.lastSeenMono > PEER_TIMEOUT_MS) {
+        // In lobby, rely on server peer_close (with 25s mobile grace period) rather than timing out app-switchers
+        if (isRacing && now - entry.lastSeenMono > PEER_TIMEOUT_MS) {
           handleHostClientDisconnect(cid, 'timeout');
           continue;
         }
@@ -1028,11 +1032,9 @@
 
     heartbeatTimer = setInterval(() => {
       if (role !== 'client') return;
-      if (!hostConn || !hostConn.open) {
-        handleClientHostLost('connection_closed', '호스트와의 연결이 종료되었습니다.');
-        return;
-      }
-      if (nowMono() - clientLastHostHeardMono > PEER_TIMEOUT_MS) {
+      if (!lobbyState || lobbyState.phase !== 'racing') return;
+      // Only enforce silence timeout during active racing; in lobby rely on server host_closed / ROOM_EXPIRED
+      if (ws && ws.readyState === 1 && nowMono() - clientLastHostHeardMono > CLIENT_RACE_TIMEOUT_MS) {
         handleClientHostLost('host_timeout', '호스트 응답이 없어 연결이 끊어졌습니다.');
       }
     }, HEARTBEAT_INTERVAL_MS);
@@ -1054,31 +1056,6 @@
   // ---------------------------------------------------------------------------
   // Host Message & Connection Handling
   // ---------------------------------------------------------------------------
-  function handleHostIncomingConnection(conn) {
-    const remoteId = conn.peer;
-
-    conn.on('open', () => {
-      // Wait for client 'hello' message before adding to lobby
-    });
-
-    conn.on('data', (msg) => {
-      if (!msg || typeof msg !== 'object') return;
-      const entry = hostClients.get(remoteId);
-      if (entry) {
-        entry.lastSeenMono = nowMono();
-      }
-      handleHostMessage(conn, remoteId, msg);
-    });
-
-    conn.on('close', () => {
-      handleHostClientDisconnect(remoteId, 'closed');
-    });
-
-    conn.on('error', (err) => {
-      handleHostClientDisconnect(remoteId, 'error');
-      emit('error', { code: 'PEER_CONN_ERROR', message: '클라이언트 연결 오류', detail: err });
-    });
-  }
 
   function handleHostMessage(conn, remoteId, msg) {
     if (role !== 'host' || !lobbyState) return;
@@ -1380,6 +1357,8 @@
         if (pendingJoin && !pendingJoin.settled) {
           pendingJoin.settled = true;
           clearTimeout(pendingJoin.timer);
+          if (activePendingJoin === pendingJoin) activePendingJoin = null;
+          activeJoinHelloPayload = null;
           pendingJoin.resolve({
             roomCode: lobbyState.roomCode,
             playerId: localPlayerId,
@@ -1613,9 +1592,19 @@
   // ---------------------------------------------------------------------------
   function cleanupSession(sendBye) {
     isClosing = true;
-    clearSignalingReconnect();
+    clearWsReconnect();
+    clearWsKeepalive();
     clearHelloRetry();
     stopLoops();
+
+    if (activePendingJoin && !activePendingJoin.settled) {
+      activePendingJoin.settled = true;
+      clearTimeout(activePendingJoin.timer);
+      activePendingJoin = null;
+    } else {
+      activePendingJoin = null;
+    }
+    activeJoinHelloPayload = null;
 
     if (sendBye) {
       if (role === 'host') {
@@ -1623,23 +1612,34 @@
       } else if (role === 'client' && hostConn) {
         safeSend(hostConn, { type: 'bye' });
       }
+      wsSend({ op: 'leave' });
     }
 
     for (const [, entry] of hostClients.entries()) {
-      try { entry.conn.close(); } catch (e) { console.warn('[ApexGP.Multiplayer] cleanup conn.close failed:', e && e.message || e); }
+      try { entry.conn.close(); } catch (e) {}
     }
     hostClients.clear();
 
     if (hostConn) {
-      try { hostConn.close(); } catch (e) { console.warn('[ApexGP.Multiplayer] cleanup hostConn.close failed:', e && e.message || e); }
+      try { hostConn.close(); } catch (e) {}
       hostConn = null;
     }
 
-    if (peer) {
-      try { peer.destroy(); } catch (e) { console.warn('[ApexGP.Multiplayer] cleanup peer.destroy failed:', e && e.message || e); }
-      peer = null;
+    if (ws) {
+      const oldWs = ws;
+      ws = null;
+      try {
+        oldWs.onopen = null;
+        oldWs.onmessage = null;
+        oldWs.onerror = null;
+        oldWs.onclose = null;
+        if (oldWs.readyState === 0 || oldWs.readyState === 1) {
+          oldWs.close();
+        }
+      } catch (e) {}
     }
 
+    wsSession = null;
     clearRemoteBuffers();
     currentSessionId = 0;
     countdownLaunchedSessionId = -1;
@@ -1652,142 +1652,410 @@
     isClosing = false;
   }
 
-  // Best-effort graceful disconnect on tab close
+  function handleWsEnvelope(env) {
+    if (!env || typeof env !== 'object' || isClosing) return;
+    const op = env.op;
+
+    if (op === 'ws_pong') {
+      if (wsProbeTimer) {
+        clearTimeout(wsProbeTimer);
+        wsProbeTimer = null;
+      }
+      wsLastPongMono = nowMono();
+      return;
+    }
+
+    if (op === 'peer_open') {
+      // Wait for client 'hello' message before registering in hostClients/lobbyState
+      return;
+    }
+
+    if (op === 'peer_close') {
+      if (role === 'host' && env.peerId) {
+        handleHostClientDisconnect(env.peerId, env.reason || 'closed');
+      }
+      return;
+    }
+
+    if (op === 'host_closed') {
+      clearHelloRetry();
+      const msg = env.reason === 'host_left'
+        ? '호스트가 방을 나갔습니다.'
+        : '호스트와의 연결이 종료되었습니다.';
+      if (activePendingJoin && !activePendingJoin.settled) {
+        const pj = activePendingJoin;
+        activePendingJoin = null;
+        pj.settled = true;
+        clearTimeout(pj.timer);
+        const err = new Error(msg);
+        emit('error', { code: 'HOST_CLOSED', message: msg });
+        cleanupSession(false);
+        pj.reject(err);
+      } else if (role === 'client') {
+        handleClientHostLost(env.reason || 'host_disconnected', msg);
+      }
+      return;
+    }
+
+    if (op === 'msg') {
+      const data = env.data;
+      if (!data || typeof data !== 'object') return;
+      if (role === 'host') {
+        const remoteId = env.from;
+        if (!remoteId) return;
+        const entry = hostClients.get(remoteId);
+        if (entry) {
+          entry.lastSeenMono = nowMono();
+        }
+        const conn = entry ? entry.conn : createVirtualConn(remoteId);
+        handleHostMessage(conn, remoteId, data);
+      } else if (role === 'client') {
+        handleClientMessage(data, activePendingJoin);
+      }
+      return;
+    }
+
+    if (op === 'reclaimed') {
+      clearWsReconnect();
+      if (typeof env.serverNowMs === 'number') {
+        wsLastPongMono = nowMono();
+      }
+      if (role === 'host') {
+        const wakeNow = nowMono();
+        for (const entry of hostClients.values()) {
+          entry.lastSeenMono = wakeNow;
+        }
+        if (lobbyState && lobbyState.phase === 'lobby') {
+          broadcastLobbyState();
+        }
+      } else if (role === 'client') {
+        clientLastHostHeardMono = nowMono();
+        if (hostConn) hostConn.open = true;
+        if (activePendingJoin && !activePendingJoin.settled && activeJoinHelloPayload && hostConn) {
+          safeSend(hostConn, activeJoinHelloPayload);
+        }
+      }
+      return;
+    }
+
+    if (op === 'error') {
+      const errCode = env.code || 'SERVER_ERROR';
+      const errMsg = env.message || '서버 연결 오류가 발생했습니다.';
+      if (activePendingJoin && !activePendingJoin.settled) {
+        const pj = activePendingJoin;
+        activePendingJoin = null;
+        clearHelloRetry();
+        pj.settled = true;
+        clearTimeout(pj.timer);
+        emit('error', { code: errCode, message: errMsg });
+        cleanupSession(false);
+        pj.reject(new Error(errMsg));
+        return;
+      }
+      if (errCode === 'ROOM_EXPIRED') {
+        if (role === 'client') {
+          handleClientHostLost('room_expired', errMsg);
+        } else if (role === 'host') {
+          const toast = { type: 'system', senderId: 'system', senderName: 'SYSTEM', text: errMsg };
+          cleanupSession(false);
+          emit('chatOrToast', toast);
+          emit('disconnect', { reason: 'room_expired', isHost: true, message: errMsg });
+        }
+        return;
+      }
+      emit('error', { code: errCode, message: errMsg });
+    }
+  }
+
+  function reconnectWsNow() {
+    if (isClosing || role === 'none' || !wsSession) return;
+    if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+    if (wsReconnectTimer) {
+      clearTimeout(wsReconnectTimer);
+      wsReconnectTimer = null;
+    }
+
+    let sock;
+    try {
+      sock = new WebSocket(getMpWsUrl());
+    } catch (e) {
+      scheduleWsReconnect();
+      return;
+    }
+    ws = sock;
+
+    sock.onopen = () => {
+      if (isClosing || ws !== sock || !wsSession) {
+        try { sock.close(); } catch (e) {}
+        return;
+      }
+      startWsKeepalive();
+      wsSend({
+        op: 'reclaim',
+        roomCode: wsSession.roomCode,
+        peerId: wsSession.peerId,
+        token: wsSession.token,
+        role: wsSession.role
+      });
+    };
+
+    sock.onmessage = (ev) => {
+      if (isClosing || ws !== sock) return;
+      let env = null;
+      try { env = JSON.parse(ev.data); } catch (e) { return; }
+      handleWsEnvelope(env);
+    };
+
+    sock.onerror = () => {
+      // onclose handles retry scheduling
+    };
+
+    sock.onclose = () => {
+      if (isClosing || ws !== sock) return;
+      ws = null;
+      clearWsKeepalive();
+      if (role !== 'none' && wsSession) {
+        scheduleWsReconnect();
+      }
+    };
+  }
+
+  function scheduleWsReconnect() {
+    if (isClosing || role === 'none' || !wsSession) return;
+    if (wsReconnectTimer) return;
+    if (wsReconnectAttempts >= WS_RECONNECT_DELAYS_MS.length && wsReconnectAttempts >= WS_MAX_RECONNECT_ATTEMPTS) {
+      if (role === 'client') {
+        handleClientHostLost('reconnect_failed', '서버 연결이 끊어졌습니다. 네트워크를 확인해 주세요.');
+      } else if (role === 'host') {
+        const msg = '서버와의 연결이 끊어졌습니다.';
+        const toast = { type: 'system', senderId: 'system', senderName: 'SYSTEM', text: msg };
+        cleanupSession(false);
+        emit('chatOrToast', toast);
+        emit('disconnect', { reason: 'reconnect_failed', isHost: true, message: msg });
+      }
+      return;
+    }
+    const delay = WS_RECONNECT_DELAYS_MS[Math.min(wsReconnectAttempts, WS_RECONNECT_DELAYS_MS.length - 1)];
+    wsReconnectAttempts += 1;
+    wsReconnectTimer = setTimeout(() => {
+      wsReconnectTimer = null;
+      reconnectWsNow();
+    }, delay);
+  }
+
+  function probeOrReconnectWs() {
+    if (isClosing || role === 'none' || !wsSession) return;
+    if (!ws || ws.readyState === 2 || ws.readyState === 3) {
+      clearWsReconnect();
+      reconnectWsNow();
+      return;
+    }
+    if (ws.readyState === 1) {
+      if (wsProbeTimer) clearTimeout(wsProbeTimer);
+      const sentOk = wsSend({ op: 'ws_ping', t: Date.now() });
+      if (!sentOk) {
+        clearWsReconnect();
+        reconnectWsNow();
+        return;
+      }
+      const probeSock = ws;
+      wsProbeTimer = setTimeout(() => {
+        wsProbeTimer = null;
+        if (isClosing || role === 'none' || !wsSession || ws !== probeSock) return;
+        // Classic iOS Safari frozen socket: force close and immediately reclaim
+        try {
+          probeSock.onclose = null;
+          probeSock.onerror = null;
+          probeSock.onmessage = null;
+          probeSock.close();
+        } catch (e) {}
+        ws = null;
+        clearWsKeepalive();
+        clearWsReconnect();
+        reconnectWsNow();
+      }, WS_PROBE_TIMEOUT_MS);
+    }
+  }
+
+  // Mobile lifecycle recovery: immediately reclaim WebSocket after returning from KakaoTalk / background
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('beforeunload', () => {
       if (role !== 'none') {
         cleanupSession(true);
       }
     });
+    window.addEventListener('online', () => {
+      if (role !== 'none' && wsSession) probeOrReconnectWs();
+    });
+    window.addEventListener('pageshow', (e) => {
+      if (e && e.persisted && role !== 'none' && wsSession) probeOrReconnectWs();
+    });
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && role !== 'none' && wsSession) {
+        probeOrReconnectWs();
+      }
+    });
   }
 
   // ---------------------------------------------------------------------------
-  // Public API: Room Creation & Joining
+  // Public API: Room Creation & Joining (Cloud Run WebSocket Relay)
   // ---------------------------------------------------------------------------
   async function createRoom(options) {
     const opts = options || {};
     cleanupSession(true);
 
-    const PeerCtor = await ensurePeerJs();
-    const maxAttempts = 5;
-
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const roomCode = generateRoomCode();
-      const peerId = PEER_PREFIX + roomCode;
-
-      try {
-        const openedPeer = await new Promise((resolve, reject) => {
-          const p = new PeerCtor(peerId, {
-            debug: 1,
-            config: { iceServers: ICE_SERVERS }
-          });
-          let settled = false;
-          const timer = setTimeout(() => {
-            if (!settled) {
-              settled = true;
-              try { p.destroy(); } catch (e) { console.warn('[ApexGP.Multiplayer] timeout peer.destroy failed:', e && e.message || e); }
-              reject(new Error('시그널링 서버 연결 시간이 초과되었습니다.'));
-            }
-          }, JOIN_TIMEOUT_MS);
-
-          p.on('open', () => {
-            if (!settled) {
-              settled = true;
-              clearTimeout(timer);
-              resolve(p);
-            }
-          });
-          p.on('error', (err) => {
-            if (!settled) {
-              settled = true;
-              clearTimeout(timer);
-              try { p.destroy(); } catch (e) { console.warn('[ApexGP.Multiplayer] error peer.destroy failed:', e && e.message || e); }
-              reject(err);
-            }
-          });
-        });
-
-        peer = openedPeer;
-        role = 'host';
-        localPlayerId = peerId;
-
-        const mode = VALID_MODES.has(opts.mode) ? opts.mode : 'multi_race';
-        const totalLaps = clamp(Math.round(num(opts.totalLaps, 3)), 1, 10);
-        const trackId = typeof opts.trackId === 'string' && opts.trackId ? opts.trackId : 'apex_gp';
-        const carGroup = sanitizeCarGroup(opts.carGroup);
-        const weather = sanitizeWeatherPreset(opts.weather || (opts.settings && opts.settings.weather));
-        const fillAi = !!opts.fillAi;
-        const collisionEnabled = opts.collisionEnabled !== false;
-        const hostCarRes = resolveCarForGroup(opts.carId || 'gtr', carGroup);
-        const hostPaint = hostCarRes.changed && hostCarRes.paintHex
-          ? sanitizeHex(hostCarRes.paintHex, '#e11d48')
-          : sanitizeHex(opts.paintHex, '#e11d48');
-
-        lobbyState = {
-          roomCode: roomCode,
-          hostId: peerId,
-          phase: 'lobby',
-          mode: mode,
-          trackId: trackId,
-          totalLaps: totalLaps,
-          carGroup: carGroup,
-          weather: weather,
-          fillAi: fillAi,
-          collisionEnabled: collisionEnabled,
-          maxPlayers: MAX_PLAYERS,
-          players: [
-            {
-              id: peerId,
-              name: sanitizeName(opts.name, 'HOST'),
-              carId: hostCarRes.carId,
-              paintHex: hostPaint,
-              ready: true,
-              isHost: true,
-              slotIndex: 0,
-              pingMs: 0,
-              finished: false,
-              finishTime: null,
-              bestLap: null,
-              lapsCompleted: 0
-            }
-          ]
-        };
-
-        peer.on('connection', handleHostIncomingConnection);
-        peer.on('error', (err) => {
-          if (isClosing) return;
-          emit('error', {
-            code: (err && err.type) || 'PEER_ERROR',
-            message: '호스트 네트워크 오류: ' + ((err && err.message) || String(err)),
-            detail: err
-          });
-        });
-        peer.on('open', () => {
-          clearSignalingReconnect();
-        });
-        peer.on('disconnected', () => {
-          if (isClosing || !peer || peer.destroyed) return;
-          // Attempt automatic signaling server reconnect with backoff without dropping WebRTC data channels
-          scheduleSignalingReconnect(peer);
-        });
-
-        startHostLoops();
-
-        const snapshot = cloneState(lobbyState);
-        emit('stateChange', snapshot);
-        return { roomCode: roomCode, playerId: peerId, state: snapshot };
-      } catch (err) {
-        if (err && err.type === 'unavailable-id' && attempt < maxAttempts - 1) {
-          continue;
-        }
-        cleanupSession(false);
-        const message = (err && err.message) || '방 생성에 실패했습니다.';
-        emit('error', { code: (err && err.type) || 'CREATE_ROOM_FAILED', message: message, detail: err });
-        throw err;
-      }
+    if (typeof WebSocket !== 'function') {
+      const err = new Error('이 브라우저는 실시간 멀티플레이(WebSocket)를 지원하지 않습니다.');
+      emit('error', { code: 'WS_UNSUPPORTED', message: err.message });
+      throw err;
     }
 
-    throw new Error('고유한 방 코드를 생성하지 못했습니다.');
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          const err = new Error('멀티플레이 서버 연결 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.');
+          emit('error', { code: 'CREATE_TIMEOUT', message: err.message });
+          cleanupSession(false);
+          reject(err);
+        }
+      }, JOIN_TIMEOUT_MS);
+
+      let sock;
+      try {
+        sock = new WebSocket(getMpWsUrl());
+      } catch (e) {
+        settled = true;
+        clearTimeout(timer);
+        const err = new Error('멀티플레이 서버에 연결할 수 없습니다.');
+        emit('error', { code: 'CREATE_ROOM_FAILED', message: err.message, detail: e });
+        reject(err);
+        return;
+      }
+      ws = sock;
+
+      sock.onopen = () => {
+        if (settled || isClosing || ws !== sock) return;
+        wsSend({ op: 'create' });
+      };
+
+      sock.onmessage = (ev) => {
+        if (isClosing || ws !== sock) return;
+        let env = null;
+        try { env = JSON.parse(ev.data); } catch (e) { return; }
+
+        if (!settled) {
+          if (env.op === 'created') {
+            settled = true;
+            clearTimeout(timer);
+            const roomCode = env.roomCode;
+            const peerId = env.peerId;
+            role = 'host';
+            localPlayerId = peerId;
+            wsSession = {
+              roomCode: roomCode,
+              peerId: peerId,
+              token: env.token,
+              role: 'host',
+              hostPeerId: peerId
+            };
+
+            const mode = VALID_MODES.has(opts.mode) ? opts.mode : 'multi_race';
+            const totalLaps = clamp(Math.round(num(opts.totalLaps, 3)), 1, 10);
+            const trackId = typeof opts.trackId === 'string' && opts.trackId ? opts.trackId : 'apex_gp';
+            const carGroup = sanitizeCarGroup(opts.carGroup);
+            const weather = sanitizeWeatherPreset(opts.weather || (opts.settings && opts.settings.weather));
+            const fillAi = !!opts.fillAi;
+            const collisionEnabled = opts.collisionEnabled !== false;
+            const hostCarRes = resolveCarForGroup(opts.carId || 'gtr', carGroup);
+            const hostPaint = hostCarRes.changed && hostCarRes.paintHex
+              ? sanitizeHex(hostCarRes.paintHex, '#e11d48')
+              : sanitizeHex(opts.paintHex, '#e11d48');
+
+            lobbyState = {
+              roomCode: roomCode,
+              hostId: peerId,
+              phase: 'lobby',
+              mode: mode,
+              trackId: trackId,
+              totalLaps: totalLaps,
+              carGroup: carGroup,
+              weather: weather,
+              fillAi: fillAi,
+              collisionEnabled: collisionEnabled,
+              maxPlayers: MAX_PLAYERS,
+              players: [
+                {
+                  id: peerId,
+                  name: sanitizeName(opts.name, 'HOST'),
+                  carId: hostCarRes.carId,
+                  paintHex: hostPaint,
+                  ready: true,
+                  isHost: true,
+                  slotIndex: 0,
+                  pingMs: 0,
+                  finished: false,
+                  finishTime: null,
+                  bestLap: null,
+                  lapsCompleted: 0
+                }
+              ]
+            };
+
+            startWsKeepalive();
+            startHostLoops();
+
+            const snapshot = cloneState(lobbyState);
+            emit('stateChange', snapshot);
+            resolve({ roomCode: roomCode, playerId: peerId, state: snapshot });
+            return;
+          }
+          if (env.op === 'error') {
+            settled = true;
+            clearTimeout(timer);
+            const msg = env.message || '방 생성에 실패했습니다.';
+            emit('error', { code: env.code || 'CREATE_ROOM_FAILED', message: msg });
+            cleanupSession(false);
+            reject(new Error(msg));
+            return;
+          }
+        }
+
+        handleWsEnvelope(env);
+      };
+
+      sock.onerror = () => {
+        if (!settled && !isClosing && ws === sock) {
+          settled = true;
+          clearTimeout(timer);
+          const err = new Error('멀티플레이 서버에 연결할 수 없습니다. 네트워크 상태를 확인해 주세요.');
+          emit('error', { code: 'CREATE_ROOM_FAILED', message: err.message });
+          cleanupSession(false);
+          reject(err);
+        }
+      };
+
+      sock.onclose = () => {
+        if (isClosing || ws !== sock) return;
+        ws = null;
+        clearWsKeepalive();
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          const err = new Error('멀티플레이 서버와의 연결이 닫혔습니다.');
+          emit('error', { code: 'CREATE_ROOM_FAILED', message: err.message });
+          cleanupSession(false);
+          reject(err);
+          return;
+        }
+        if (role === 'host' && wsSession) {
+          scheduleWsReconnect();
+        }
+      };
+    });
   }
 
   async function joinRoom(roomCodeInput, options) {
@@ -1801,15 +2069,17 @@
     const opts = options || {};
     cleanupSession(true);
 
-    const PeerCtor = await ensurePeerJs();
+    if (typeof WebSocket !== 'function') {
+      const err = new Error('이 브라우저는 실시간 멀티플레이(WebSocket)를 지원하지 않습니다.');
+      emit('error', { code: 'WS_UNSUPPORTED', message: err.message });
+      throw err;
+    }
+
     const clientId = generateClientId();
-    const hostPeerId = PEER_PREFIX + code;
 
     return new Promise((resolve, reject) => {
-      let peerOpened = false;
-      let connOpened = false;
-      let lastIceState = '';
-      let iceRestarted = false;
+      let wsOpened = false;
+      let joinedRoom = false;
 
       const pendingJoin = {
         settled: false,
@@ -1818,18 +2088,16 @@
         timer: setTimeout(() => {
           if (!pendingJoin.settled) {
             pendingJoin.settled = true;
+            activePendingJoin = null;
             clearHelloRetry();
             let errCode = 'JOIN_TIMEOUT';
             let errMsg = '방에 연결할 수 없습니다. 방 코드를 확인해 주세요.';
-            if (!peerOpened) {
+            if (!wsOpened) {
               errCode = 'SIGNALING_TIMEOUT';
-              errMsg = '중계 서버 연결이 지연되고 있습니다. 네트워크 상태를 확인 후 다시 시도해 주세요.';
-            } else if (!connOpened && (lastIceState === 'failed' || lastIceState === 'checking' || lastIceState === 'disconnected')) {
-              errCode = 'ICE_FAILED';
-              errMsg = '모바일 데이터/방화벽(NAT) 제한으로 P2P 연결에 실패했습니다. 같은 Wi-Fi 환경에서 다시 시도해 주세요.';
-            } else if (connOpened) {
+              errMsg = '멀티플레이 서버 연결이 지연되고 있습니다. 네트워크 상태를 확인 후 다시 시도해 주세요.';
+            } else if (joinedRoom) {
               errCode = 'HANDSHAKE_TIMEOUT';
-              errMsg = '호스트 응답이 지연되고 있습니다. 호스트가 방 화면을 열어둔 상태인지 확인해 주세요.';
+              errMsg = '호스트 응답이 지연되고 있습니다. 호스트가 방 화면으로 돌아왔는지 확인해 주세요.';
             }
             const err = new Error(errMsg);
             emit('error', { code: errCode, message: err.message });
@@ -1838,115 +2106,102 @@
           }
         }, JOIN_TIMEOUT_MS)
       };
+      activePendingJoin = pendingJoin;
 
-      const p = new PeerCtor(clientId, {
-        debug: 1,
-        config: { iceServers: ICE_SERVERS }
-      });
-      peer = p;
+      activeJoinHelloPayload = {
+        type: 'hello',
+        name: sanitizeName(opts.name, 'PLAYER'),
+        carId: opts.carId || 'gtr',
+        paintHex: sanitizeHex(opts.paintHex, '#38bdf8')
+      };
+
+      const sendHello = () => {
+        if (pendingJoin.settled || isClosing || !hostConn || !hostConn.open) return;
+        safeSend(hostConn, activeJoinHelloPayload);
+      };
+
+      let sock;
+      try {
+        sock = new WebSocket(getMpWsUrl());
+      } catch (e) {
+        pendingJoin.settled = true;
+        activePendingJoin = null;
+        clearTimeout(pendingJoin.timer);
+        const err = new Error('멀티플레이 서버에 연결할 수 없습니다.');
+        emit('error', { code: 'WS_CONNECT_FAILED', message: err.message, detail: e });
+        cleanupSession(false);
+        reject(err);
+        return;
+      }
+      ws = sock;
       role = 'client';
       localPlayerId = clientId;
 
-      p.on('open', () => {
-        if (isClosing) return;
-        peerOpened = true;
-        clearSignalingReconnect();
-        const conn = p.connect(hostPeerId, { reliable: false, serialization: 'json' });
-        hostConn = conn;
+      sock.onopen = () => {
+        if (isClosing || ws !== sock || pendingJoin.settled) return;
+        wsOpened = true;
+        wsSend({ op: 'join', roomCode: code, peerId: clientId });
+      };
 
-        const sendHello = () => {
-          if (pendingJoin.settled || isClosing || !conn.open) return;
-          safeSend(conn, {
-            type: 'hello',
-            name: sanitizeName(opts.name, 'PLAYER'),
-            carId: opts.carId || 'gtr',
-            paintHex: sanitizeHex(opts.paintHex, '#38bdf8')
-          });
-        };
+      sock.onmessage = (ev) => {
+        if (isClosing || ws !== sock) return;
+        let env = null;
+        try { env = JSON.parse(ev.data); } catch (e) { return; }
 
-        try {
-          const pc = conn.peerConnection;
-          if (pc && typeof pc.addEventListener === 'function') {
-            pc.addEventListener('iceconnectionstatechange', () => {
-              lastIceState = pc.iceConnectionState || '';
-              if (!pendingJoin.settled && lastIceState === 'failed' && !iceRestarted && typeof pc.restartIce === 'function') {
-                iceRestarted = true;
-                try { pc.restartIce(); } catch (e) {}
-              }
-            });
-          }
-        } catch (e) {}
-
-        conn.on('open', () => {
-          connOpened = true;
+        if (env.op === 'joined' && !joinedRoom) {
+          joinedRoom = true;
+          role = 'client';
+          localPlayerId = env.peerId || clientId;
+          wsSession = {
+            roomCode: env.roomCode || code,
+            peerId: localPlayerId,
+            token: env.token,
+            role: 'client',
+            hostPeerId: env.hostId || (PEER_PREFIX + code)
+          };
+          hostConn = createVirtualConn(wsSession.hostPeerId);
+          startWsKeepalive();
           startClientHeartbeatWatch();
           sendHello();
-          clearHelloRetry();
-          let helloTries = 0;
-          helloRetryTimer = setInterval(() => {
-            helloTries += 1;
-            if (pendingJoin.settled || isClosing || !conn.open || helloTries >= 12) {
-              clearHelloRetry();
-              return;
-            }
-            sendHello();
-          }, 650);
-        });
+          startHelloRetryLoop(sendHello);
+          return;
+        }
 
-        conn.on('data', (msg) => {
-          handleClientMessage(msg, pendingJoin);
-        });
+        handleWsEnvelope(env);
+      };
 
-        conn.on('close', () => {
-          clearHelloRetry();
-          if (!pendingJoin.settled) {
-            pendingJoin.settled = true;
-            clearTimeout(pendingJoin.timer);
-            const err = new Error('호스트와의 연결이 닫혔습니다.');
-            emit('error', { code: 'HOST_CLOSED', message: err.message });
-            cleanupSession(false);
-            reject(err);
-          } else {
-            handleClientHostLost('host_disconnected', '호스트와의 연결이 끊어졌습니다.');
-          }
-        });
-
-        conn.on('error', (err) => {
-          clearHelloRetry();
-          if (!pendingJoin.settled) {
-            pendingJoin.settled = true;
-            clearTimeout(pendingJoin.timer);
-            const msg = '방 연결 실패: ' + ((err && err.message) || String(err));
-            emit('error', { code: 'CONN_ERROR', message: msg, detail: err });
-            cleanupSession(false);
-            reject(err);
-          } else {
-            handleClientHostLost('conn_error', '호스트 연결 오류가 발생했습니다.');
-          }
-        });
-      });
-
-      p.on('error', (err) => {
-        if (isClosing) return;
-        const isPeerNotFound = err && err.type === 'peer-unavailable';
-        const message = isPeerNotFound
-          ? '해당 방 코드(' + code + ')를 찾을 수 없습니다. (호스트가 나갔거나 코드가 다릅니다)'
-          : '네트워크 오류: ' + ((err && err.message) || String(err));
-        emit('error', { code: (err && err.type) || 'PEER_ERROR', message: message, detail: err });
-
-        if (!pendingJoin.settled) {
+      sock.onerror = () => {
+        if (!pendingJoin.settled && !joinedRoom && !isClosing && ws === sock) {
           clearHelloRetry();
           pendingJoin.settled = true;
+          activePendingJoin = null;
           clearTimeout(pendingJoin.timer);
+          const err = new Error('멀티플레이 서버에 연결할 수 없습니다. 네트워크 상태를 확인해 주세요.');
+          emit('error', { code: 'WS_CONNECT_FAILED', message: err.message });
           cleanupSession(false);
-          reject(new Error(message));
+          reject(err);
         }
-      });
+      };
 
-      p.on('disconnected', () => {
-        if (isClosing || !peer || peer.destroyed) return;
-        scheduleSignalingReconnect(peer);
-      });
+      sock.onclose = () => {
+        if (isClosing || ws !== sock) return;
+        ws = null;
+        clearWsKeepalive();
+        if (!joinedRoom && !pendingJoin.settled) {
+          clearHelloRetry();
+          pendingJoin.settled = true;
+          activePendingJoin = null;
+          clearTimeout(pendingJoin.timer);
+          const err = new Error('멀티플레이 서버와의 연결이 닫혔습니다.');
+          emit('error', { code: 'HOST_CLOSED', message: err.message });
+          cleanupSession(false);
+          reject(err);
+          return;
+        }
+        if (role === 'client' && wsSession) {
+          scheduleWsReconnect();
+        }
+      };
     });
   }
 
@@ -2277,8 +2532,8 @@
   }
 
   function isConnected() {
-    if (role === 'host') return !!(peer && !peer.destroyed && lobbyState);
-    if (role === 'client') return !!(hostConn && hostConn.open && lobbyState);
+    if (role === 'host') return !!(ws && ws.readyState === 1 && lobbyState);
+    if (role === 'client') return !!(ws && ws.readyState === 1 && hostConn && hostConn.open && lobbyState);
     return false;
   }
 
