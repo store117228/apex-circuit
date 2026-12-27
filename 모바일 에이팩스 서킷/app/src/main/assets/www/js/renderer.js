@@ -117,6 +117,130 @@
     return applyCrispTexture(tex);
   }
 
+  function createBarrierTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+
+    // Lower concrete jersey plinth (y = 164..256)
+    const plinthGrad = ctx.createLinearGradient(0, 164, 0, 256);
+    plinthGrad.addColorStop(0, '#4b5563');
+    plinthGrad.addColorStop(0.55, '#334155');
+    plinthGrad.addColorStop(1, '#1e293b');
+    ctx.fillStyle = plinthGrad;
+    ctx.fillRect(0, 164, 512, 92);
+
+    // Deterministic concrete aggregate speckle
+    for (let i = 0; i < 240; i++) {
+      const px = (i * 73 + 17) % 512;
+      const py = 168 + ((i * 41 + 9) % 82);
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.16)';
+      ctx.fillRect(px, py, 2, 2);
+    }
+    // Concrete vertical expansion joints
+    ctx.fillStyle = 'rgba(15,23,42,0.45)';
+    ctx.fillRect(0, 164, 3, 92);
+    ctx.fillRect(255, 164, 3, 92);
+    ctx.fillRect(509, 164, 3, 92);
+    // Ground-contact AO shadow
+    const aoGrad = ctx.createLinearGradient(0, 230, 0, 256);
+    aoGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    aoGrad.addColorStop(1, 'rgba(0,0,0,0.42)');
+    ctx.fillStyle = aoGrad;
+    ctx.fillRect(0, 230, 512, 26);
+
+    // Main corrugated W-beam guardrail + top cap lip (alternating red / vivid yellow)
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(0, 0, 256, 164);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(256, 0, 256, 164);
+
+    // Top steel rail cap lip (y = 0..25)
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, 512, 5);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(0, 5, 512, 5);
+    ctx.fillStyle = 'rgba(15,23,42,0.45)';
+    ctx.fillRect(0, 20, 512, 5);
+
+    // Corrugated W-beam horizontal metallic shading
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(0, 38, 512, 12);
+    ctx.fillStyle = 'rgba(15,23,42,0.32)';
+    ctx.fillRect(0, 66, 512, 14);
+    ctx.fillStyle = 'rgba(15,23,42,0.34)';
+    ctx.fillRect(0, 116, 512, 16);
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.fillRect(0, 152, 512, 12);
+
+    // High-visibility retro-reflective center crest stripe (y = 87..99)
+    ctx.fillStyle = 'rgba(254,240,138,0.72)';
+    ctx.fillRect(0, 87, 256, 12);
+    ctx.fillStyle = 'rgba(255,255,255,0.72)';
+    ctx.fillRect(256, 87, 256, 12);
+
+    // Subtle mid-panel vertical ribs
+    ctx.fillStyle = 'rgba(15,23,42,0.38)';
+    ctx.fillRect(125, 25, 6, 139);
+    ctx.fillRect(381, 25, 6, 139);
+
+    // Dark steel H-posts & splice seams
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(0, 24, 10, 140);
+    ctx.fillRect(251, 24, 10, 140);
+    ctx.fillRect(502, 24, 10, 140);
+
+    // Steel bolt rivets
+    ctx.fillStyle = '#cbd5e1';
+    [5, 256, 507, 128, 384].forEach((bx) => {
+      [50, 93, 138].forEach((by) => {
+        ctx.fillRect(bx - 1.5, by - 1.5, 3, 3);
+      });
+    });
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.encoding = THREE.sRGBEncoding;
+    tex._sharedCache = true;
+    return applyCrispTexture(tex);
+  }
+
+  function createBarrierTopTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(256, 0, 256, 64);
+
+    // Dark steel inner/outer border rails
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, 512, 7);
+    ctx.fillRect(0, 57, 512, 7);
+
+    // Center metallic specular streak
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(0, 26, 512, 12);
+
+    // Panel seam bars
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(0, 0, 8, 64);
+    ctx.fillRect(252, 0, 8, 64);
+    ctx.fillRect(504, 0, 8, 64);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.encoding = THREE.sRGBEncoding;
+    tex._sharedCache = true;
+    return applyCrispTexture(tex);
+  }
+
   function createCheckerTexture() {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
@@ -9800,6 +9924,8 @@
       this.textures = {
         asphalt: createAsphaltTexture(),
         kerb: createKerbTexture(),
+        barrier: createBarrierTexture(),
+        barrierTop: createBarrierTopTexture(),
         checker: createCheckerTexture(),
         board150: createBrakingBoardTexture(150),
         board100: createBrakingBoardTexture(100),
@@ -10565,22 +10691,75 @@
       addSign(103, -122, '오프로드 비포장', 'GRAVEL / LOW GRIP', '#f59e0b', Math.PI);
 
       // 5. 360-Degree Square Perimeter Safety Walls (matching +/- halfA physics walls)
-      const wallH = 1.65;
+      const wallH = 1.80;
       const wallThick = 1.2;
-      const wallMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.65, metalness: 0.15 });
-      const stripeMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
       const wallSpan = size + wallThick * 2;
+      const wallTiles = Math.max(1, Math.round(wallSpan / 7));
+      const isNightArena = this.effectiveWeather === 'night' || track.theme === 'night';
+      const baseFaceEm = isNightArena ? 0.38 : 0.14;
+      const baseTopEm = isNightArena ? 0.42 : 0.18;
+
+      const pgWallTex = this.textures.barrier.clone();
+      pgWallTex.needsUpdate = true;
+      pgWallTex.repeat.set(wallTiles, 1);
+      pgWallTex._sharedCache = false;
+      const pgTopTex = this.textures.barrierTop.clone();
+      pgTopTex.needsUpdate = true;
+      pgTopTex.repeat.set(wallTiles, 1);
+      pgTopTex._sharedCache = false;
+      const pgTopTexZ = this.textures.barrierTop.clone();
+      pgTopTexZ.needsUpdate = true;
+      pgTopTexZ.repeat.set(1, wallTiles);
+      pgTopTexZ.rotation = Math.PI * 0.5;
+      pgTopTexZ.center.set(0.5, 0.5);
+      pgTopTexZ._sharedCache = false;
+
+      const pgEndMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.25 });
+      const pgFaceMat = new THREE.MeshStandardMaterial({
+        map: pgWallTex,
+        emissiveMap: pgWallTex,
+        emissive: new THREE.Color(0xffffff),
+        emissiveIntensity: baseFaceEm,
+        roughness: 0.44,
+        metalness: 0.18
+      });
+      const pgTopMatX = new THREE.MeshStandardMaterial({
+        map: pgTopTex,
+        emissiveMap: pgTopTex,
+        emissive: new THREE.Color(0xffffff),
+        emissiveIntensity: baseTopEm,
+        roughness: 0.38,
+        metalness: 0.22
+      });
+      const pgTopMatZ = new THREE.MeshStandardMaterial({
+        map: pgTopTexZ,
+        emissiveMap: pgTopTexZ,
+        emissive: new THREE.Color(0xffffff),
+        emissiveIntensity: baseTopEm,
+        roughness: 0.38,
+        metalness: 0.22
+      });
+      if (this._trackBaseEnv && Array.isArray(this._trackBaseEnv.barrierMaterials)) {
+        this._trackBaseEnv.barrierMaterials.push(
+          { mat: pgFaceMat, baseEmissiveIntensity: baseFaceEm, nightEmissiveIntensity: 0.42 },
+          { mat: pgTopMatX, baseEmissiveIntensity: baseTopEm, nightEmissiveIntensity: 0.46 },
+          { mat: pgTopMatZ, baseEmissiveIntensity: baseTopEm, nightEmissiveIntensity: 0.46 }
+        );
+      }
+
       [
-        { x: 0, z: halfA + wallThick * 0.5, w: wallSpan, d: wallThick },
-        { x: 0, z: -halfA - wallThick * 0.5, w: wallSpan, d: wallThick },
-        { x: halfA + wallThick * 0.5, z: 0, w: wallThick, d: wallSpan },
-        { x: -halfA - wallThick * 0.5, z: 0, w: wallThick, d: wallSpan }
+        { x: 0, z: halfA + wallThick * 0.5, w: wallSpan, d: wallThick, alongX: true },
+        { x: 0, z: -halfA - wallThick * 0.5, w: wallSpan, d: wallThick, alongX: true },
+        { x: halfA + wallThick * 0.5, z: 0, w: wallThick, d: wallSpan, alongX: false },
+        { x: -halfA - wallThick * 0.5, z: 0, w: wallThick, d: wallSpan, alongX: false }
       ].forEach((ws) => {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(ws.w, wallH, ws.d), wallMat);
+        // BoxGeometry face order: [+X, -X, +Y, -Y, +Z, -Z]
+        const mats = ws.alongX
+          ? [pgEndMat, pgEndMat, pgTopMatX, pgEndMat, pgFaceMat, pgFaceMat]
+          : [pgFaceMat, pgFaceMat, pgTopMatZ, pgEndMat, pgEndMat, pgEndMat];
+        const m = new THREE.Mesh(new THREE.BoxGeometry(ws.w, wallH, ws.d), mats);
         m.position.set(ws.x, wallH * 0.5, ws.z);
-        const top = new THREE.Mesh(new THREE.BoxGeometry(ws.w + 0.04, 0.24, ws.d + 0.04), stripeMat);
-        top.position.set(ws.x, wallH - 0.22, ws.z);
-        this.worldGroup.add(m, top);
+        this.worldGroup.add(m);
       });
 
       // Decorative perimeter light towers at corners
@@ -10780,6 +10959,22 @@
             }
           }
         }
+
+        if (Array.isArray(env.barrierMaterials)) {
+          for (let i = 0; i < env.barrierMaterials.length; i++) {
+            const bm = env.barrierMaterials[i];
+            if (!bm || !bm.mat) continue;
+            bm.mat.emissiveIntensity = isTrack
+              ? bm.baseEmissiveIntensity
+              : isNight
+                ? bm.nightEmissiveIntensity
+                : isRain
+                  ? 0.24
+                  : isSunset
+                    ? 0.20
+                    : 0.15;
+          }
+        }
       }
 
       if (this.rain && this.rain.mesh && (this.garageMode || preset !== 'rain')) {
@@ -10918,7 +11113,8 @@
         baseFogColor: this.trackFog.color.clone(),
         baseFogDensity: this.trackFog.density,
         baseExposure: 1.06,
-        roadMaterials: []
+        roadMaterials: [],
+        barrierMaterials: []
       };
 
       // Ground plane (dynamically sized to comfortably surround long circuits)
@@ -11292,46 +11488,172 @@
       const isClosed = !track.isPointToPoint;
       const n = track.samples;
       const vertRows = isClosed ? n : n - 1;
-      const railMat = new THREE.MeshStandardMaterial({
-        color: 0xcbd5e1,
-        metalness: 0.65,
-        roughness: 0.35,
-        side: THREE.DoubleSide
-      });
+      const wallBotY = -0.08;
+      const wallTopY = 1.48;
+      const wallThick = 0.44;
+      const tileMeters = 7.0;
+      const isNight = this.effectiveWeather === 'night' || track.theme === 'night';
+      const baseFaceEm = isNight ? 0.38 : 0.14;
+      const baseTopEm = isNight ? 0.42 : 0.18;
+
+      const sidePos = [];
+      const sideNorm = [];
+      const sideUv = [];
+      const sideIdx = [];
+
+      const topPos = [];
+      const topNorm = [];
+      const topUv = [];
+      const topIdx = [];
 
       [-1, 1].forEach((sideSign) => {
-        const positions = [];
-        const indices = [];
+        const innerBase = sidePos.length / 3;
+        const innerNxBase = -sideSign;
+        let uCoord = 0;
+        let prevX = 0;
+        let prevY = 0;
+        let prevZ = 0;
+
+        // Track arc length along each side independently so red/yellow panels stay uniform in hairpins
+        const uVals = new Float32Array(vertRows + 1);
         for (let i = 0; i <= vertRows; i++) {
           const idx = isClosed ? i % n : Math.min(n - 1, i);
           const p = track.points[idx];
           const r = track.rights[idx];
-          const off = (track.wallOffsets ? track.wallOffsets[idx] : track.wallOffset) * sideSign;
-          const wx = p.x + r.x * off;
-          const wz = p.z + r.z * off;
-          positions.push(wx, p.y - 0.05, wz);
-          positions.push(wx, p.y + 0.88, wz);
+          const innerOff = (track.wallOffsets ? track.wallOffsets[idx] : track.wallOffset) * sideSign;
+          const ix = p.x + r.x * innerOff;
+          const iz = p.z + r.z * innerOff;
+          if (i > 0) {
+            uCoord += Math.hypot(ix - prevX, p.y - prevY, iz - prevZ) / tileMeters;
+          }
+          uVals[i] = uCoord;
+          prevX = ix;
+          prevY = p.y;
+          prevZ = iz;
+
+          // Inner vertical face (strictly flush with physics wallOffset)
+          const nLen = Math.hypot(r.x, r.z) || 1;
+          const inx = (r.x / nLen) * innerNxBase;
+          const inz = (r.z / nLen) * innerNxBase;
+          sidePos.push(ix, p.y + wallBotY, iz);
+          sidePos.push(ix, p.y + wallTopY, iz);
+          sideNorm.push(inx, 0, inz, inx, 0, inz);
+          sideUv.push(uCoord, 0, uCoord, 1);
+
           if (i < vertRows) {
-            const a = i * 2;
-            const b = i * 2 + 1;
-            const c = (i + 1) * 2;
-            const d = (i + 1) * 2 + 1;
+            const a = innerBase + i * 2;
+            const b = a + 1;
+            const c = a + 2;
+            const d = a + 3;
             if (sideSign > 0) {
-              indices.push(a, b, c, b, d, c);
+              sideIdx.push(a, b, c, b, d, c);
             } else {
-              indices.push(a, c, b, b, c, d);
+              sideIdx.push(a, c, b, b, c, d);
             }
           }
         }
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-        geo.setIndex(indices);
-        geo.computeVertexNormals();
-        const mesh = new THREE.Mesh(geo, railMat);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        this.worldGroup.add(mesh);
+
+        const outerBase = sidePos.length / 3;
+        const topBase = topPos.length / 3;
+        for (let i = 0; i <= vertRows; i++) {
+          const idx = isClosed ? i % n : Math.min(n - 1, i);
+          const p = track.points[idx];
+          const r = track.rights[idx];
+          const localWall = track.wallOffsets ? track.wallOffsets[idx] : track.wallOffset;
+          const innerOff = localWall * sideSign;
+          const outerOff = (localWall + wallThick) * sideSign;
+          const ix = p.x + r.x * innerOff;
+          const iz = p.z + r.z * innerOff;
+          const ox = p.x + r.x * outerOff;
+          const oz = p.z + r.z * outerOff;
+          const uC = uVals[i];
+
+          // Outer vertical face
+          const nLen = Math.hypot(r.x, r.z) || 1;
+          const onx = (r.x / nLen) * sideSign;
+          const onz = (r.z / nLen) * sideSign;
+          sidePos.push(ox, p.y + wallBotY, oz);
+          sidePos.push(ox, p.y + wallTopY, oz);
+          sideNorm.push(onx, 0, onz, onx, 0, onz);
+          sideUv.push(uC, 0, uC, 1);
+
+          if (i < vertRows) {
+            const a = outerBase + i * 2;
+            const b = a + 1;
+            const c = a + 2;
+            const d = a + 3;
+            if (sideSign > 0) {
+              sideIdx.push(a, c, b, b, c, d);
+            } else {
+              sideIdx.push(a, b, c, b, d, c);
+            }
+          }
+
+          // Top cap face
+          topPos.push(ix, p.y + wallTopY, iz);
+          topPos.push(ox, p.y + wallTopY, oz);
+          topNorm.push(0, 1, 0, 0, 1, 0);
+          topUv.push(uC, 0, uC, 1);
+
+          if (i < vertRows) {
+            const a = topBase + i * 2;
+            const b = a + 1;
+            const c = a + 2;
+            const d = a + 3;
+            if (sideSign > 0) {
+              topIdx.push(a, b, c, b, d, c);
+            } else {
+              topIdx.push(a, c, b, b, c, d);
+            }
+          }
+        }
       });
+
+      const sideGeo = new THREE.BufferGeometry();
+      sideGeo.setAttribute('position', new THREE.Float32BufferAttribute(sidePos, 3));
+      sideGeo.setAttribute('normal', new THREE.Float32BufferAttribute(sideNorm, 3));
+      sideGeo.setAttribute('uv', new THREE.Float32BufferAttribute(sideUv, 2));
+      sideGeo.setIndex(sideIdx);
+
+      const wallFaceMat = new THREE.MeshStandardMaterial({
+        map: this.textures.barrier,
+        emissiveMap: this.textures.barrier,
+        emissive: new THREE.Color(0xffffff),
+        emissiveIntensity: baseFaceEm,
+        roughness: 0.44,
+        metalness: 0.18,
+        side: THREE.DoubleSide
+      });
+      const sideMesh = new THREE.Mesh(sideGeo, wallFaceMat);
+      sideMesh.castShadow = !this.lowSpecMode;
+      sideMesh.receiveShadow = true;
+
+      const topGeo = new THREE.BufferGeometry();
+      topGeo.setAttribute('position', new THREE.Float32BufferAttribute(topPos, 3));
+      topGeo.setAttribute('normal', new THREE.Float32BufferAttribute(topNorm, 3));
+      topGeo.setAttribute('uv', new THREE.Float32BufferAttribute(topUv, 2));
+      topGeo.setIndex(topIdx);
+
+      const wallTopMat = new THREE.MeshStandardMaterial({
+        map: this.textures.barrierTop,
+        emissiveMap: this.textures.barrierTop,
+        emissive: new THREE.Color(0xffffff),
+        emissiveIntensity: baseTopEm,
+        roughness: 0.38,
+        metalness: 0.22,
+        side: THREE.DoubleSide
+      });
+      const topMesh = new THREE.Mesh(topGeo, wallTopMat);
+      topMesh.receiveShadow = true;
+
+      if (this._trackBaseEnv && Array.isArray(this._trackBaseEnv.barrierMaterials)) {
+        this._trackBaseEnv.barrierMaterials.push(
+          { mat: wallFaceMat, baseEmissiveIntensity: baseFaceEm, nightEmissiveIntensity: 0.42 },
+          { mat: wallTopMat, baseEmissiveIntensity: baseTopEm, nightEmissiveIntensity: 0.46 }
+        );
+      }
+
+      this.worldGroup.add(sideMesh, topMesh);
     }
 
     buildRacingLine(track) {
@@ -11522,7 +11844,7 @@
         { dist: 50, mat: new THREE.MeshStandardMaterial({ map: this.textures.board50, roughness: 0.5 }) }
       ];
       const boardGeo = new THREE.BoxGeometry(1.4, 1.4, 0.14);
-      const postGeo = new THREE.BoxGeometry(0.12, 1.22, 0.12);
+      const postGeo = new THREE.BoxGeometry(0.12, 1.88, 0.12);
       const postMat = new THREE.MeshStandardMaterial({ color: 0x64748b });
 
       track.brakingZones.forEach((bz) => {
@@ -11531,9 +11853,9 @@
           const info = track.getPointAtProgress(sPos);
           const group = new THREE.Group();
           const post = new THREE.Mesh(postGeo, postMat);
-          post.position.y = 0.61;
+          post.position.y = 0.94;
           const sign = new THREE.Mesh(boardGeo, b.mat);
-          sign.position.y = 1.9;
+          sign.position.y = 2.48;
           group.add(post, sign);
 
           const off = -(track.wallOffset + 1.2);
@@ -11765,7 +12087,7 @@
         }
         if (spots.length === 0) return;
         const chevTex = createChevronSignTexture();
-        const postGeo = new THREE.BoxGeometry(0.12, 1.6, 0.12);
+        const postGeo = new THREE.BoxGeometry(0.12, 2.16, 0.12);
         const postMat = new THREE.MeshStandardMaterial({ color: 0x64748b });
         const signGeo = new THREE.BoxGeometry(1.15, 1.15, 0.12);
         const signMat = new THREE.MeshBasicMaterial({ map: chevTex });
@@ -11775,15 +12097,16 @@
           const p = track.points[sp.i];
           const r = track.rights[sp.i];
           const t = track.tangents[sp.i];
-          const off = (track.wallOffset + 0.9) * sp.side;
+          const localWOff = track.wallOffsets ? track.wallOffsets[sp.i] : track.wallOffset;
+          const off = (localWOff + 0.95) * sp.side;
           const yaw = Math.atan2(t.x, t.z);
-          dummy.position.set(p.x + r.x * off, p.y + 0.8, p.z + r.z * off);
+          dummy.position.set(p.x + r.x * off, p.y + 1.08, p.z + r.z * off);
           dummy.rotation.set(0, yaw, 0);
           dummy.scale.set(1, 1, 1);
           dummy.updateMatrix();
           posts.setMatrixAt(idx, dummy.matrix);
 
-          dummy.position.set(p.x + r.x * off, p.y + 1.9, p.z + r.z * off);
+          dummy.position.set(p.x + r.x * off, p.y + 2.38, p.z + r.z * off);
           dummy.rotation.set(0, yaw, sp.side > 0 ? Math.PI : 0);
           dummy.updateMatrix();
           signs.setMatrixAt(idx, dummy.matrix);
@@ -12113,7 +12436,7 @@
 
         // Reflective roadside delineator posts (InstancedMesh) for crisp night touge flow
         const delinCount = Math.floor(track.totalLength / 28);
-        const dPostGeo = new THREE.CylinderGeometry(0.05, 0.06, 0.95, 6);
+        const dPostGeo = new THREE.CylinderGeometry(0.05, 0.06, 1.48, 6);
         const dPostMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
         const dRefGeo = new THREE.BoxGeometry(0.11, 0.16, 0.11);
         const dRefMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
@@ -12127,13 +12450,13 @@
             const off = (track.wallOffset - 0.18) * side;
             const px = info.point.x + info.right.x * off;
             const pz = info.point.z + info.right.z * off;
-            dummy.position.set(px, info.point.y + 0.48, pz);
+            dummy.position.set(px, info.point.y + 0.74, pz);
             dummy.rotation.set(0, yaw, 0);
             dummy.scale.set(1, 1, 1);
             dummy.updateMatrix();
             dPosts.setMatrixAt(dIdx, dummy.matrix);
 
-            dummy.position.set(px, info.point.y + 0.88, pz);
+            dummy.position.set(px, info.point.y + 1.54, pz);
             dummy.updateMatrix();
             dRefs.setMatrixAt(dIdx, dummy.matrix);
             dIdx++;
