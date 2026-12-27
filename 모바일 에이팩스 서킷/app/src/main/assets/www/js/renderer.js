@@ -123,78 +123,51 @@
     canvas.height = 256;
     const ctx = canvas.getContext('2d');
 
-    // Lower concrete jersey plinth (y = 164..256)
-    const plinthGrad = ctx.createLinearGradient(0, 164, 0, 256);
-    plinthGrad.addColorStop(0, '#4b5563');
-    plinthGrad.addColorStop(0.55, '#334155');
-    plinthGrad.addColorStop(1, '#1e293b');
-    ctx.fillStyle = plinthGrad;
-    ctx.fillRect(0, 164, 512, 92);
-
-    // Deterministic concrete aggregate speckle
-    for (let i = 0; i < 240; i++) {
-      const px = (i * 73 + 17) % 512;
-      const py = 168 + ((i * 41 + 9) % 82);
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.16)';
-      ctx.fillRect(px, py, 2, 2);
-    }
-    // Concrete vertical expansion joints
-    ctx.fillStyle = 'rgba(15,23,42,0.45)';
-    ctx.fillRect(0, 164, 3, 92);
-    ctx.fillRect(255, 164, 3, 92);
-    ctx.fillRect(509, 164, 3, 92);
-    // Ground-contact AO shadow
-    const aoGrad = ctx.createLinearGradient(0, 230, 0, 256);
-    aoGrad.addColorStop(0, 'rgba(0,0,0,0)');
-    aoGrad.addColorStop(1, 'rgba(0,0,0,0.42)');
-    ctx.fillStyle = aoGrad;
-    ctx.fillRect(0, 230, 512, 26);
-
-    // Main corrugated W-beam guardrail + top cap lip (alternating pastel sakura pink / pearl white)
+    // Full-height pastel sakura pink / pearl white guardrail panels (no dark bottom plinth)
     ctx.fillStyle = '#f48fb1';
-    ctx.fillRect(0, 0, 256, 164);
+    ctx.fillRect(0, 0, 256, 256);
     ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(256, 0, 256, 164);
+    ctx.fillRect(256, 0, 256, 256);
 
-    // Top steel rail cap lip (y = 0..25)
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(0, 0, 512, 5);
+    // Clean top rail cap edge (y = 0..22)
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(0, 0, 512, 4);
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.fillRect(0, 5, 512, 5);
-    ctx.fillStyle = 'rgba(15,23,42,0.34)';
-    ctx.fillRect(0, 20, 512, 5);
+    ctx.fillRect(0, 4, 512, 6);
+    ctx.fillStyle = 'rgba(15,23,42,0.18)';
+    ctx.fillRect(0, 18, 512, 4);
 
-    // Corrugated W-beam horizontal metallic shading
-    ctx.fillStyle = 'rgba(255,255,255,0.24)';
-    ctx.fillRect(0, 38, 512, 12);
-    ctx.fillStyle = 'rgba(15,23,42,0.22)';
-    ctx.fillRect(0, 66, 512, 14);
-    ctx.fillStyle = 'rgba(15,23,42,0.24)';
-    ctx.fillRect(0, 116, 512, 16);
-    ctx.fillStyle = 'rgba(15,23,42,0.32)';
-    ctx.fillRect(0, 152, 512, 12);
+    // Soft corrugated W-beam horizontal ribs distributed evenly across full height (y = 24..256)
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(0, 44, 512, 18);
+    ctx.fillStyle = 'rgba(15,23,42,0.18)';
+    ctx.fillRect(0, 86, 512, 18);
+    ctx.fillStyle = 'rgba(15,23,42,0.18)';
+    ctx.fillRect(0, 158, 512, 18);
+    ctx.fillStyle = 'rgba(255,255,255,0.20)';
+    ctx.fillRect(0, 200, 512, 18);
 
-    // High-visibility retro-reflective center crest stripe (y = 87..99)
+    // Center high-visibility retro-reflective crest stripe (y = 120..138)
     ctx.fillStyle = 'rgba(255,255,255,0.78)';
-    ctx.fillRect(0, 87, 256, 12);
+    ctx.fillRect(0, 120, 256, 18);
     ctx.fillStyle = 'rgba(244,143,177,0.72)';
-    ctx.fillRect(256, 87, 256, 12);
+    ctx.fillRect(256, 120, 256, 18);
 
     // Subtle mid-panel vertical ribs
-    ctx.fillStyle = 'rgba(15,23,42,0.28)';
-    ctx.fillRect(125, 25, 6, 139);
-    ctx.fillRect(381, 25, 6, 139);
+    ctx.fillStyle = 'rgba(15,23,42,0.18)';
+    ctx.fillRect(125, 22, 6, 234);
+    ctx.fillRect(381, 22, 6, 234);
 
-    // Dark slate steel H-posts & splice seams
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(0, 24, 10, 140);
-    ctx.fillRect(251, 24, 10, 140);
-    ctx.fillRect(502, 24, 10, 140);
+    // Clean full-height vertical steel seam posts
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(0, 20, 10, 236);
+    ctx.fillRect(251, 20, 10, 236);
+    ctx.fillRect(502, 20, 10, 236);
 
-    // Steel bolt rivets
-    ctx.fillStyle = '#cbd5e1';
+    // Subtle steel bolt rivets
+    ctx.fillStyle = '#e2e8f0';
     [5, 256, 507, 128, 384].forEach((bx) => {
-      [50, 93, 138].forEach((by) => {
+      [58, 129, 208].forEach((by) => {
         ctx.fillRect(bx - 1.5, by - 1.5, 3, 3);
       });
     });
@@ -10691,7 +10664,7 @@
       addSign(103, -122, '오프로드 비포장', 'GRAVEL / LOW GRIP', '#f59e0b', Math.PI);
 
       // 5. 360-Degree Square Perimeter Safety Walls (matching +/- halfA physics walls)
-      const wallH = 1.80;
+      const wallH = 1.20;
       const wallThick = 1.2;
       const wallSpan = size + wallThick * 2;
       const wallTiles = Math.max(1, Math.round(wallSpan / 7));
@@ -11488,8 +11461,8 @@
       const isClosed = !track.isPointToPoint;
       const n = track.samples;
       const vertRows = isClosed ? n : n - 1;
-      const wallBotY = -0.08;
-      const wallTopY = 1.48;
+      const wallBotY = -0.06;
+      const wallTopY = 1.00;
       const wallThick = 0.44;
       const tileMeters = 7.0;
       const isNight = this.effectiveWeather === 'night' || track.theme === 'night';
@@ -11844,7 +11817,7 @@
         { dist: 50, mat: new THREE.MeshStandardMaterial({ map: this.textures.board50, roughness: 0.5 }) }
       ];
       const boardGeo = new THREE.BoxGeometry(1.4, 1.4, 0.14);
-      const postGeo = new THREE.BoxGeometry(0.12, 1.88, 0.12);
+      const postGeo = new THREE.BoxGeometry(0.12, 1.42, 0.12);
       const postMat = new THREE.MeshStandardMaterial({ color: 0x64748b });
 
       track.brakingZones.forEach((bz) => {
@@ -11853,9 +11826,9 @@
           const info = track.getPointAtProgress(sPos);
           const group = new THREE.Group();
           const post = new THREE.Mesh(postGeo, postMat);
-          post.position.y = 0.94;
+          post.position.y = 0.71;
           const sign = new THREE.Mesh(boardGeo, b.mat);
-          sign.position.y = 2.48;
+          sign.position.y = 2.02;
           group.add(post, sign);
 
           const off = -(track.wallOffset + 1.2);
@@ -12087,7 +12060,7 @@
         }
         if (spots.length === 0) return;
         const chevTex = createChevronSignTexture();
-        const postGeo = new THREE.BoxGeometry(0.12, 2.16, 0.12);
+        const postGeo = new THREE.BoxGeometry(0.12, 1.70, 0.12);
         const postMat = new THREE.MeshStandardMaterial({ color: 0x64748b });
         const signGeo = new THREE.BoxGeometry(1.15, 1.15, 0.12);
         const signMat = new THREE.MeshBasicMaterial({ map: chevTex });
@@ -12100,13 +12073,13 @@
           const localWOff = track.wallOffsets ? track.wallOffsets[sp.i] : track.wallOffset;
           const off = (localWOff + 0.95) * sp.side;
           const yaw = Math.atan2(t.x, t.z);
-          dummy.position.set(p.x + r.x * off, p.y + 1.08, p.z + r.z * off);
+          dummy.position.set(p.x + r.x * off, p.y + 0.85, p.z + r.z * off);
           dummy.rotation.set(0, yaw, 0);
           dummy.scale.set(1, 1, 1);
           dummy.updateMatrix();
           posts.setMatrixAt(idx, dummy.matrix);
 
-          dummy.position.set(p.x + r.x * off, p.y + 2.38, p.z + r.z * off);
+          dummy.position.set(p.x + r.x * off, p.y + 1.95, p.z + r.z * off);
           dummy.rotation.set(0, yaw, sp.side > 0 ? Math.PI : 0);
           dummy.updateMatrix();
           signs.setMatrixAt(idx, dummy.matrix);
@@ -12436,7 +12409,7 @@
 
         // Reflective roadside delineator posts (InstancedMesh) for crisp night touge flow
         const delinCount = Math.floor(track.totalLength / 28);
-        const dPostGeo = new THREE.CylinderGeometry(0.05, 0.06, 1.48, 6);
+        const dPostGeo = new THREE.CylinderGeometry(0.05, 0.06, 1.02, 6);
         const dPostMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
         const dRefGeo = new THREE.BoxGeometry(0.11, 0.16, 0.11);
         const dRefMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
@@ -12450,13 +12423,13 @@
             const off = (track.wallOffset - 0.18) * side;
             const px = info.point.x + info.right.x * off;
             const pz = info.point.z + info.right.z * off;
-            dummy.position.set(px, info.point.y + 0.74, pz);
+            dummy.position.set(px, info.point.y + 0.51, pz);
             dummy.rotation.set(0, yaw, 0);
             dummy.scale.set(1, 1, 1);
             dummy.updateMatrix();
             dPosts.setMatrixAt(dIdx, dummy.matrix);
 
-            dummy.position.set(px, info.point.y + 1.54, pz);
+            dummy.position.set(px, info.point.y + 1.08, pz);
             dummy.updateMatrix();
             dRefs.setMatrixAt(dIdx, dummy.matrix);
             dIdx++;
