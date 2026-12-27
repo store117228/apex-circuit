@@ -103,12 +103,28 @@
     canvas.width = 128;
     canvas.height = 256;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#d92626';
+    ctx.fillStyle = '#dc2626';
     ctx.fillRect(0, 0, 128, 128);
-    ctx.fillStyle = '#f1f5f9';
+    ctx.fillStyle = '#f8fafc';
     ctx.fillRect(0, 128, 128, 128);
-    ctx.fillStyle = 'rgba(0,0,0,0.14)';
-    ctx.fillRect(0, 0, 14, 256);
+
+    // Sawtooth step crease shadows & leading highlights so raised 8.5cm kerbs pop crisply
+    ctx.fillStyle = 'rgba(15,23,42,0.34)';
+    ctx.fillRect(0, 0, 128, 8);
+    ctx.fillRect(0, 128, 128, 8);
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(0, 118, 128, 10);
+    ctx.fillRect(0, 246, 128, 10);
+
+    // Inner bevel nose shading (x = 0..26 maps to the steep 8.5cm ramp facing the road!)
+    ctx.fillStyle = 'rgba(15,23,42,0.28)';
+    ctx.fillRect(0, 0, 12, 256);
+    ctx.fillStyle = 'rgba(255,255,255,0.30)';
+    ctx.fillRect(12, 0, 14, 256);
+
+    // Subtle outer runoff drop edge shadow
+    ctx.fillStyle = 'rgba(15,23,42,0.24)';
+    ctx.fillRect(114, 0, 14, 256);
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.ClampToEdgeWrapping;
@@ -2604,26 +2620,27 @@
 
     // Shared Headlight Geometry Specs (used BOTH for physically carving pockets in bodyGeo AND building 3D optics!)
     const hlSpecMap = {
-      gt3:      { shape: 'oval',       xIn: 0.22,  xOut: 0.395, yBot: 0.42,  yTop: 0.55,  riseOut: 0.024 },
-      exige:    { shape: 'exige_s3',   xIn: 0.205, xOut: 0.408, yBot: 0.398, yTop: 0.512, riseOut: 0.056 },
-      huracan:  { shape: 'wedge',      xIn: 0.17,  xOut: 0.390, yBot: 0.36,  yTop: 0.47,  riseOut: 0.026 },
-      hellcat:  { shape: 'rect',       xIn: 0.15,  xOut: 0.400, yBot: 0.47,  yTop: 0.60,  riseOut: 0.000 },
-      boss_v8:  { shape: 'boss_s197',  xIn: 0.155, xOut: 0.408, yBot: 0.466, yTop: 0.588, riseOut: 0.014 },
-      m4:       { shape: 'bmw_f90',    xIn: 0.162, xOut: 0.414, yBot: 0.432, yTop: 0.530, riseOut: 0.032 },
-      a45:      { shape: 'w177_shark', xIn: 0.180, xOut: 0.418, yBot: 0.440, yTop: 0.534, riseOut: 0.044 },
-      wrx:      { shape: 'va_hawk',    xIn: 0.160, xOut: 0.415, yBot: 0.440, yTop: 0.544, riseOut: 0.048 },
-      gtr:      { shape: 'wedge',      xIn: 0.18,  xOut: 0.400, yBot: 0.43,  yTop: 0.56,  riseOut: 0.024 },
-      rx7:      { shape: 'fd3s_sleek', xIn: 0.168, xOut: 0.412, yBot: 0.412, yTop: 0.494, riseOut: 0.036 },
-      avante_n: { shape: 'cn7_razor',  xIn: 0.135, xOut: 0.422, yBot: 0.456, yTop: 0.530, riseOut: 0.052 },
-      mx5:      { shape: 'nd_dagger',  xIn: 0.160, xOut: 0.415, yBot: 0.416, yTop: 0.502, riseOut: 0.044 },
-      gt86:     { shape: 'zn6_hawk',   xIn: 0.158, xOut: 0.415, yBot: 0.412, yTop: 0.514, riseOut: 0.054 },
-      s2k:      { shape: 's2k_spear',  xIn: 0.160, xOut: 0.416, yBot: 0.416, yTop: 0.506, riseOut: 0.048 },
-      ioniq6n:  { shape: 'slit',       xIn: 0.145, xOut: 0.410, yBot: 0.468, yTop: 0.520, riseOut: 0.020 }
+      gt3:      { shape: 'gt3_oval',     xIn: 0.215, xOut: 0.405, yBot: 0.415, yTop: 0.548, riseOut: 0.036 },
+      exige:    { shape: 'exige_s3',     xIn: 0.205, xOut: 0.408, yBot: 0.398, yTop: 0.512, riseOut: 0.056 },
+      huracan:  { shape: 'huracan_y',    xIn: 0.165, xOut: 0.408, yBot: 0.358, yTop: 0.456, riseOut: 0.038 },
+      hellcat:  { shape: 'hellcat_cowl', xIn: 0.138, xOut: 0.414, yBot: 0.462, yTop: 0.576, riseOut: 0.004 },
+      boss_v8:  { shape: 'boss_s197',    xIn: 0.155, xOut: 0.408, yBot: 0.466, yTop: 0.588, riseOut: 0.014 },
+      m4:       { shape: 'bmw_f90',      xIn: 0.162, xOut: 0.414, yBot: 0.432, yTop: 0.530, riseOut: 0.032 },
+      a45:      { shape: 'w177_shark',   xIn: 0.180, xOut: 0.418, yBot: 0.440, yTop: 0.534, riseOut: 0.044 },
+      wrx:      { shape: 'va_hawk',      xIn: 0.160, xOut: 0.415, yBot: 0.440, yTop: 0.544, riseOut: 0.048 },
+      gtr:      { shape: 'gtr_bolt',     xIn: 0.172, xOut: 0.410, yBot: 0.422, yTop: 0.542, riseOut: 0.044 },
+      rx7:      { shape: 'fd3s_sleek',   xIn: 0.168, xOut: 0.412, yBot: 0.412, yTop: 0.494, riseOut: 0.036 },
+      avante_n: { shape: 'cn7_razor',    xIn: 0.135, xOut: 0.422, yBot: 0.456, yTop: 0.530, riseOut: 0.052 },
+      mx5:      { shape: 'nd_dagger',    xIn: 0.160, xOut: 0.415, yBot: 0.416, yTop: 0.502, riseOut: 0.044 },
+      gt86:     { shape: 'zn6_hawk',     xIn: 0.158, xOut: 0.415, yBot: 0.412, yTop: 0.514, riseOut: 0.054 },
+      s2k:      { shape: 's2k_spear',    xIn: 0.160, xOut: 0.416, yBot: 0.416, yTop: 0.506, riseOut: 0.048 },
+      ioniq6n:  { shape: 'slit',         xIn: 0.145, xOut: 0.410, yBot: 0.468, yTop: 0.520, riseOut: 0.020 }
     };
     const hs = hlSpecMap[id] || hlSpecMap.gtr;
     const isStdSharpHl = id === 'mx5' || id === 'gt86' || id === 's2k' || id === 'wrx' || id === 'avante_n';
     const isPerfSharpHl = id === 'rx7' || id === 'exige' || id === 'boss_v8' || id === 'm4' || id === 'a45';
-    const isSharpHl = isStdSharpHl || isPerfSharpHl;
+    const isExtSharpHl = id === 'gt3' || id === 'gtr' || id === 'huracan' || id === 'hellcat';
+    const isSharpHl = isStdSharpHl || isPerfSharpHl || isExtSharpHl;
     const hlWidthMult = Math.max(0.45, Math.min(1.65, typeof style.hlWidth === 'number' && isFinite(style.hlWidth) ? style.hlWidth : 1.0));
     const hlHeightMult = Math.max(0.35, Math.min(1.85, typeof style.hlHeight === 'number' && isFinite(style.hlHeight) ? style.hlHeight : 1.0));
     const hlThickMult = Math.max(0.30, Math.min(1.65, typeof style.hlThickness === 'number' && isFinite(style.hlThickness) ? style.hlThickness : 1.0));
@@ -2645,7 +2662,7 @@
     const hlBaseHalfH = (hs.yTop - hs.yBot) * 0.5;
     const minHlH = id === 'ioniq6n'
       ? 0.052
-      : (id === 'avante_n' || id === 'rx7')
+      : (id === 'avante_n' || id === 'rx7' || id === 'huracan')
         ? 0.068
         : (id === 'exige' || id === 'a45')
           ? 0.072
@@ -2653,11 +2670,15 @@
             ? 0.074
             : (id === 'mx5' || id === 's2k')
               ? 0.078
-              : id === 'boss_v8'
-                ? 0.088
-                : isStdSharpHl
-                  ? 0.086
-                  : 0.092;
+              : id === 'gtr'
+                ? 0.080
+                : id === 'hellcat'
+                  ? 0.082
+                  : (id === 'gt3' || isStdSharpHl)
+                    ? 0.086
+                    : id === 'boss_v8'
+                      ? 0.088
+                      : 0.092;
     const yBotAdj = isHlDefaultY
       ? Math.max(0.29, Math.min(hoodTopY - 0.12, hs.yBot + hlYOff))
       : Math.max(0.24, Math.min(hoodTopY - 0.05, hlBaseCenterY - Math.max(0.018, hlBaseHalfH * hlHeightMult)));
@@ -2745,6 +2766,35 @@
           : 0.96 - 0.12 * Math.pow((u - 0.68) / 0.32, 1.3);
         return [Math.max(0.05, Math.min(vLo, vHi - 0.18)), Math.min(0.98, vHi)];
       }
+      if (hs.shape === 'gt3_oval') {
+        // Porsche 992 GT3 RS teardrop oval: sleek narrower inner tip widening into sculpted circular-oval outer bowl
+        const du = (u - 0.54) * 2;
+        const span = Math.sqrt(Math.max(0.10, 1 - du * du * 0.82));
+        const innerPinch = 0.10 * Math.pow(Math.max(0, 0.40 - u) / 0.40, 1.5);
+        return [Math.max(0.05, 0.50 - 0.48 * span + innerPinch * 0.4), Math.min(0.97, 0.50 + 0.48 * span - innerPinch * 0.5)];
+      }
+      if (hs.shape === 'gtr_bolt') {
+        // Nissan GT-R R35 inward-tapered spear sweeping smoothly upward toward outer fender crest
+        const vLo = 0.16 * Math.pow(1 - u, 1.6) + 0.06 + 0.24 * Math.pow(u, 2.2);
+        const vHi = u < 0.78
+          ? 0.56 + 0.40 * Math.pow(u / 0.78, 0.80)
+          : 0.96 - 0.10 * Math.pow((u - 0.78) / 0.22, 1.4);
+        return [Math.max(0.05, Math.min(vLo, vHi - 0.20)), Math.min(0.98, vHi)];
+      }
+      if (hs.shape === 'huracan_y') {
+        // Lamborghini Huracan STO ultra-low angular wedge with flat razor brow & sharp inner dagger beak
+        const vLo = 0.22 * Math.pow(1 - u, 1.7) + 0.06 + 0.30 * Math.pow(u, 2.3);
+        const vHi = u < 0.24
+          ? 0.50 + 0.38 * (u / 0.24)
+          : 0.88 + 0.10 * Math.sin(((u - 0.24) / 0.76) * Math.PI * 0.80);
+        return [Math.max(0.05, Math.min(vLo, vHi - 0.18)), Math.min(0.98, vHi)];
+      }
+      if (hs.shape === 'hellcat_cowl') {
+        // Challenger SRT Hellcat menacing rectangular scowl cowl with slight inner upper frown drop
+        const frown = 0.11 * Math.pow(Math.max(0, 0.42 - u) / 0.42, 1.4);
+        const outerR = 0.08 * Math.pow(Math.max(0, u - 0.82) / 0.18, 1.6);
+        return [0.08 + outerR * 0.6, 0.94 - frown - outerR * 0.7];
+      }
       if (hs.shape === 'oval') {
         const du = (u - 0.5) * 2;
         const span = Math.sqrt(Math.max(0.08, 1 - du * du * 0.84));
@@ -2764,9 +2814,9 @@
     // Shared Rear Taillight Geometry Specs (used BOTH for carving -8.2cm rear pockets in bodyGeo AND building 3D optics!)
     const tlSpecMap = {
       gtr:      { full: false, shape: 'oval',   xIn: 0.130, xOut: 0.422, halfH: 0.080, yOff: -0.108 },
-      gt3:      { full: true,  shape: 'bar',    xIn: 0.000, xOut: 0.425, halfH: 0.056, yOff: -0.098 },
-      huracan:  { full: false, shape: 'blade',  xIn: 0.145, xOut: 0.420, halfH: 0.068, yOff: -0.102 },
-      hellcat:  { full: false, shape: 'muscle', xIn: 0.115, xOut: 0.425, halfH: 0.074, yOff: -0.108 },
+      gt3:      { full: true,  shape: 'bar',    xIn: 0.000, xOut: 0.428, halfH: 0.052, yOff: -0.096 },
+      huracan:  { full: false, shape: 'blade',  xIn: 0.135, xOut: 0.424, halfH: 0.062, yOff: -0.100 },
+      hellcat:  { full: false, shape: 'muscle', xIn: 0.105, xOut: 0.428, halfH: 0.070, yOff: -0.106 },
       boss_v8:  { full: false, shape: 'muscle', xIn: 0.140, xOut: 0.420, halfH: 0.080, yOff: -0.108 },
       m4:       { full: false, shape: 'blade',  xIn: 0.145, xOut: 0.420, halfH: 0.072, yOff: -0.108 },
       a45:      { full: false, shape: 'blade',  xIn: 0.145, xOut: 0.425, halfH: 0.068, yOff: -0.105 },
@@ -5235,7 +5285,7 @@
               map: hlBackAsset.map,
               emissive: 0xffffff,
               emissiveMap: hlBackAsset.emissiveMap,
-              emissiveIntensity: isSmokeHl ? 0.60 : 0.92,
+              emissiveIntensity: isSmokeHl ? 0.85 : 0.96,
               metalness: 0.35,
               roughness: 0.24,
               polygonOffset: true,
@@ -5376,17 +5426,13 @@
 
           // Layer 3: All 15 Real-Car 3D Headlight Optical Signatures (inside +3..+15.5mm behind domed cover!)
           if (id === 'gtr') {
-            addSurfProjector(0.28, 0.54, 0.64, false);
-            addSurfProjector(0.52, 0.58, 0.68, false);
+            addSurfProjector(0.26, 0.54, 0.62, false);
+            addSurfProjector(0.50, 0.58, 0.68, false);
             addSurfProjector(0.74, 0.62, 0.70, false);
             const zUv = [[0.10, 0.24], [0.56, 0.24], [0.75, 0.38], [0.89, 0.76]];
-            addSurfDrl(zUv, 0.0058, 0.0035, hlChromeMat, 0.007);
-            addSurfDrl(zUv, 0.0048, 0.0044, hlDrlMat, 0.011);
-            const ambPos = evalHlOuter(0.89, 0.62, 0.010);
-            const ambBar = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.032, 0.007), amberLightMat);
-            ambBar.position.copy(ambPos);
-            ambBar.rotation.y = side * 0.22;
-            bodyTilt.add(ambBar);
+            addSurfDrl(zUv, 0.0060, 0.0036, hlChromeMat, 0.007);
+            addSurfDrl(zUv, 0.0050, 0.0046, hlDrlMat, 0.011);
+            addSurfDrl([[0.88, 0.44], [0.94, 0.68]], 0.0034, 0.0028, amberLightMat, 0.0085);
           } else if (id === 'm4') {
             // BMW F90 / F-body Adaptive LED: dual projectors + centered flat-bottomed hexagonal Icon Corona DRLs + Laser blue accent + amber tick
             addSurfProjector(0.34, 0.50, 0.60, false);
@@ -5404,40 +5450,48 @@
             addSurfDrl([[0.22, 0.24], [0.74, 0.28]], 0.0030, 0.0026, hlDrlMat, 0.0082);
             addSurfDrl([[0.86, 0.46], [0.94, 0.62]], 0.0034, 0.0028, amberLightMat, 0.0082);
           } else if (id === 'gt3') {
-            addSurfProjector(0.50, 0.50, 0.90, false);
-            addSurfHaloRing(0.50, 0.50, 0.044, 0.0036, hlChromeMat, 1.15, 0.88);
+            // Porsche 911 GT3 RS (992): deep central Bi-LED + satin-titanium ring + 4 angled PDLS+ DRL blades + outer amber pip
+            addSurfProjector(0.50, 0.50, 0.88, false);
+            addSurfHaloRing(0.50, 0.50, 0.044, 0.0038, hlChromeMat, 1.15, 0.88);
             [
-              [0.31, 0.71],
-              [0.69, 0.71],
-              [0.31, 0.29],
-              [0.69, 0.29]
-            ].forEach(([pu, pv]) => {
+              [0.27, 0.72, -0.42],
+              [0.73, 0.72, 0.42],
+              [0.27, 0.28, 0.42],
+              [0.73, 0.28, -0.42]
+            ].forEach(([pu, pv, rz]) => {
               const p = evalHlOuter(pu, pv, 0.011);
-              const cube = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.012, 0.008), hlDrlMat);
-              cube.position.copy(p);
-              cube.rotation.y = side * 0.14;
-              bodyTilt.add(cube);
+              const blade = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.010, 0.008), hlDrlMat);
+              blade.position.copy(p);
+              blade.rotation.y = side * 0.14;
+              blade.rotation.z = side * rz;
+              bodyTilt.add(blade);
             });
+            addSurfDrl([[0.88, 0.46], [0.94, 0.54]], 0.0032, 0.0026, amberLightMat, 0.0085);
           } else if (id === 'huracan') {
-            addSurfProjector(0.32, 0.54, 0.60, false);
-            addSurfProjector(0.68, 0.56, 0.60, false);
-            addSurfDrl([[0.12, 0.24], [0.34, 0.44], [0.48, 0.76]], 0.0048, 0.0042, hlDrlMat, 0.011);
-            addSurfDrl([[0.34, 0.44], [0.48, 0.22]], 0.0042, 0.0038, hlDrlMat, 0.011);
-            addSurfDrl([[0.52, 0.26], [0.74, 0.46], [0.89, 0.78]], 0.0048, 0.0042, hlDrlMat, 0.011);
-            addSurfDrl([[0.74, 0.46], [0.86, 0.26]], 0.0042, 0.0038, hlDrlMat, 0.011);
+            // Lamborghini Huracan STO: twin dark compact projectors + crisp 3D Double-Y DRL tubes + outer amber tick
+            addSurfProjector(0.31, 0.52, 0.58, false);
+            addSurfProjector(0.67, 0.54, 0.60, false);
+            addSurfDrl([[0.10, 0.24], [0.33, 0.46], [0.48, 0.78]], 0.0052, 0.0044, hlDrlMat, 0.011);
+            addSurfDrl([[0.33, 0.46], [0.47, 0.22]], 0.0046, 0.0040, hlDrlMat, 0.011);
+            addSurfDrl([[0.52, 0.26], [0.74, 0.48], [0.90, 0.80]], 0.0052, 0.0044, hlDrlMat, 0.011);
+            addSurfDrl([[0.74, 0.48], [0.87, 0.26]], 0.0046, 0.0040, hlDrlMat, 0.011);
+            addSurfDrl([[0.88, 0.46], [0.94, 0.54]], 0.0030, 0.0026, amberLightMat, 0.0085);
           } else if (id === 'hellcat') {
-            addSurfProjector(0.72, 0.50, 0.82, false);
-            addSurfProjector(0.28, 0.50, 0.78, true);
+            // Challenger SRT Hellcat: outer HID (white halo) + inner hollow Air-Catcher (crimson SRT halo) + slim chrome brow + amber bar
+            addSurfProjector(0.72, 0.50, 0.80, false);
+            addSurfProjector(0.28, 0.50, 0.76, true);
             const ringMatInner = isYellowHl
               ? hlDrlMat
               : new THREE.MeshStandardMaterial({
                   color: 0x7f1d1d,
                   emissive: 0xef4444,
-                  emissiveIntensity: 1.45,
+                  emissiveIntensity: 1.65,
                   toneMapped: false
                 });
-            addSurfHaloRing(0.28, 0.50, 0.032, 0.0044, ringMatInner, 1.0, 0.92);
-            addSurfHaloRing(0.72, 0.50, 0.034, 0.0044, hlDrlMat, 1.0, 0.92);
+            addSurfHaloRing(0.28, 0.50, 0.033, 0.0046, ringMatInner, 1.0, 0.92);
+            addSurfHaloRing(0.72, 0.50, 0.035, 0.0046, hlDrlMat, 1.0, 0.92);
+            addSurfDrl([[0.08, 0.86], [0.86, 0.86]], 0.0024, 0.0020, hlChromeMat, 0.0082);
+            addSurfDrl([[0.90, 0.34], [0.94, 0.66]], 0.0034, 0.0028, amberLightMat, 0.0082);
           } else if (id === 'boss_v8') {
             // 2013 Mustang Boss 302 (S197 FL): large outer HID projector + 2 slanted LED accent bars (inner fluted amber reflector kept clean on backing texture)
             addSurfProjector(0.68, 0.50, 0.80, false);
@@ -5687,7 +5741,8 @@
     const isI6nDiff = id === 'ioniq6n';
     const isStdCustomDiff = id === 'mx5' || id === 'gt86' || id === 's2k' || id === 'wrx' || id === 'avante_n';
     const isPerfCustomDiff = id === 'rx7' || id === 'exige' || id === 'boss_v8' || id === 'm4' || id === 'a45';
-    const isCustomDiff = isStdCustomDiff || isPerfCustomDiff;
+    const isExtCustomDiff = id === 'gt3' || id === 'gtr' || id === 'huracan' || id === 'hellcat';
+    const isCustomDiff = isStdCustomDiff || isPerfCustomDiff || isExtCustomDiff;
     const i6RearHalfW = isI6nDiff
       ? Math.min(wid * 0.43, sampleGeoHalfW(bodyGeo, rearValenceZ + 0.18, 0.18, 0.36) + 0.008)
       : 0;
@@ -5697,26 +5752,29 @@
     const perfDiffWMult = id === 'rx7' ? 0.84 : id === 'exige' ? 0.87 : id === 'boss_v8' ? 0.89 : id === 'm4' ? 0.87 : id === 'a45' ? 0.88 : 0.86;
     const perfDiffHMult = id === 'rx7' ? 0.125 : id === 'exige' ? 0.160 : id === 'boss_v8' ? 0.145 : id === 'm4' ? 0.145 : id === 'a45' ? 0.145 : 0.145;
     const perfDiffDMult = id === 'rx7' ? 0.30 : id === 'exige' ? 0.36 : id === 'boss_v8' ? 0.28 : id === 'm4' ? 0.30 : id === 'a45' ? 0.29 : 0.30;
+    const extDiffWMult = id === 'gt3' ? 0.90 : id === 'gtr' ? 0.90 : id === 'huracan' ? 0.91 : id === 'hellcat' ? 0.89 : 0.90;
+    const extDiffHMult = id === 'gt3' ? 0.175 : id === 'gtr' ? 0.165 : id === 'huracan' ? 0.180 : id === 'hellcat' ? 0.150 : 0.170;
+    const extDiffDMult = id === 'gt3' ? 0.38 : id === 'gtr' ? 0.35 : id === 'huracan' ? 0.40 : id === 'hellcat' ? 0.30 : 0.38;
     const diffWRaw = isI6nDiff
       ? i6RearHalfW * 1.88 * Math.max(0.35, diffWScale)
-      : wid * (isStandard ? stdDiffWMult : isPerfCustomDiff ? perfDiffWMult : isExtreme ? 0.90 : 0.86) * Math.max(0.35, diffWScale);
+      : wid * (isStandard ? stdDiffWMult : isPerfCustomDiff ? perfDiffWMult : isExtCustomDiff ? extDiffWMult : isExtreme ? 0.90 : 0.86) * Math.max(0.35, diffWScale);
     const diffW = trunkTaperMult > 1.75
       ? Math.min(diffWRaw, Math.max(wid * 0.34, rearFasciaMaxX * 1.84))
       : diffWRaw;
     const diffH = isI6nDiff
       ? 0.115 * diffHScale
-      : (isStandard ? stdDiffHMult : isPerfCustomDiff ? perfDiffHMult : isExtreme ? 0.17 : 0.145) * diffHScale;
+      : (isStandard ? stdDiffHMult : isPerfCustomDiff ? perfDiffHMult : isExtCustomDiff ? extDiffHMult : isExtreme ? 0.17 : 0.145) * diffHScale;
     const diffD = isI6nDiff
       ? 0.16 * diffDScale
-      : (isExtreme ? 0.38 : isStandard ? stdDiffDMult : isPerfCustomDiff ? perfDiffDMult : 0.30) * diffDScale;
+      : (isExtCustomDiff ? extDiffDMult : isExtreme ? 0.38 : isStandard ? stdDiffDMult : isPerfCustomDiff ? perfDiffDMult : 0.30) * diffDScale;
     const diffCenterY = isI6nDiff
       ? 0.215 + Math.min(0.05, (diffH - 0.115) * 0.28)
       : 0.20 + Math.min(0.06, (diffH - 0.12) * 0.28);
 
     const diffColOpt = style.diffuserColor || '#151922';
-    const diffMetal = (id === 'avante_n' || id === 'a45') ? 0.22 : id === 'm4' ? 0.24 : id === 'exige' ? 0.28 : (id === 'wrx' || id === 'boss_v8') ? 0.14 : 0.26;
-    const diffRough = id === 'a45' ? 0.26 : id === 'avante_n' ? 0.18 : id === 'm4' ? 0.34 : id === 'rx7' ? 0.38 : id === 'exige' ? 0.40 : id === 'wrx' ? 0.56 : id === 'boss_v8' ? 0.64 : 0.36;
-    const diffEnv = id === 'avante_n' ? 1.55 : isPerfCustomDiff ? 0.92 : 1.25;
+    const diffMetal = (id === 'avante_n' || id === 'a45' || id === 'gtr') ? 0.22 : (id === 'm4' || id === 'gt3') ? 0.24 : (id === 'exige' || id === 'huracan') ? 0.28 : (id === 'wrx' || id === 'boss_v8' || id === 'hellcat') ? 0.14 : 0.26;
+    const diffRough = id === 'a45' ? 0.26 : id === 'avante_n' ? 0.18 : (id === 'm4' || id === 'gt3') ? 0.32 : (id === 'rx7' || id === 'huracan') ? 0.36 : id === 'gtr' ? 0.34 : id === 'exige' ? 0.40 : id === 'wrx' ? 0.56 : (id === 'boss_v8' || id === 'hellcat') ? 0.62 : 0.36;
+    const diffEnv = id === 'avante_n' ? 1.55 : isExtCustomDiff ? 1.05 : isPerfCustomDiff ? 0.92 : 1.25;
     const diffuserMat = isGhost
       ? bodyMat
       : diffColOpt === 'body'
@@ -5755,53 +5813,61 @@
       // 3) Sloped aerodynamic vertical strake fins scaled cleanly with diffuserWidth / diffuserHeight / diffuserDepth
       const finFracs = isI6nDiff
         ? [-0.30, -0.18, -0.06, 0.06, 0.18, 0.30]
-        : isExtreme
-          ? [-0.36, -0.22, -0.08, 0.08, 0.22, 0.36]
-          : id === 'mx5'
-            ? [-0.14, 0.14]
-            : id === 's2k'
-              ? [-0.21, 0.21]
-              : id === 'gt86'
-                ? [-0.28, -0.10, 0.10, 0.28]
-                : id === 'wrx'
-                  ? [-0.25, -0.085, 0.085, 0.25]
-                  : id === 'avante_n'
-                    ? [-0.26, -0.095, 0.095, 0.26]
-                    : id === 'rx7'
-                      ? [-0.21, -0.075, 0.075, 0.21]
-                      : id === 'exige'
-                        ? [-0.35, -0.22, -0.115, 0.115, 0.22, 0.35]
-                        : id === 'boss_v8'
-                          ? [-0.18, -0.06, 0.06, 0.18]
-                          : id === 'm4'
-                            ? [-0.19, -0.07, 0.07, 0.19]
-                            : id === 'a45'
-                              ? [-0.185, -0.062, 0.062, 0.185]
-                              : isStandard
-                                ? [-0.18, 0.18]
-                                : [-0.32, -0.12, 0.12, 0.32];
+        : id === 'gt3'
+          ? [-0.36, -0.22, 0.22, 0.36]
+          : id === 'gtr'
+            ? [-0.20, -0.07, 0.07, 0.20]
+            : id === 'huracan'
+              ? [-0.38, -0.25, -0.12, 0.12, 0.25, 0.38]
+              : id === 'hellcat'
+                ? [-0.18, -0.06, 0.06, 0.18]
+                : isExtreme
+                  ? [-0.36, -0.22, -0.08, 0.08, 0.22, 0.36]
+                  : id === 'mx5'
+                    ? [-0.14, 0.14]
+                    : id === 's2k'
+                      ? [-0.21, 0.21]
+                      : id === 'gt86'
+                        ? [-0.28, -0.10, 0.10, 0.28]
+                        : id === 'wrx'
+                          ? [-0.25, -0.085, 0.085, 0.25]
+                          : id === 'avante_n'
+                            ? [-0.26, -0.095, 0.095, 0.26]
+                            : id === 'rx7'
+                              ? [-0.21, -0.075, 0.075, 0.21]
+                              : id === 'exige'
+                                ? [-0.35, -0.22, -0.115, 0.115, 0.22, 0.35]
+                                : id === 'boss_v8'
+                                  ? [-0.18, -0.06, 0.06, 0.18]
+                                  : id === 'm4'
+                                    ? [-0.19, -0.07, 0.07, 0.19]
+                                    : id === 'a45'
+                                      ? [-0.185, -0.062, 0.062, 0.185]
+                                      : isStandard
+                                        ? [-0.18, 0.18]
+                                        : [-0.32, -0.12, 0.12, 0.32];
       const finW = isI6nDiff
         ? 0.018
         : id === 'mx5'
           ? 0.016
-          : id === 'exige'
+          : (id === 'exige' || id === 'huracan')
             ? 0.018
-            : id === 'rx7'
+            : (id === 'rx7' || id === 'gt3')
               ? 0.020
-              : (id === 'avante_n' || id === 'm4')
+              : (id === 'avante_n' || id === 'm4' || id === 'gtr')
                 ? 0.022
                 : (id === 'wrx' || id === 'a45')
                   ? 0.024
-                  : id === 'boss_v8'
+                  : (id === 'boss_v8' || id === 'hellcat')
                     ? 0.028
                     : 0.026;
       const finH = isI6nDiff
         ? 0.098 * diffHScale
-        : (isExtreme ? 0.17 : id === 'mx5' ? 0.072 : id === 's2k' ? 0.088 : id === 'gt86' ? 0.108 : id === 'rx7' ? 0.118 : id === 'boss_v8' ? 0.125 : id === 'avante_n' ? 0.132 : id === 'm4' ? 0.135 : id === 'a45' ? 0.140 : id === 'wrx' ? 0.142 : id === 'exige' ? 0.155 : isStandard ? 0.105 : 0.14) * diffHScale;
+        : (id === 'huracan' ? 0.172 : id === 'gt3' ? 0.168 : id === 'gtr' ? 0.155 : id === 'hellcat' ? 0.132 : isExtreme ? 0.17 : id === 'mx5' ? 0.072 : id === 's2k' ? 0.088 : id === 'gt86' ? 0.108 : id === 'rx7' ? 0.118 : id === 'boss_v8' ? 0.125 : id === 'avante_n' ? 0.132 : id === 'm4' ? 0.135 : id === 'a45' ? 0.140 : id === 'wrx' ? 0.142 : id === 'exige' ? 0.155 : isStandard ? 0.105 : 0.14) * diffHScale;
       const finD = isI6nDiff
         ? 0.115 * diffDScale
-        : (isExtreme ? 0.36 : id === 'mx5' ? 0.14 : id === 's2k' ? 0.18 : id === 'gt86' ? 0.23 : id === 'boss_v8' ? 0.24 : (id === 'avante_n' || id === 'a45') ? 0.27 : id === 'm4' ? 0.28 : id === 'rx7' ? 0.29 : id === 'wrx' ? 0.30 : id === 'exige' ? 0.34 : isStandard ? 0.22 : 0.30) * diffDScale;
-      const finRotX = isI6nDiff ? 0.10 : id === 'exige' ? 0.28 : id === 'wrx' ? 0.26 : (id === 'avante_n' || id === 'm4' || id === 'a45') ? 0.22 : id === 'boss_v8' ? 0.16 : 0.20;
+        : (id === 'huracan' ? 0.38 : id === 'gt3' ? 0.36 : id === 'gtr' ? 0.33 : id === 'hellcat' ? 0.26 : isExtreme ? 0.36 : id === 'mx5' ? 0.14 : id === 's2k' ? 0.18 : id === 'gt86' ? 0.23 : id === 'boss_v8' ? 0.24 : (id === 'avante_n' || id === 'a45') ? 0.27 : id === 'm4' ? 0.28 : id === 'rx7' ? 0.29 : id === 'wrx' ? 0.30 : id === 'exige' ? 0.34 : isStandard ? 0.22 : 0.30) * diffDScale;
+      const finRotX = isI6nDiff ? 0.10 : (id === 'exige' || id === 'huracan') ? 0.28 : (id === 'wrx' || id === 'gt3') ? 0.26 : (id === 'avante_n' || id === 'm4' || id === 'a45' || id === 'gtr') ? 0.22 : (id === 'boss_v8' || id === 'hellcat') ? 0.16 : 0.20;
       finFracs.forEach((frac) => {
         const fin = new THREE.Mesh(new THREE.BoxGeometry(finW, finH, finD), diffuserMat);
         const finTaperRatio = diffWRaw > 0.01 ? diffW / diffWRaw : 1.0;
@@ -5965,7 +6031,79 @@
         }
       }
 
-      // 5) Left & right rear bumper corner aero spats (tucked flush inside bumper edge on Standard & Performance cars!)
+      // 4C) Per-Car Extreme Class Signature Rear Diffuser Details
+      if (isExtCustomDiff) {
+        const faceZ = Math.min(rearValenceZ - 0.014, diffRearZBase);
+        const reflMat = new THREE.MeshStandardMaterial({
+          color: 0xdc2626,
+          emissive: 0x991b1b,
+          emissiveIntensity: 0.44,
+          roughness: 0.22,
+          metalness: 0.15
+        });
+        if (id === 'gt3') {
+          // Porsche 911 GT3 RS (992): lower carbon splitter blade + center twin-exhaust tunnel walls + titanium heatshield brow + upper vent trim
+          const gtBlade = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.96, 0.020 * Math.min(1.25, diffHScale), 0.072 * Math.min(1.2, diffDScale)), diffuserMat);
+          gtBlade.position.set(0, diffCenterY - diffH * 0.46, faceZ - 0.008);
+          const gtVentTrim = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.92, 0.015, 0.026), diffGunmetalMat);
+          gtVentTrim.position.set(0, diffCenterY + diffH * 0.56, faceZ + 0.004);
+          const gtBrow = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.018, 0.060 * Math.min(1.2, diffDScale)), diffGunmetalMat);
+          gtBrow.position.set(0, diffCenterY + diffH * 0.34, faceZ + 0.002);
+          [-0.175, 0.175].forEach((tx) => {
+            const tWall = new THREE.Mesh(new THREE.BoxGeometry(0.018, diffH * 0.80, 0.095 * Math.min(1.2, diffDScale)), diffGunmetalMat);
+            tWall.position.set(tx, diffCenterY - 0.004, faceZ + 0.014);
+            bodyTilt.add(tWall);
+          });
+          bodyTilt.add(gtBlade, gtVentTrim, gtBrow);
+        } else if (id === 'gtr') {
+          // Nissan GT-R R35 NISMO: crimson lower pinstripe lip + outboard quad-exhaust arch shrouds + flush red corner reflectors
+          const nismoLip = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.96, 0.016 * Math.min(1.25, diffHScale), 0.048 * Math.min(1.2, diffDScale)), diffNRedMat);
+          nismoLip.position.set(0, diffCenterY - diffH * 0.42, faceZ - 0.006);
+          const gtUpperTrim = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.90, 0.013, 0.024), diffGunmetalMat);
+          gtUpperTrim.position.set(0, diffCenterY + diffH * 0.52, faceZ + 0.002);
+          const reflY = diffCenterY + diffH * 0.64 + 0.036;
+          [-1, 1].forEach((side) => {
+            const arch = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.24, 0.022, 0.048 * Math.min(1.2, diffDScale)), diffuserMat);
+            arch.position.set(side * (diffW * 0.34), diffCenterY + diffH * 0.42, faceZ + 0.008);
+            const rPt = projectPointOntoRear(side * (diffW * 0.39), reflY);
+            const refl = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.016, 0.010), reflMat);
+            refl.position.set(rPt.x, reflY, rPt.z - 0.006);
+            bodyTilt.add(arch, refl);
+          });
+          bodyTilt.add(nismoLip, gtUpperTrim);
+        } else if (id === 'huracan') {
+          // Lamborghini Huracan: extended carbon splitter floor + upper honeycomb vent bezel + outboard angled vortex endplates
+          const hFloor = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.98, 0.020 * Math.min(1.25, diffHScale), 0.084 * Math.min(1.2, diffDScale)), diffuserMat);
+          hFloor.position.set(0, diffCenterY - diffH * 0.46, faceZ - 0.010);
+          const hBezel = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.94, 0.016, 0.028), diffGunmetalMat);
+          hBezel.position.set(0, diffCenterY + diffH * 0.56, faceZ + 0.004);
+          [-1, 1].forEach((side) => {
+            const endplate = new THREE.Mesh(new THREE.BoxGeometry(0.022, diffH * 0.92, 0.082 * Math.min(1.2, diffDScale)), diffuserMat);
+            endplate.position.set(side * (diffW * 0.46), diffCenterY - 0.004, faceZ + 0.010);
+            endplate.rotation.y = side * -0.16;
+            bodyTilt.add(endplate);
+          });
+          bodyTilt.add(hFloor, hBezel);
+        } else if (id === 'hellcat') {
+          // Dodge Challenger SRT Hellcat: matte-graphite muscle valance lip + outboard trapezoidal exhaust arches + flush horizontal crimson reflectors
+          const hcLip = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.96, 0.024 * Math.min(1.25, diffHScale), 0.056 * Math.min(1.2, diffDScale)), diffuserMat);
+          hcLip.position.set(0, diffCenterY - diffH * 0.42, faceZ + 0.008);
+          const hcUpper = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.92, 0.014, 0.024), diffGunmetalMat);
+          hcUpper.position.set(0, diffCenterY + diffH * 0.50, faceZ + 0.004);
+          const reflY = diffCenterY + diffH * 0.62 + 0.032;
+          [-1, 1].forEach((side) => {
+            const exArch = new THREE.Mesh(new THREE.BoxGeometry(diffW * 0.24, 0.022, 0.044 * Math.min(1.2, diffDScale)), diffuserMat);
+            exArch.position.set(side * (diffW * 0.33), diffCenterY + diffH * 0.40, faceZ + 0.008);
+            const rPt = projectPointOntoRear(side * (diffW * 0.37), reflY);
+            const refl = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.015, 0.010), reflMat);
+            refl.position.set(rPt.x, reflY, rPt.z - 0.006);
+            bodyTilt.add(exArch, refl);
+          });
+          bodyTilt.add(hcLip, hcUpper);
+        }
+      }
+
+      // 5) Left & right rear bumper corner aero spats (tucked flush inside bumper edge on Standard, Performance & Extreme cars!)
       const spatW = isI6nDiff
         ? 0.048 * Math.min(1.2, Math.max(0.65, diffWScale))
         : (isCustomDiff ? 0.068 : 0.11) * Math.min(1.15, Math.max(0.65, diffWScale));
@@ -5974,9 +6112,9 @@
           new THREE.BoxGeometry(
             spatW,
             isI6nDiff ? 0.095 * Math.min(1.35, diffHScale) : (isExtreme ? 0.13 : (id === 'wrx' || id === 'avante_n' || id === 'm4' || id === 'a45') ? 0.12 : id === 'mx5' ? 0.078 : 0.095) * Math.min(1.35, diffHScale),
-            isI6nDiff ? 0.085 * Math.min(1.25, diffDScale) : (id === 'mx5' ? 0.14 : (id === 'wrx' || id === 'exige') ? 0.24 : 0.20) * Math.min(1.25, diffDScale)
+            isI6nDiff ? 0.085 * Math.min(1.25, diffDScale) : (id === 'mx5' ? 0.14 : (id === 'wrx' || id === 'exige' || id === 'huracan') ? 0.24 : 0.20) * Math.min(1.25, diffDScale)
           ),
-          diffColOpt === 'body' ? bodyMat : (id === 'avante_n' || id === 'wrx' || id === 'gt86' || isPerfCustomDiff ? diffuserMat : isStandard && !style.diffuserColor ? bodyMat : diffuserMat)
+          diffColOpt === 'body' ? bodyMat : (id === 'avante_n' || id === 'wrx' || id === 'gt86' || isPerfCustomDiff || isExtCustomDiff ? diffuserMat : isStandard && !style.diffuserColor ? bodyMat : diffuserMat)
         );
         spat.position.set(
           side * (isI6nDiff || isCustomDiff ? diffW * 0.5 - spatW * 0.42 : diffW * 0.5 + spatW * 0.36),
@@ -5986,8 +6124,8 @@
         bodyTilt.add(spat);
       });
 
-      // 6) Motorsport F1-style center rear rain / fog light (Extreme gt3/huracan/gtr only; Standard/Performance have bespoke rear lamps above)
-      if (!isGhost && (id === 'gt3' || id === 'huracan' || id === 'gtr')) {
+      // 6) Motorsport F1-style center rear rain / fog light (quad-exhaust gtr only; center-exhaust gt3/huracan stay unobstructed!)
+      if (!isGhost && id === 'gtr') {
         const diffTrayRearZ = rearValenceZ - diffD * 0.12;
         const diffArchRearZ = rearValenceZ + 0.015 - 0.06 * Math.min(1.2, diffDScale);
         const diffRearFaceZ = Math.min(diffTrayRearZ, diffArchRearZ);
@@ -6138,13 +6276,17 @@
     if (hasFascia && !isGhost) {
       const tlBackAsset = ApexGP.FasciaAssets.getTaillightBacking(id, tlTint);
       const tlCoverAsset = ApexGP.FasciaAssets.getTaillightCoverFrit(id, tlTint);
+      const isSmokeTl = tlTint === 'smoke';
+      const hasEmissiveTl =
+        (id === 'ioniq6n' || id === 'gt3' || id === 'gtr' || id === 'huracan' || id === 'hellcat') &&
+        !!tlBackAsset.emissiveMap;
       tlBackMat = new THREE.MeshStandardMaterial(
-        id === 'ioniq6n'
+        hasEmissiveTl
           ? {
               map: tlBackAsset.map,
               emissive: 0xffffff,
               emissiveMap: tlBackAsset.emissiveMap,
-              emissiveIntensity: 0.85,
+              emissiveIntensity: id === 'ioniq6n' ? 0.85 : isSmokeTl ? 0.92 : 0.82,
               metalness: 0.42,
               roughness: 0.16,
               polygonOffset: true,
@@ -11396,15 +11538,22 @@
       const n = track.samples;
       const kerbMat = new THREE.MeshStandardMaterial({
         map: this.textures.kerb,
-        roughness: 0.65
+        roughness: 0.56,
+        metalness: 0.04
       });
 
       const buildSideKerbs = (flags, sideSign) => {
         const positions = [];
-        const normals = [];
         const uvs = [];
         const indices = [];
         let vCoord = 0;
+        const kw = track.kerbWidth;
+        const prof = [
+          { off: -0.14, y: 0.006, u: 0.0 },
+          { off: 0.06, y: 0.085, u: 0.16 },
+          { off: Math.max(0.18, kw - 0.12), y: 0.058, u: 0.88 },
+          { off: kw, y: -0.018, u: 1.0 }
+        ];
 
         const segEnd = track.isPointToPoint ? n - 1 : n;
         for (let i = 0; i < segEnd; i++) {
@@ -11417,27 +11566,31 @@
 
           const hw0 = track.halfWidths ? track.halfWidths[i] : track.halfWidth;
           const hw1 = track.halfWidths ? track.halfWidths[next] : track.halfWidth;
-          const innerOff0 = (hw0 - 0.12) * sideSign;
-          const outerOff0 = (hw0 + track.kerbWidth) * sideSign;
-          const innerOff1 = (hw1 - 0.12) * sideSign;
-          const outerOff1 = (hw1 + track.kerbWidth) * sideSign;
           const segLen = p0.distanceTo(p1);
           const vNext = vCoord + segLen * 0.45;
 
-          const base = positions.length / 3;
-          // 4 vertices per segment
-          positions.push(
-            p0.x + r0.x * innerOff0, p0.y + 0.024, p0.z + r0.z * innerOff0,
-            p0.x + r0.x * outerOff0, p0.y + 0.008, p0.z + r0.z * outerOff0,
-            p1.x + r1.x * innerOff1, p1.y + 0.024, p1.z + r1.z * innerOff1,
-            p1.x + r1.x * outerOff1, p1.y + 0.008, p1.z + r1.z * outerOff1
-          );
-          for (let k = 0; k < 4; k++) normals.push(0, 1, 0);
-          uvs.push(0, vCoord, 1, vCoord, 0, vNext, 1, vNext);
-          if (sideSign > 0) {
-            indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
-          } else {
-            indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+          // Emit 3 unshared-normal quads per segment (inner nose bevel, top ramp, outer drop skirt)
+          for (let q = 0; q < 3; q++) {
+            const pa = prof[q];
+            const pb = prof[q + 1];
+            const offA0 = (hw0 + pa.off) * sideSign;
+            const offB0 = (hw0 + pb.off) * sideSign;
+            const offA1 = (hw1 + pa.off) * sideSign;
+            const offB1 = (hw1 + pb.off) * sideSign;
+
+            const base = positions.length / 3;
+            positions.push(
+              p0.x + r0.x * offA0, p0.y + pa.y, p0.z + r0.z * offA0,
+              p0.x + r0.x * offB0, p0.y + pb.y, p0.z + r0.z * offB0,
+              p1.x + r1.x * offA1, p1.y + pa.y, p1.z + r1.z * offA1,
+              p1.x + r1.x * offB1, p1.y + pb.y, p1.z + r1.z * offB1
+            );
+            uvs.push(pa.u, vCoord, pb.u, vCoord, pa.u, vNext, pb.u, vNext);
+            if (sideSign > 0) {
+              indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+            } else {
+              indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+            }
           }
           vCoord = vNext;
         }
@@ -11445,9 +11598,9 @@
         if (positions.length === 0) return;
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-        geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
         geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
         geo.setIndex(indices);
+        geo.computeVertexNormals();
         const mesh = new THREE.Mesh(geo, kerbMat);
         mesh.receiveShadow = true;
         this.worldGroup.add(mesh);
@@ -14032,6 +14185,15 @@
         const lWave = Math.cos(phys.landingCamPhase || 0);
         this.camera.position.y -= dip * 0.72 + lSk * 0.042 * lWave;
         this.camera.position.x += (Math.random() - 0.5) * lSk * 0.032;
+      }
+
+      // Tactile high-frequency sawtooth kerb rumble (vertical + micro-lateral chassis buzz)
+      if ((phys.kerbShake || 0) > 0.005 && !this.garageMode) {
+        const kSk = phys.kerbShake;
+        const kPhase = phys.kerbPhase || 0;
+        const kCamScale = fxScale > 0.01 ? Math.max(0.75, fxScale) : 0.45;
+        this.camera.position.y += Math.sin(kPhase) * kSk * 0.024 * kCamScale;
+        this.camera.position.x += Math.cos(kPhase * 1.37) * kSk * 0.012 * kCamScale;
       }
 
       // Gentle damped collision feedback + micro impact recoil (scales with speedFxScale; 0 when 'off')

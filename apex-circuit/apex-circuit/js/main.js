@@ -759,8 +759,9 @@
     }
     if (onKerb) {
       const spdKmh = typeof p.getSpeedKmh === 'function' ? p.getSpeedKmh() : Math.abs(p.vLong || 0) * 3.6;
-      if (!snap.onKerb || spdKmh > 20) {
-        triggerHaptic([8], 'kerb', 150);
+      if (!snap.onKerb || spdKmh > 16) {
+        const kMs = (p.kerbWheelRatio || 0) >= 0.5 ? 12 : 9;
+        triggerHaptic([kMs], 'kerb', 110);
       }
     }
     snap.wallHits = wallHits;

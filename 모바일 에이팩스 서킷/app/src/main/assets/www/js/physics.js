@@ -342,6 +342,8 @@
       this.kerbWheelRatio = 0;
       this.looseWheelRatio = 0;
       this.splitMuYawNorm = 0;
+      this.kerbPhase = 0;
+      this.kerbShake = 0;
       this._wheelSurfOut = this._wheelSurfOut || { surface: 'asphalt', density: 0, offDepth: 0 };
       this.rearAxleRoll = 0;
       this.chassisPitch = eqPitch;
@@ -473,6 +475,8 @@
       this.kerbWheelRatio = 0;
       this.looseWheelRatio = 0;
       this.splitMuYawNorm = 0;
+      this.kerbPhase = 0;
+      this.kerbShake = 0;
       this._wheelSurfOut = this._wheelSurfOut || { surface: 'asphalt', density: 0, offDepth: 0 };
       this.pendingImpacts = [];
       this.impactSoundCooldown = 0;
@@ -619,6 +623,8 @@
       this.kerbWheelRatio = 0;
       this.looseWheelRatio = 0;
       this.splitMuYawNorm = 0;
+      this.kerbPhase = 0;
+      this.kerbShake = 0;
     }
 
     triggerExhaustFlame(duration, intensity) {
@@ -1552,9 +1558,9 @@
         let cW = 0.024;
         let isOffW = 0;
         if (wSurf === 'kerb') {
-          gW = 0.92 * rt.suspOpt.kerbGripMult;
-          dW = 0.018;
-          cW = 0.032;
+          gW = 0.87 * rt.suspOpt.kerbGripMult;
+          dW = 0.022;
+          cW = 0.038;
           kerbCount++;
         } else if (wSurf === 'sand' || wSurf === 'gravel') {
           isOffW = 1;
@@ -2851,6 +2857,37 @@
         yawTorque += splitMuYaw;
       }
       this.splitMuYawNorm = clamp(splitMuYaw / Math.max(effMass * 2.5, 1), -1, 1);
+
+      // Tactile Sawtooth Kerb Reaction (steering chatter + mild high-kerb deflection + camera rumble)
+      const kerbRatioNow = this.kerbWheelRatio || 0;
+      const kerbSpdScale = clamp((speedKmh - 20) / 105, 0, 1);
+      if (kerbRatioNow > 0 && speed > 5 && !this.airborne) {
+        this.kerbPhase = (this.kerbPhase || 0) + dt * (28 + speedKmh * 0.42);
+        const kLeft = (this.wheelSurfaces[0] === 'kerb' ? 1 : 0) + (this.wheelSurfaces[2] === 'kerb' ? 1 : 0);
+        const kRight = (this.wheelSurfaces[1] === 'kerb' ? 1 : 0) + (this.wheelSurfaces[3] === 'kerb' ? 1 : 0);
+        const kSideBias = (kRight - kLeft) * 0.5; // +1 right wheels on kerb, -1 left wheels on kerb
+        const kWave = Math.sin(this.kerbPhase) * 0.65 + Math.sin(this.kerbPhase * 2.13) * 0.35;
+        const kAiScale = (fastSim || this.isAi) ? 0.35 : 1.0;
+        const kSuspScale = clamp(suspBumpMult, 0.55, 1.55);
+        const kerbYaw =
+          (kWave * (0.48 + 0.52 * Math.abs(kSideBias)) + kSideBias * 0.26) *
+          kerbRatioNow *
+          kerbSpdScale *
+          kSuspScale *
+          effMass *
+          0.78 *
+          kAiScale;
+        yawTorque += clamp(kerbYaw, -effMass * 1.4, effMass * 1.4);
+        const targetKerbShake = clamp(
+          (0.38 + 0.62 * kerbRatioNow) * kerbSpdScale * clamp(suspBumpMult, 0.65, 1.45),
+          0,
+          1.35
+        );
+        this.kerbShake = lerp(this.kerbShake || 0, targetKerbShake, clamp(dt * 24, 0, 1));
+      } else {
+        this.kerbShake = lerp(this.kerbShake || 0, 0, clamp(dt * 14, 0, 1));
+        if (this.kerbShake < 0.005) this.kerbShake = 0;
+      }
 
       const yawAccel = yawTorque / Math.max(izz, 200);
       const fLatTotal = fyF * Math.cos(this.steerAngle) + fyR;

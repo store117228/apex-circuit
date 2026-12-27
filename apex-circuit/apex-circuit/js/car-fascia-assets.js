@@ -2493,6 +2493,279 @@
     };
   }
 
+  function buildExtSharpHeadlightBackingTexture(carId, tint) {
+    const isYellow = tint === 'yellow';
+    const isSmoke = tint === 'smoke';
+    const W = 512;
+    const H = 256;
+
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+
+    const e = document.createElement('canvas');
+    e.width = W;
+    e.height = H;
+    const ectx = e.getContext('2d');
+    ectx.fillStyle = '#000000';
+    ectx.fillRect(0, 0, W, H);
+
+    // Deep piano-black / satin-carbon optical housing floor
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0.0, isSmoke ? '#020408' : '#04060b');
+    bg.addColorStop(0.45, isSmoke ? '#080d16' : '#0f1624');
+    bg.addColorStop(1.0, '#04060a');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const drlCol = isYellow ? '#fde047' : '#f0f9ff';
+    const drlGlow = isYellow ? 'rgba(250, 204, 21, 0.62)' : 'rgba(186, 230, 253, 0.62)';
+    const drlEmissive = isYellow ? 'rgba(250, 204, 21, 0.94)' : 'rgba(224, 242, 254, 0.94)';
+
+    const drawProjWell = (cx, cy, r, ringHi) => {
+      const pg = ctx.createRadialGradient(cx, cy, r * 0.14, cx, cy, r);
+      pg.addColorStop(0.0, '#020408');
+      pg.addColorStop(0.50, '#1e293b');
+      pg.addColorStop(0.74, isSmoke ? '#3b4a61' : (ringHi || '#94a3b8'));
+      pg.addColorStop(0.88, '#1e293b');
+      pg.addColorStop(1.0, 'rgba(6, 8, 14, 0)');
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    };
+
+    if (carId === 'gt3') {
+      // Porsche 911 GT3 RS (992) PDLS+ Matrix LED: gloss-black oval bowl + central Bi-LED shroud + 4 floating PDLS+ blades
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.25)';
+      for (let y = 148; y < H - 14; y += 12) {
+        for (let x = ((y / 12) % 2) * 10; x < W - 16; x += 20) {
+          ctx.fillRect(x, y, 10, 6);
+        }
+      }
+      drawProjWell(W * 0.50, H * 0.50, 74, '#cbd5e1');
+      ctx.strokeStyle = isSmoke ? '#475569' : '#94a3b8';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(W * 0.50, H * 0.50, 82, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 4 razor-sharp Porsche 4-point PDLS+ floating DRL blades
+      const blades = [
+        [0.27, 0.28, 0.42],
+        [0.73, 0.28, -0.42],
+        [0.27, 0.72, -0.42],
+        [0.73, 0.72, 0.42]
+      ];
+      blades.forEach(([bx, by, rot]) => {
+        [
+          { target: ctx, w: 68, h: 24, col: drlGlow },
+          { target: ctx, w: 54, h: 13, col: drlCol },
+          { target: ectx, w: 64, h: 22, col: drlGlow },
+          { target: ectx, w: 52, h: 12, col: drlEmissive }
+        ].forEach(({ target, w, h, col }) => {
+          target.save();
+          target.translate(W * bx, H * by);
+          target.rotate(rot);
+          target.fillStyle = col;
+          roundedRectPath(target, -w * 0.5, -h * 0.5, w, h, 4);
+          target.fill();
+          target.restore();
+        });
+      });
+
+      // Outer amber sidemarker pip
+      ctx.fillStyle = '#f59e0b';
+      roundedRectPath(ctx, W * 0.87, H * 0.43, W * 0.08, H * 0.14, 4);
+      ctx.fill();
+      ectx.fillStyle = 'rgba(245, 158, 11, 0.36)';
+      roundedRectPath(ectx, W * 0.87, H * 0.43, W * 0.08, H * 0.14, 4);
+      ectx.fill();
+    } else if (carId === 'gtr') {
+      // Nissan GT-R R35 NISMO: smoked brow + 3 staggered dark-chrome projectors + glowing Z-lightning DRL + amber strip
+      const brow = ctx.createLinearGradient(0, 0, 0, H * 0.28);
+      brow.addColorStop(0, 'rgba(3, 5, 10, 0.96)');
+      brow.addColorStop(1, 'rgba(8, 12, 20, 0)');
+      ctx.fillStyle = brow;
+      ctx.fillRect(0, 0, W, H * 0.28);
+
+      drawProjWell(W * 0.26, H * 0.46, 42, '#94a3b8');
+      drawProjWell(W * 0.50, H * 0.42, 46, '#cbd5e1');
+      drawProjWell(W * 0.74, H * 0.38, 48, '#cbd5e1');
+
+      ctx.strokeStyle = isSmoke ? '#334155' : '#64748b';
+      ctx.lineWidth = 3.5;
+      [W * 0.38, W * 0.62].forEach((fx) => {
+        ctx.beginPath();
+        ctx.moveTo(fx - 10, H * 0.20);
+        ctx.lineTo(fx + 14, H * 0.66);
+        ctx.stroke();
+      });
+
+      const traceBolt = (target) => {
+        target.beginPath();
+        target.moveTo(W * 0.10, H * 0.76);
+        target.lineTo(W * 0.56, H * 0.76);
+        target.lineTo(W * 0.75, H * 0.62);
+        target.lineTo(W * 0.89, H * 0.24);
+      };
+      [
+        { target: ctx, lw: 24, col: drlGlow },
+        { target: ctx, lw: 11, col: drlCol },
+        { target: ectx, lw: 20, col: drlGlow },
+        { target: ectx, lw: 10, col: drlEmissive }
+      ].forEach(({ target, lw, col }) => {
+        target.strokeStyle = col;
+        target.lineWidth = lw;
+        target.lineCap = 'round';
+        target.lineJoin = 'round';
+        traceBolt(target);
+        target.stroke();
+      });
+
+      // Fluted outer amber sidemarker bar
+      ctx.fillStyle = '#f59e0b';
+      roundedRectPath(ctx, W * 0.86, H * 0.36, W * 0.09, H * 0.34, 4);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(120, 53, 15, 0.38)';
+      for (let ry = H * 0.40; ry < H * 0.68; ry += 11) {
+        ctx.fillRect(W * 0.86, ry, W * 0.09, 3);
+      }
+      ectx.fillStyle = 'rgba(245, 158, 11, 0.40)';
+      roundedRectPath(ectx, W * 0.86, H * 0.36, W * 0.09, H * 0.34, 4);
+      ectx.fill();
+    } else if (carId === 'huracan') {
+      // Lamborghini Huracan STO / Performante: carbon angular housing + twin dark projectors + vivid Double-Y DRL
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.28)';
+      for (let y = 12; y < H - 12; y += 12) {
+        for (let x = ((y / 12) % 2) * 10; x < W - 12; x += 20) {
+          ctx.fillRect(x, y, 10, 6);
+        }
+      }
+      drawProjWell(W * 0.31, H * 0.48, 44, '#64748b');
+      drawProjWell(W * 0.67, H * 0.46, 46, '#94a3b8');
+
+      // Vivid Double-Y Lamborghini DRL (bright in both map & emissiveMap to shine through smoked covers!)
+      const traceDoubleY = (target) => {
+        // Inner Y
+        target.beginPath();
+        target.moveTo(W * 0.10, H * 0.76);
+        target.lineTo(W * 0.33, H * 0.54);
+        target.lineTo(W * 0.48, H * 0.22);
+        target.moveTo(W * 0.33, H * 0.54);
+        target.lineTo(W * 0.47, H * 0.78);
+        // Outer Y
+        target.moveTo(W * 0.52, H * 0.74);
+        target.lineTo(W * 0.74, H * 0.52);
+        target.lineTo(W * 0.90, H * 0.20);
+        target.moveTo(W * 0.74, H * 0.52);
+        target.lineTo(W * 0.87, H * 0.74);
+      };
+      [
+        { target: ctx, lw: 26, col: drlGlow },
+        { target: ctx, lw: 12, col: drlCol },
+        { target: ectx, lw: 24, col: drlGlow },
+        { target: ectx, lw: 12, col: '#ffffff' }
+      ].forEach(({ target, lw, col }) => {
+        target.strokeStyle = col;
+        target.lineWidth = lw;
+        target.lineCap = 'round';
+        target.lineJoin = 'round';
+        traceDoubleY(target);
+        target.stroke();
+      });
+
+      // Outer amber corner tick
+      ctx.fillStyle = '#f59e0b';
+      roundedRectPath(ctx, W * 0.88, H * 0.42, W * 0.08, H * 0.16, 4);
+      ctx.fill();
+      ectx.fillStyle = 'rgba(245, 158, 11, 0.38)';
+      roundedRectPath(ectx, W * 0.88, H * 0.42, W * 0.08, H * 0.16, 4);
+      ectx.fill();
+    } else if (carId === 'hellcat') {
+      // Dodge Challenger SRT Hellcat: recessed cowl + inner Air-Catcher hollow intake (crimson halo) + outer HID (white halo)
+      ctx.fillStyle = '#070a10';
+      roundedRectPath(ctx, 18, 26, W - 36, H - 52, 18);
+      ctx.fill();
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Inner Air-Catcher hollow intake duct with dark mesh core
+      const icx = W * 0.28;
+      const icy = H * 0.50;
+      const ir = 60;
+      ctx.fillStyle = '#020408';
+      ctx.beginPath();
+      ctx.arc(icx, icy, ir, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 3;
+      for (let gx = icx - 42; gx <= icx + 42; gx += 14) {
+        ctx.beginPath();
+        ctx.moveTo(gx, icy - 44);
+        ctx.lineTo(gx, icy + 44);
+        ctx.stroke();
+      }
+      for (let gy = icy - 42; gy <= icy + 42; gy += 14) {
+        ctx.beginPath();
+        ctx.moveTo(icx - 44, gy);
+        ctx.lineTo(icx + 44, gy);
+        ctx.stroke();
+      }
+      const srtRingGlow = isYellow ? 'rgba(250, 204, 21, 0.72)' : 'rgba(239, 68, 68, 0.78)';
+      const srtRingCore = isYellow ? '#fde047' : '#ff4d4d';
+      [
+        { target: ctx, lw: 22, col: srtRingGlow },
+        { target: ctx, lw: 11, col: srtRingCore },
+        { target: ectx, lw: 22, col: srtRingGlow },
+        { target: ectx, lw: 11, col: srtRingCore }
+      ].forEach(({ target, lw, col }) => {
+        target.strokeStyle = col;
+        target.lineWidth = lw;
+        target.beginPath();
+        target.arc(icx, icy, ir, 0, Math.PI * 2);
+        target.stroke();
+      });
+
+      // Outer HID projector well + 360-degree crisp white LED halo ring
+      const ocx = W * 0.72;
+      const ocy = H * 0.50;
+      const or = 62;
+      drawProjWell(ocx, ocy, 52, '#cbd5e1');
+      [
+        { target: ctx, lw: 22, col: drlGlow },
+        { target: ctx, lw: 11, col: drlCol },
+        { target: ectx, lw: 20, col: drlGlow },
+        { target: ectx, lw: 10, col: drlEmissive }
+      ].forEach(({ target, lw, col }) => {
+        target.strokeStyle = col;
+        target.lineWidth = lw;
+        target.beginPath();
+        target.arc(ocx, ocy, or, 0, Math.PI * 2);
+        target.stroke();
+      });
+
+      // Outer amber muscle sidemarker bar
+      ctx.fillStyle = '#f59e0b';
+      roundedRectPath(ctx, W * 0.89, H * 0.28, W * 0.06, H * 0.44, 4);
+      ctx.fill();
+      ectx.fillStyle = 'rgba(245, 158, 11, 0.36)';
+      roundedRectPath(ectx, W * 0.89, H * 0.28, W * 0.06, H * 0.44, 4);
+      ectx.fill();
+    }
+
+    ctx.strokeStyle = '#05070b';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, W - 6, H - 6);
+
+    return {
+      map: markSharedTex(new THREE.CanvasTexture(c)),
+      emissiveMap: markSharedTex(new THREE.CanvasTexture(e))
+    };
+  }
+
   function buildSharpHeadlightCoverFritTexture(tint) {
     const W = 512;
     const H = 256;
@@ -2556,14 +2829,251 @@
     };
   }
 
+  function buildExtTaillightBackingTexture(carId, tint) {
+    const isSmoke = tint === 'smoke';
+    const isClear = tint === 'clear';
+    const W = 512;
+    const H = 256;
+
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+
+    const e = document.createElement('canvas');
+    e.width = W;
+    e.height = H;
+    const ectx = e.getContext('2d');
+    ectx.fillStyle = '#000000';
+    ectx.fillRect(0, 0, W, H);
+
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    if (isSmoke) {
+      bg.addColorStop(0, '#07090e');
+      bg.addColorStop(0.5, '#131018');
+      bg.addColorStop(1, '#05070b');
+    } else if (isClear) {
+      bg.addColorStop(0, '#121720');
+      bg.addColorStop(0.5, '#1c2330');
+      bg.addColorStop(1, '#0b0f16');
+    } else {
+      bg.addColorStop(0, '#160409');
+      bg.addColorStop(0.5, '#2b0811');
+      bg.addColorStop(1, '#0c0306');
+    }
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const redGlow = 'rgba(239, 68, 68, 0.72)';
+    const redCore = '#ff2a3c';
+
+    if (carId === 'gt3') {
+      // Porsche 911 GT3 RS (992) full-width smoked lightbar
+      ctx.fillStyle = '#06080d';
+      ctx.fillRect(0, 0, W, H);
+
+      // Full-width glowing crimson horizontal LED blade (y = H * 0.48)
+      [
+        { target: ctx, lw: 34, col: redGlow },
+        { target: ctx, lw: 14, col: redCore },
+        { target: ectx, lw: 30, col: redGlow },
+        { target: ectx, lw: 14, col: '#ff3b4d' }
+      ].forEach(({ target, lw, col }) => {
+        target.strokeStyle = col;
+        target.lineWidth = lw;
+        target.lineCap = 'round';
+        target.beginPath();
+        target.moveTo(W * 0.035, H * 0.48);
+        target.lineTo(W * 0.965, H * 0.48);
+        target.stroke();
+      });
+
+      // Outer lower wing-accent ticks
+      [
+        [[0.04, 0.72], [0.16, 0.72], [0.23, 0.56]],
+        [[0.96, 0.72], [0.84, 0.72], [0.77, 0.56]]
+      ].forEach((pts) => {
+        [
+          { target: ctx, lw: 18, col: redGlow },
+          { target: ctx, lw: 8, col: redCore },
+          { target: ectx, lw: 16, col: redGlow },
+          { target: ectx, lw: 8, col: '#ff3b4d' }
+        ].forEach(({ target, lw, col }) => {
+          target.strokeStyle = col;
+          target.lineWidth = lw;
+          target.lineCap = 'round';
+          target.lineJoin = 'round';
+          target.beginPath();
+          target.moveTo(W * pts[0][0], H * pts[0][1]);
+          target.lineTo(W * pts[1][0], H * pts[1][1]);
+          target.lineTo(W * pts[2][0], H * pts[2][1]);
+          target.stroke();
+        });
+      });
+
+      // Spaced metallic center accent ticks beneath the main blade
+      ctx.fillStyle = '#94a3b8';
+      for (let i = 0; i < 7; i++) {
+        ctx.fillRect(W * (0.36 + i * 0.046), H * 0.68, 12, 10);
+      }
+
+      // Thin upper outer white reverse micro-bars
+      ctx.fillStyle = '#f8fafc';
+      ectx.fillStyle = 'rgba(241, 245, 249, 0.55)';
+      [
+        [W * 0.08, H * 0.22, W * 0.12, 14],
+        [W * 0.80, H * 0.22, W * 0.12, 14]
+      ].forEach(([rx, ry, rw, rh]) => {
+        roundedRectPath(ctx, rx, ry, rw, rh, 4);
+        ctx.fill();
+        roundedRectPath(ectx, rx, ry, rw, rh, 4);
+        ectx.fill();
+      });
+    } else if (carId === 'gtr') {
+      // Nissan GT-R R35 Quad Afterburner: twin recessed turbine chambers + double-ring crimson halos + white reverse core
+      [
+        { cx: W * 0.28, cy: H * 0.50, r: H * 0.31, hasRev: true },
+        { cx: W * 0.72, cy: H * 0.50, r: H * 0.39, hasRev: false }
+      ].forEach((pod) => {
+        const wg = ctx.createRadialGradient(pod.cx, pod.cy, pod.r * 0.2, pod.cx, pod.cy, pod.r * 1.18);
+        wg.addColorStop(0.0, '#030509');
+        wg.addColorStop(0.75, '#0b0e14');
+        wg.addColorStop(1.0, 'rgba(8, 10, 15, 0)');
+        ctx.fillStyle = wg;
+        ctx.beginPath();
+        ctx.arc(pod.cx, pod.cy, pod.r * 1.18, 0, Math.PI * 2);
+        ctx.fill();
+
+        [
+          { target: ctx, lw: 26, r: pod.r * 0.82, col: redGlow },
+          { target: ctx, lw: 12, r: pod.r * 0.82, col: redCore },
+          { target: ctx, lw: 6, r: pod.r * 0.58, col: 'rgba(239,68,68,0.65)' },
+          { target: ectx, lw: 24, r: pod.r * 0.82, col: redGlow },
+          { target: ectx, lw: 12, r: pod.r * 0.82, col: '#ff3b4d' },
+          { target: ectx, lw: 6, r: pod.r * 0.58, col: 'rgba(239,68,68,0.60)' }
+        ].forEach(({ target, lw, r, col }) => {
+          target.strokeStyle = col;
+          target.lineWidth = lw;
+          target.beginPath();
+          target.arc(pod.cx, pod.cy, r, 0, Math.PI * 2);
+          target.stroke();
+        });
+
+        if (pod.hasRev) {
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath();
+          ctx.arc(pod.cx, pod.cy, pod.r * 0.22, 0, Math.PI * 2);
+          ctx.fill();
+          ectx.fillStyle = 'rgba(248, 250, 252, 0.72)';
+          ectx.beginPath();
+          ectx.arc(pod.cx, pod.cy, pod.r * 0.20, 0, Math.PI * 2);
+          ectx.fill();
+        }
+      });
+    } else if (carId === 'huracan') {
+      // Lamborghini Huracan Horizontal-Y LED signature (shines vividly through smoked lens!)
+      ctx.fillStyle = '#07090e';
+      ctx.fillRect(0, 0, W, H);
+
+      const traceHorizY = (target) => {
+        target.beginPath();
+        target.moveTo(W * 0.09, H * 0.50);
+        target.lineTo(W * 0.54, H * 0.50);
+        target.lineTo(W * 0.89, H * 0.20);
+        target.moveTo(W * 0.54, H * 0.50);
+        target.lineTo(W * 0.89, H * 0.80);
+      };
+      [
+        { target: ctx, lw: 34, col: redGlow },
+        { target: ctx, lw: 14, col: redCore },
+        { target: ectx, lw: 32, col: redGlow },
+        { target: ectx, lw: 14, col: '#ff3044' }
+      ].forEach(({ target, lw, col }) => {
+        target.strokeStyle = col;
+        target.lineWidth = lw;
+        target.lineCap = 'round';
+        target.lineJoin = 'round';
+        traceHorizY(target);
+        target.stroke();
+      });
+
+      // Brushed titanium Y-core fin
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.64, H * 0.50);
+      ctx.lineTo(W * 0.87, H * 0.50);
+      ctx.stroke();
+
+      // Lower amber turn strip (canvas y = 0.78)
+      ctx.fillStyle = '#f59e0b';
+      roundedRectPath(ctx, W * 0.13, H * 0.74, W * 0.33, 18, 5);
+      ctx.fill();
+      ectx.fillStyle = 'rgba(245, 158, 11, 0.50)';
+      roundedRectPath(ectx, W * 0.13, H * 0.74, W * 0.33, 18, 5);
+      ectx.fill();
+
+      // Upper white reverse accent (canvas y = 0.26)
+      ctx.fillStyle = '#f8fafc';
+      roundedRectPath(ctx, W * 0.13, H * 0.20, W * 0.23, 16, 4);
+      ctx.fill();
+      ectx.fillStyle = 'rgba(248, 250, 252, 0.62)';
+      roundedRectPath(ectx, W * 0.13, H * 0.20, W * 0.23, 16, 4);
+      ectx.fill();
+    } else if (carId === 'hellcat') {
+      // Dodge Challenger SRT Hellcat Racetrack full-perimeter crimson LED loop
+      ctx.fillStyle = '#06080d';
+      ctx.fillRect(0, 0, W, H);
+
+      const traceLoop = (target) => {
+        target.beginPath();
+        roundedRectPath(target, W * 0.06, H * 0.18, W * 0.88, H * 0.64, 48);
+      };
+      [
+        { target: ctx, lw: 36, col: redGlow },
+        { target: ctx, lw: 16, col: redCore },
+        { target: ectx, lw: 32, col: redGlow },
+        { target: ectx, lw: 15, col: '#ff2f42' }
+      ].forEach(({ target, lw, col }) => {
+        target.strokeStyle = col;
+        target.lineWidth = lw;
+        target.lineJoin = 'round';
+        traceLoop(target);
+        target.stroke();
+      });
+
+      // Dark inner recess + inner horizontal white reverse bar
+      ctx.fillStyle = '#0c1018';
+      roundedRectPath(ctx, W * 0.12, H * 0.28, W * 0.76, H * 0.44, 30);
+      ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      roundedRectPath(ctx, W * 0.16, H * 0.46, W * 0.26, 20, 5);
+      ctx.fill();
+      ectx.fillStyle = 'rgba(248, 250, 252, 0.72)';
+      roundedRectPath(ectx, W * 0.16, H * 0.46, W * 0.26, 20, 5);
+      ectx.fill();
+    }
+
+    ctx.strokeStyle = '#07090e';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, W - 8, H - 8);
+
+    return {
+      map: markSharedTex(new THREE.CanvasTexture(c)),
+      emissiveMap: markSharedTex(new THREE.CanvasTexture(e))
+    };
+  }
+
   function buildCarHeadlightBackingTexture(carId, tint) {
-    if (carId === 'gtr') return buildGtrHeadlightBackingTexture(tint);
     if (carId === 'ioniq6n') return buildIoniq6nHeadlightBackingTexture(tint);
     if (carId === 'mx5' || carId === 'gt86' || carId === 's2k' || carId === 'wrx' || carId === 'avante_n') {
       return buildStdSharpHeadlightBackingTexture(carId, tint);
     }
     if (carId === 'rx7' || carId === 'exige' || carId === 'boss_v8' || carId === 'm4' || carId === 'a45') {
       return buildPerfSharpHeadlightBackingTexture(carId, tint);
+    }
+    if (carId === 'gt3' || carId === 'gtr' || carId === 'huracan' || carId === 'hellcat') {
+      return buildExtSharpHeadlightBackingTexture(carId, tint);
     }
     const isYellow = tint === 'yellow';
     const isSmoke = tint === 'smoke';
@@ -2614,8 +3124,10 @@
   }
 
   function buildCarTaillightBackingTexture(carId, tint) {
-    if (carId === 'gtr') return buildGtrTaillightBackingTexture(tint);
     if (carId === 'ioniq6n') return buildIoniq6nTaillightBackingTexture(tint);
+    if (carId === 'gt3' || carId === 'gtr' || carId === 'huracan' || carId === 'hellcat') {
+      return buildExtTaillightBackingTexture(carId, tint);
+    }
     const isSmoke = tint === 'smoke';
     const isClear = tint === 'clear';
     const W = 512;
@@ -2680,7 +3192,8 @@
       const t = tint === 'yellow' ? 'yellow' : tint === 'smoke' ? 'smoke' : 'clear';
       if (
         carId === 'mx5' || carId === 'gt86' || carId === 's2k' || carId === 'wrx' || carId === 'avante_n' ||
-        carId === 'rx7' || carId === 'exige' || carId === 'boss_v8' || carId === 'm4' || carId === 'a45'
+        carId === 'rx7' || carId === 'exige' || carId === 'boss_v8' || carId === 'm4' || carId === 'a45' ||
+        carId === 'gt3' || carId === 'gtr' || carId === 'huracan' || carId === 'hellcat'
       ) {
         return getCachedAsset(`std_sharp|hl_cover|${t}`, () => buildSharpHeadlightCoverFritTexture(t));
       }

@@ -2571,9 +2571,10 @@
       }
 
       let kerbRumble = 0;
-      if (kerbRatio > 0 && speedKmh > 18) {
-        const kPulse = 0.52 + 0.48 * Math.sin(now * (42 + speedKmh * 0.25));
-        kerbRumble = Math.min(0.28, (speedKmh / 135) * 0.24 * massScrubBoost) * kPulse * (0.58 + 0.42 * kerbRatio);
+      if (kerbRatio > 0 && speedKmh > 14) {
+        const kSaw = Math.pow(0.5 + 0.5 * Math.sin(now * (48 + speedKmh * 0.36)), 1.3);
+        const kPulse = 0.42 + 0.58 * kSaw;
+        kerbRumble = Math.min(0.42, (speedKmh / 115) * 0.36 * massScrubBoost) * kPulse * (0.62 + 0.38 * kerbRatio);
       }
 
       let offRumble = 0;

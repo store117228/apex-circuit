@@ -1053,15 +1053,39 @@
             (-y0 + y2) * t +
             (2 * y0 - 5 * y1 + 4 * y2 - y3) * t2 +
             (-y0 + 3 * y1 - 3 * y2 + y3) * t3);
-        // Subtle 2.2cm physical kerb ridge when an individual wheel climbs a painted circuit kerb
+        // Raised 3D FIA sawtooth circuit kerb (6.8cm base + 2.4cm sawtooth ribs = up to 9.2cm peak)
         if (baseInfo.right) {
-          const dLat = dx * baseInfo.right.x + dz * baseInfo.right.z;
+          const p1k = points[i1];
+          const p2k = points[i2];
+          const cxk = p1k.x + (p2k.x - p1k.x) * t;
+          const czk = p1k.z + (p2k.z - p1k.z) * t;
+          const r1k = rights[i1];
+          const r2k = rights[i2];
+          let rxk = r1k.x + (r2k.x - r1k.x) * t;
+          let rzk = r1k.z + (r2k.z - r1k.z) * t;
+          const rLenK = Math.hypot(rxk, rzk) || 1;
+          rxk /= rLenK;
+          rzk /= rLenK;
+          const dLat = (wx - cxk) * rxk + (wz - czk) * rzk;
           const absLat = Math.abs(dLat);
-          if (absLat > halfWidth - 0.12 && absLat < halfWidth + kerbWidth) {
-            const onKerb = dLat > 0 ? kerbRight[i1] : kerbLeft[i1];
+          const localHalfW = halfWidths[i1] + (halfWidths[i2] - halfWidths[i1]) * t;
+          if (absLat > localHalfW - 0.14 && absLat < localHalfW + kerbWidth) {
+            const nearestKIdx = t > 0.5 ? i2 : i1;
+            const onKerb = dLat > 0 ? kerbRight[nearestKIdx] : kerbLeft[nearestKIdx];
             if (onKerb) {
-              const kPhase = Math.sin(sNorm * totalLength * 2.4);
-              ySurf += 0.018 + 0.008 * Math.max(0, kPhase);
+              const uK = (absLat - (localHalfW - 0.14)) / Math.max(0.2, kerbWidth + 0.14);
+              // Smooth beveled trapezoid: ramps up to 6.8cm nose, crowns gently to 5.2cm, drops at outer edge
+              let kerbBaseH;
+              if (uK < 0.16) {
+                kerbBaseH = 0.068 * (uK / 0.16);
+              } else if (uK < 0.86) {
+                kerbBaseH = 0.068 - 0.016 * ((uK - 0.16) / 0.70);
+              } else {
+                kerbBaseH = 0.052 * Math.max(0, (1.0 - uK) / 0.14);
+              }
+              const ribEnv = Math.min(1, uK / 0.16) * Math.min(1, (1.0 - uK) / 0.14);
+              const kPhase = Math.sin(sNorm * totalLength * 5.65);
+              ySurf += kerbBaseH + 0.024 * Math.max(0, kPhase) * ribEnv;
             }
           }
         }
