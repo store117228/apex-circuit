@@ -283,7 +283,7 @@
   }
 
   function fetchStudioConfig() {
-    return getJson('/api/studio-config', 7000)
+    return getJson('/api/studio-config?t=' + Date.now(), 7000)
       .then((data) => (data && data.ok ? data : { ok: false, version: 0 }))
       .catch((err) => ({ ok: false, version: 0, error: (err && err.message) || 'network_error' }));
   }
@@ -313,14 +313,12 @@
     const srvVer = Number(cfg.version || 0);
     if (window.APEX_MOBILE && srvVer > 0) {
       try {
-        const purgedKey = 'apex_circuit_mobile_cloud_pri_v1';
-        const lastPurgedVer = Number(localStorage.getItem(purgedKey) || 0);
-        if (srvVer > lastPurgedVer) {
-          localStorage.removeItem('apex_circuit_live_cars_v1');
-          localStorage.removeItem('apex_circuit_live_physics_v5');
-          localStorage.removeItem('apex_circuit_live_sound_v1');
-          localStorage.setItem(purgedKey, String(srvVer));
-        }
+        // Mobile game client always prioritizes the PC Studio cloud-pushed config
+        // over any leftover localStorage studio draft (even at the same version).
+        localStorage.removeItem('apex_circuit_live_cars_v1');
+        localStorage.removeItem('apex_circuit_live_physics_v5');
+        localStorage.removeItem('apex_circuit_live_sound_v1');
+        localStorage.setItem('apex_circuit_mobile_cloud_pri_v1', String(srvVer));
       } catch (e) {}
     }
     let applied = false;

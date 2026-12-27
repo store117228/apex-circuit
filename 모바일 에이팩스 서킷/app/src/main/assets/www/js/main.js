@@ -4324,11 +4324,18 @@
     }
   }
 
-  function syncCloudStudioConfig(silentToast, skipIfSameVersion) {
+  function syncCloudStudioConfig(silentToast, skipIfSameVersion, allowRetry) {
     if (!ApexGP.Leaderboard || !ApexGP.Leaderboard.fetchStudioConfig) return;
     ApexGP.Leaderboard.fetchStudioConfig().then((cfg) => {
-      if (!cfg || !cfg.ok) return;
-      if (skipIfSameVersion && Number(cfg.version || 0) === Number(ApexGP.CloudStudioConfigVersion || -1)) return;
+      if (!cfg || !cfg.ok) {
+        if (allowRetry) {
+          setTimeout(() => syncCloudStudioConfig(silentToast, skipIfSameVersion, false), 2500);
+        }
+        return;
+      }
+      const prevVer = Number(ApexGP.CloudStudioConfigVersion || -1);
+      const nextVer = Number(cfg.version || 0);
+      if (skipIfSameVersion && nextVer === prevVer) return;
       ApexGP.Leaderboard.applyCloudStudioConfig(cfg);
       const curCar = ApexGP.Cars.get(state.carId);
       if (curCar) {
@@ -4355,8 +4362,8 @@
         hud.renderGarageOptions(state);
         hud.syncTuningControls(state.carId, state.tuning, getRuntimeHudMeta());
       }
-      if (!silentToast && cfg.version > 0) {
-        hud.showToast(`☁️ 서버 밸런스 v${cfg.version} 적용됨`, 2.0);
+      if ((!silentToast || (prevVer >= 0 && nextVer !== prevVer)) && nextVer > 0) {
+        hud.showToast(`☁️ 서버 디자인·밸런스 v${nextVer} 적용됨`, 2.0);
       }
     });
   }
@@ -5459,19 +5466,22 @@
 
   let lastCloudStudioRefreshAt = Date.now();
   function refreshCloudStudioIfStale() {
-    if (Date.now() - lastCloudStudioRefreshAt < 15000) return;
+    if (Date.now() - lastCloudStudioRefreshAt < 5000) return;
     if (state.screen === 'race' || state.screen === 'countdown') return;
     lastCloudStudioRefreshAt = Date.now();
-    syncCloudStudioConfig(true, true);
+    syncCloudStudioConfig(true, true, false);
   }
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) refreshCloudStudioIfStale();
+  });
+  window.addEventListener('focus', () => {
+    refreshCloudStudioIfStale();
   });
   window.addEventListener('pageshow', (e) => {
     if (e && e.persisted) refreshCloudStudioIfStale();
   });
 
-  syncCloudStudioConfig(true);
+  syncCloudStudioConfig(true, false, true);
   publishGameSyncState('boot');
   requestAnimationFrame(loop);
 })();
