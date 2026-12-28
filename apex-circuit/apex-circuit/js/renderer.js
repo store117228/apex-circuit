@@ -4095,12 +4095,41 @@
         addSweptTrim(coamPts, 0.018, 0.016, 36, 8, glossBlackMat, 'up');
 
         const hoopMat = id === 'mx5' ? rimMat : carbonMat;
+        const hoopTubeR = 0.020;
         const rSeatX = Math.min(0.215, wid * 0.325 * 0.58);
         const hoopZ = is4Seat ? (glassRearZ + 0.08) : (roofRearZ + 0.01);
+        const hoopDeckRefY = sampleGeoTopY(bodyGeo, hoopZ - 0.10, 0.22);
+        const hoopDeckTopY = isFinite(hoopDeckRefY) ? hoopDeckRefY : deckTopY;
+        const hoopAnchorY = Math.min(
+          hoopDeckTopY - 0.08,
+          Math.max(0.28, Math.min(hoodTopY, deckTopY) - 0.30)
+        );
+        const legH = Math.max(0.06, roadsterHoopBaseY - hoopAnchorY);
+        const legMidY = hoopAnchorY + legH * 0.5;
+        const collarY = Math.max(hoopAnchorY + 0.03, Math.min(roadsterHoopBaseY - 0.018, hoopDeckTopY - 0.008));
+        const hoopLegGeo = new THREE.CylinderGeometry(hoopTubeR, hoopTubeR, legH, 10);
+        const hoopCollarGeo = new THREE.CylinderGeometry(hoopTubeR * 1.55, hoopTubeR * 1.85, 0.042, 12);
+        const hoopBulkheadW = Math.min(wid * 0.63, (rSeatX + roadsterHoopR) * 2 + 0.08);
+        const hoopBulkheadDepth = 0.12;
+        const hoopBulkhead = new THREE.Mesh(
+          new THREE.BoxGeometry(hoopBulkheadW, 0.048, hoopBulkheadDepth),
+          glossBlackMat
+        );
+        hoopBulkhead.position.set(0, collarY - 0.020, hoopZ - 0.018);
+        bodyTilt.add(hoopBulkhead);
+
         [-rSeatX, rSeatX].forEach((sx) => {
-          const hoop = new THREE.Mesh(new THREE.TorusGeometry(roadsterHoopR, 0.020, 10, 22, Math.PI), hoopMat);
+          const hoop = new THREE.Mesh(new THREE.TorusGeometry(roadsterHoopR, hoopTubeR, 10, 22, Math.PI), hoopMat);
           hoop.position.set(sx, roadsterHoopBaseY, hoopZ);
           bodyTilt.add(hoop);
+          [-roadsterHoopR, roadsterHoopR].forEach((lx) => {
+            const leg = new THREE.Mesh(hoopLegGeo, hoopMat);
+            leg.position.set(sx + lx, legMidY, hoopZ);
+            bodyTilt.add(leg);
+            const collar = new THREE.Mesh(hoopCollarGeo, glossBlackMat);
+            collar.position.set(sx + lx, collarY, hoopZ);
+            bodyTilt.add(collar);
+          });
           if (id === 's2k' && !is4Seat) {
             const fZ = roofRearZ - 0.18;
             const fBaseY = sampleGeoTopY(bodyGeo, fZ, 0.18);
