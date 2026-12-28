@@ -3066,6 +3066,7 @@
           totalTime: finishTime,
           bestLap: bestLapTime,
           lastLap: finishTime,
+          targetLaps,
           wallHits,
           carHits,
           optimalDriftSec: optDrift,

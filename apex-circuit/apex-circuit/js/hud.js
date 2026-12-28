@@ -5202,6 +5202,26 @@
       }
     }
 
+    _renderRecThisFromLastRun(lastRun, trackId, fallbackLaps) {
+      if (!(lastRun && lastRun.trackId === trackId && ApexGP.Cars)) {
+        if (this.el.recCurrentRunBar) this.el.recCurrentRunBar.classList.add('hidden');
+        return;
+      }
+      const carObj = ApexGP.Cars.get(lastRun.carId);
+      const isTA = lastRun.mode === 'time_attack';
+      const displayTime =
+        isTA && isFinite(lastRun.totalTime) && lastRun.totalTime > 0
+          ? lastRun.totalTime
+          : lastRun.lapTime;
+      const baseSub = carObj ? `${(carObj.group || '').toUpperCase()} · ${carObj.drivetrain}` : '';
+      const subText = isTA
+        ? `${baseSub} · ${Number(lastRun.targetLaps || fallbackLaps || 2)} LAP`
+        : lastRun.mode === 'race'
+          ? `${baseSub} · BEST 1LAP`
+          : baseSub;
+      this._updateRecThisBar('이번', carObj, displayTime, subText);
+    }
+
     renderRecordsLeaderboard(forceRefresh) {
       if (!ApexGP.Records || !this.el.recLbList) return;
       if (ApexGP.Tracks && ApexGP.Tracks.isPracticeTrack && ApexGP.Tracks.isPracticeTrack(this.recState.trackId)) {
@@ -5262,12 +5282,7 @@
                 this.renderRecordsLeaderboard(false);
               });
             }
-            const lastRun = ApexGP.Records.getLastRun();
-            if (lastRun && lastRun.trackId === trackId && ApexGP.Cars) {
-              this._updateRecThisBar('이번', ApexGP.Cars.get(lastRun.carId), lastRun.lapTime);
-            } else if (this.el.recCurrentRunBar) {
-              this.el.recCurrentRunBar.classList.add('hidden');
-            }
+            this._renderRecThisFromLastRun(ApexGP.Records.getLastRun(), trackId, officialLaps);
             return;
           }
 
@@ -5407,12 +5422,7 @@
               `${res.myBest.nickname} · ${(myCar && myCar.group ? myCar.group.toUpperCase() : '')} · ${res.myBest.targetLaps || officialLaps}L · 등급 ${myGrade}`
             );
           } else {
-            const lastRun = ApexGP.Records.getLastRun();
-            if (lastRun && lastRun.trackId === trackId && ApexGP.Cars) {
-              this._updateRecThisBar('이번', ApexGP.Cars.get(lastRun.carId), lastRun.lapTime);
-            } else if (this.el.recCurrentRunBar) {
-              this.el.recCurrentRunBar.classList.add('hidden');
-            }
+            this._renderRecThisFromLastRun(ApexGP.Records.getLastRun(), trackId, officialLaps);
           }
         });
         return;
@@ -5522,13 +5532,7 @@
       }
 
       // Sticky Bottom "이번" Comparison Bar (shows latest run on this track)
-      const lastRun = ApexGP.Records.getLastRun();
-      const showThis = !!(lastRun && lastRun.trackId === trackId && ApexGP.Cars);
-      if (showThis) {
-        this._updateRecThisBar('이번', ApexGP.Cars.get(lastRun.carId), lastRun.lapTime);
-      } else if (this.el.recCurrentRunBar) {
-        this.el.recCurrentRunBar.classList.add('hidden');
-      }
+      this._renderRecThisFromLastRun(ApexGP.Records.getLastRun(), trackId, officialLaps);
     }
 
     renderRecordsProfile() {

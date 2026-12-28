@@ -304,6 +304,7 @@
       carId,
       lapTime,
       totalTime: lapTime,
+      targetLaps,
       mode: payload.mode || 'time_attack',
       position: grpRank.rank || 1,
       totalCars: grpRank.total || 1,
@@ -431,12 +432,18 @@
     const trackBestObj = carGroup ? getTrackOverallBest(trackId, carGroup) : getTrackOverallBest(trackId);
     const carRec = getCarTrackRecord(trackId, carId);
 
-    const displayLap = payload.bestLap || payload.lastLap || payload.totalTime;
+    const isTimeAttack = (payload.mode || 'race') === 'time_attack';
+    const displayLap = isTimeAttack
+      ? (payload.totalTime || payload.lastLap || payload.bestLap)
+      : (payload.bestLap || payload.lastLap || payload.totalTime);
+    const prevLast = store.lastRun && store.lastRun.trackId === trackId && store.lastRun.carId === carId ? store.lastRun : null;
+    const savedTargetLaps = Math.max(1, Math.round(Number(payload.targetLaps) || (prevLast && Number(prevLast.targetLaps)) || 0)) || null;
     store.lastRun = {
       trackId,
       carId,
       lapTime: displayLap,
       totalTime: payload.totalTime || displayLap,
+      targetLaps: savedTargetLaps,
       mode: payload.mode || 'race',
       position: payload.position || 1,
       totalCars: payload.totalCars || 1,
