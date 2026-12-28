@@ -311,14 +311,27 @@
   function applyCloudStudioConfig(cfg) {
     if (!cfg || !cfg.ok) return false;
     const srvVer = Number(cfg.version || 0);
-    if (window.APEX_MOBILE && srvVer > 0) {
+    if (srvVer > 0) {
       try {
-        // Mobile game client always prioritizes the PC Studio cloud-pushed config
-        // over any leftover localStorage studio draft (even at the same version).
-        localStorage.removeItem('apex_circuit_live_cars_v1');
-        localStorage.removeItem('apex_circuit_live_physics_v5');
-        localStorage.removeItem('apex_circuit_live_sound_v1');
-        localStorage.setItem('apex_circuit_mobile_cloud_pri_v1', String(srvVer));
+        if (window.APEX_MOBILE) {
+          // Mobile game client always prioritizes the PC Studio cloud-pushed config
+          // over any leftover localStorage studio draft (even at the same version).
+          localStorage.removeItem('apex_circuit_live_cars_v1');
+          localStorage.removeItem('apex_circuit_live_physics_v5');
+          localStorage.removeItem('apex_circuit_live_sound_v1');
+          localStorage.setItem('apex_circuit_mobile_cloud_pri_v1', String(srvVer));
+          localStorage.setItem('apex_circuit_studio_base_ver_v1', String(srvVer));
+        } else {
+          // On PC, preserve same-version local Studio live previews, but purge
+          // stale/untagged snapshots forked from an older cloud version.
+          const savedBaseVer = Number(localStorage.getItem('apex_circuit_studio_base_ver_v1') || 0);
+          if (savedBaseVer < srvVer) {
+            localStorage.removeItem('apex_circuit_live_cars_v1');
+            localStorage.removeItem('apex_circuit_live_physics_v5');
+            localStorage.removeItem('apex_circuit_live_sound_v1');
+            localStorage.setItem('apex_circuit_studio_base_ver_v1', String(srvVer));
+          }
+        }
       } catch (e) {}
     }
     let applied = false;
