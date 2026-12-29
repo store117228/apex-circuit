@@ -4498,82 +4498,134 @@
         [-1, 1].forEach((side) => {
           const uEdge = side > 0 ? 1.0 : 0.0;
 
-          // Seamless flat stamped sheet-metal A-pillar + roof cantrail ribbon ('넓은 면', scales via cabinArchThick)
-          const railBandV = Math.max(0.028, Math.min(0.36, 0.085 * Math.pow(archThickScale, 1.12)));
-          const aSideU = Math.max(0.024, Math.min(0.18, 0.052 * (0.55 + 0.50 * archThickScale)));
-          const aWsWrap = Math.max(0.018, Math.min(0.072, 0.032 + Math.max(0, archThickScale - 1.0) * 0.016));
-          const uCornerStart = Math.max(0.35, 1.0 - aSideU - 0.06);
-          const vCornerEnd = Math.max(0.32, 1.0 - railBandV - 0.08);
-          const uRailEnd = Math.max(0.25, 1.0 - aSideU);
-          const vPillarTop = Math.max(0.45, 1.0 - railBandV);
+          // True arc-length constant-width flat stamped sheet-metal greenhouse arch (Rear C-arch -> Roof -> A-pillar)
+          const archWidthM = Math.max(0.016, Math.min(0.115, 0.036 * archThickScale));
+          const aWsWrap = Math.max(0.018, Math.min(0.055, 0.024 + (archThickScale - 1.0) * 0.012));
 
-          const pInCorner = evalSideGlass(uRailEnd, vPillarTop, side);
-          const pOutCorner = evalRoofSurface(uEdge, 1.0, 0.005);
+          const outerPts = [];
+          for (let i = 0; i <= 10; i++) {
+            const v = -0.04 + (i / 10) * 1.02;
+            const vC = Math.max(0, Math.min(1, v));
+            const p = evalRearGlass(uEdge, vC);
+            if (v < 0) p.y += v * 0.28;
+            p.y += 0.006 * vC;
+            p.x += side * 0.0052;
+            outerPts.push(p);
+          }
+          for (let i = 0; i <= 14; i++) {
+            const p = evalRoofSurface(uEdge, i / 14, 0.008);
+            p.x += side * 0.0052;
+            outerPts.push(p);
+          }
+          for (let i = 1; i <= 11; i++) {
+            const v = 0.94 - ((i - 1) / 10) * 0.98;
+            const vC = Math.max(0, Math.min(1, v));
+            const p = evalFrontWS(uEdge, vC);
+            if (v < 0) p.y += v * 0.28;
+            p.y += 0.006 * vC;
+            p.x += side * 0.0052;
+            outerPts.push(p);
+          }
+          const outerCurve = new THREE.CatmullRomCurve3(outerPts, false, 'centripetal', 0.35);
 
-          const evalArchRibbon = (lu, lv, radialShift) => {
-            const bandCrowd = 0.0022 * Math.sin(lv * Math.PI);
-            const flatOff = (0.0058 + bandCrowd) + radialShift;
-            let pIn, pOut;
-            let isFrontWrap = false;
-            if (lu <= 0.56) {
-              const t = lu / 0.56;
-              const u = -0.02 + (uCornerStart + 0.02) * t;
-              const uC = Math.max(0, Math.min(1, u));
-              pIn = evalSideGlass(uC, vPillarTop, side);
-              pOut = evalSideGlass(uC, 1.0, side);
-              if (u < 0) {
-                const ext = u * 0.65;
-                pIn.z += ext;
-                pOut.z += ext;
-              }
-            } else if (lu >= 0.68) {
-              const t = (lu - 0.68) / 0.32;
-              const vRaw = vCornerEnd * (1.0 - t) + (-0.05) * t;
-              const vC = Math.max(0, Math.min(1, vRaw));
-              pIn = evalSideGlass(uRailEnd, vC, side);
-              const uWs = side > 0 ? (1.0 - aWsWrap) : aWsWrap;
-              pOut = evalFrontWS(uWs, vC);
-              if (vRaw < 0) {
-                pIn.y += vRaw * 0.28;
-                pOut.y += vRaw * 0.28;
-                pIn.z -= vRaw * 0.08;
-                pOut.z -= vRaw * 0.08;
-              }
-              isFrontWrap = true;
-            } else {
-              const tau = (lu - 0.56) / 0.12;
-              const pInA = evalSideGlass(uCornerStart, vPillarTop, side);
-              const pInB = evalSideGlass(uRailEnd, vCornerEnd, side);
-              pIn = new THREE.Vector3(
-                qBez(pInA.x, pInCorner.x, pInB.x, tau),
-                qBez(pInA.y, pInCorner.y, pInB.y, tau),
-                qBez(pInA.z, pInCorner.z, pInB.z, tau)
-              );
-              const pOutA = evalSideGlass(uCornerStart, 1.0, side);
-              const uWs = side > 0 ? (1.0 - aWsWrap) : aWsWrap;
-              const pOutB = evalFrontWS(uWs, vCornerEnd);
-              pOut = new THREE.Vector3(
-                qBez(pOutA.x, pOutCorner.x, pOutB.x, tau),
-                qBez(pOutA.y, pOutCorner.y, pOutB.y, tau),
-                qBez(pOutA.z, pOutCorner.z, pOutB.z, tau)
-              );
-              isFrontWrap = tau > 0.45;
+          const projectSideGlassZY = (targetZ, targetY) => {
+            const spanZ = Math.max(0.2, glassFrontZ - glassRearZ);
+            let u = Math.max(0.01, Math.min(0.99, (targetZ - glassRearZ) / spanZ));
+            const bPt0 = evalBeltline(u, side);
+            const rPt0 = evalRoofRail(u, side);
+            let v = Math.max(0.0, Math.min(1.0, (targetY - bPt0.y) / Math.max(0.08, rPt0.y - bPt0.y)));
+            for (let it = 0; it < 4; it++) {
+              const p0 = evalSideGlass(u, v, side);
+              const du = u < 0.98 ? 0.01 : -0.01;
+              const dv = v < 0.98 ? 0.01 : -0.01;
+              const pu = evalSideGlass(u + du, v, side);
+              const pv = evalSideGlass(u, v + dv, side);
+              const dzdu = (pu.z - p0.z) / du;
+              const dydu = (pu.y - p0.y) / du;
+              const dzdv = (pv.z - p0.z) / dv;
+              const dydv = (pv.y - p0.y) / dv;
+              const det = dzdu * dydv - dzdv * dydu;
+              if (Math.abs(det) <= 1e-6) break;
+              const ez = targetZ - p0.z;
+              const ey = targetY - p0.y;
+              u = Math.max(0.0, Math.min(1.0, u + (ez * dydv - ey * dzdv) / det));
+              v = Math.max(0.0, Math.min(1.0, v + (dzdu * ey - dydu * ez) / det));
             }
-            const pt = new THREE.Vector3(
-              pIn.x + (pOut.x - pIn.x) * lv,
-              pIn.y + (pOut.y - pIn.y) * lv,
-              pIn.z + (pOut.z - pIn.z) * lv
+            const res = evalSideGlass(u, v, side);
+            const bPt = evalBeltline(u, side);
+            if (targetY < bPt.y) {
+              res.x = bPt.x;
+              res.y = targetY;
+              res.z = targetZ;
+            }
+            return res;
+          };
+
+          const archSteps = 38;
+          const archSamples = new Array(archSteps + 1);
+          for (let i = 0; i <= archSteps; i++) {
+            const s = i / archSteps;
+            const pOut = outerCurve.getPointAt(s);
+            const pPrev = outerCurve.getPointAt(Math.max(0, s - 0.03));
+            const pNext = outerCurve.getPointAt(Math.min(1, s + 0.03));
+            const tz = pNext.z - pPrev.z;
+            const ty = pNext.y - pPrev.y;
+            const tLen = Math.max(1e-5, Math.hypot(tz, ty));
+            archSamples[i] = {
+              pOut,
+              ny: -tz / tLen,
+              nz: ty / tLen
+            };
+          }
+
+          const evalFlatArch = (lu, lv, radialShift) => {
+            const idxF = Math.max(0, Math.min(archSteps, lu * archSteps));
+            const i0 = Math.floor(idxF);
+            const i1 = Math.min(archSteps, i0 + 1);
+            const frac = idxF - i0;
+            const s0 = archSamples[i0];
+            const s1 = archSamples[i1];
+            const pOut = new THREE.Vector3(
+              s0.pOut.x + (s1.pOut.x - s0.pOut.x) * frac,
+              s0.pOut.y + (s1.pOut.y - s0.pOut.y) * frac,
+              s0.pOut.z + (s1.pOut.z - s0.pOut.z) * frac
             );
-            pt.x += side * (flatOff * (isFrontWrap ? (1.0 - lv * 0.45) : 0.96));
-            pt.y += flatOff * (0.36 + lv * 0.34);
-            if (isFrontWrap) pt.z += flatOff * (0.65 * lv);
-            return pt;
+            const nYRaw = s0.ny + (s1.ny - s0.ny) * frac;
+            const nZRaw = s0.nz + (s1.nz - s0.nz) * frac;
+            const nLen = Math.max(1e-5, Math.hypot(nYRaw, nZRaw));
+            const ny = nYRaw / nLen;
+            const nz = nZRaw / nLen;
+
+            const pTopOut = new THREE.Vector3(
+              pOut.x + side * (radialShift * 0.95),
+              pOut.y + radialShift * 0.32,
+              pOut.z
+            );
+            if (lv >= 0.999) return pTopOut;
+
+            const w = archWidthM * (1.0 - lv);
+            const tZ = pOut.z + nz * w;
+            const tY = pOut.y + ny * w;
+            const uBelt = Math.max(0, Math.min(1, (tZ - glassRearZ) / Math.max(0.2, glassFrontZ - glassRearZ)));
+            const beltYAtZ = evalBeltline(uBelt, side).y;
+            const clampedY = Math.max(beltYAtZ - 0.025, tY);
+
+            const pProj = projectSideGlassZY(tZ, clampedY);
+            const skinOff = 0.0052 + radialShift;
+            pProj.x += side * (skinOff * 0.95);
+            pProj.y += skinOff * 0.32;
+
+            if (lv > 0.90) {
+              const blend = (lv - 0.90) / 0.10;
+              pProj.lerp(pTopOut, blend);
+            }
+            return pProj;
           };
 
           const archRibbonGeo = buildParametricSurface(
-            opaqueLowSpec ? 14 : 26,
+            opaqueLowSpec ? 22 : 40,
             opaqueLowSpec ? 3 : 6,
-            (lu, lv) => evalArchRibbon(lu, lv, 0.0),
+            (lu, lv) => evalFlatArch(lu, lv, 0.0),
             side > 0
           );
           const archRibbonMesh = new THREE.Mesh(archRibbonGeo, archMat);
@@ -4583,13 +4635,50 @@
 
           if (cPillarInnerMat) {
             const archInnerGeo = buildParametricSurface(
-              14,
+              22,
               3,
-              (lu, lv) => evalArchRibbon(lu, lv, -0.0072),
+              (lu, lv) => evalFlatArch(lu, lv, -0.0068),
               !(side > 0)
             );
             bodyTilt.add(new THREE.Mesh(archInnerGeo, cPillarInnerMat));
           }
+
+          // Watertight front-facing A-pillar return strip along the windshield outer corner
+          const fSlopeBot = evalFrontWS(0.5, 0.0);
+          const fSlopeTop = evalFrontWS(0.5, 1.0);
+          const fDz = fSlopeTop.z - fSlopeBot.z;
+          const fDy = fSlopeTop.y - fSlopeBot.y;
+          const fSlopeLen = Math.max(1e-5, Math.hypot(fDz, fDy));
+          const frontOutY = -fDz / fSlopeLen;
+          const frontOutZ = fDy / fSlopeLen;
+          const evalFrontAWrap = (lu, lv, radialShift) => {
+            const vRaw = -0.04 + lv * 1.04;
+            const vC = Math.max(0, Math.min(1, vRaw));
+            const uWs = side > 0 ? (1.0 - lu * aWsWrap) : (lu * aWsWrap);
+            const pt = evalFrontWS(uWs, vC);
+            if (vRaw < 0) pt.y += vRaw * 0.28;
+            const roofJoin = 0.006 * vC * (1.0 - lu);
+            pt.y += roofJoin;
+            const off = 0.0055 + radialShift;
+            if (lu < 0.001) {
+              pt.x += side * (0.0052 + radialShift * 0.95);
+            } else {
+              pt.x += side * (0.0052 * (1.0 - lu));
+              pt.y += frontOutY * off * Math.min(1, lu * 2.2);
+              pt.z += frontOutZ * off * Math.min(1, lu * 2.2);
+            }
+            return pt;
+          };
+          const aFrontWrapGeo = buildParametricSurface(
+            opaqueLowSpec ? 2 : 4,
+            opaqueLowSpec ? 8 : 12,
+            (lu, lv) => evalFrontAWrap(lu, lv, 0.0),
+            side > 0
+          );
+          const aFrontWrapMesh = new THREE.Mesh(aFrontWrapGeo, archMat);
+          aFrontWrapMesh.castShadow = true;
+          aFrontWrapMesh.receiveShadow = !isGhost;
+          bodyTilt.add(aFrontWrapMesh);
 
           if (!opaqueLowSpec) {
             // Flush stamped B-pillar strip hugging side glass tightly and buried into beltline + roof rail
@@ -9745,7 +9834,7 @@
 
     ctx.fillStyle = '#93c5fd';
     ctx.font = '800 28px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 2.4v', 540, 278);
+    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 2.5v', 540, 278);
 
     // Outer metallic frame
     ctx.strokeStyle = 'rgba(148, 197, 255, 0.45)';
@@ -9771,7 +9860,7 @@
     ctx.fillRect(0, 0, 512, 44);
     ctx.fillStyle = '#38bdf8';
     ctx.font = '800 18px "JetBrains Mono", monospace';
-    ctx.fillText('DYNO & TELEMETRY LIVE · 2.4v', 22, 28);
+    ctx.fillText('DYNO & TELEMETRY LIVE · 2.5v', 22, 28);
 
     // Dyno grid
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
