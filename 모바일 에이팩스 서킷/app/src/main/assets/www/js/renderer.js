@@ -4585,14 +4585,6 @@
           }
 
           if (!opaqueLowSpec) {
-            // Rear backlight inner-edge weatherstrip seal
-            const rearTrimPts = [];
-            for (let i = 0; i <= 9; i++) {
-              const lv = 0.02 + (i / 9) * 0.96;
-              rearTrimPts.push(evalWrapCPillar(0.0, lv, side, -0.001));
-            }
-            addSweptTrim(rearTrimPts, 0.009, 0.0085, 14, 6, glossBlackMat, 'up');
-
             if (cPillarGloss === 'on') {
               // Optional flush vertical gloss-black C-pillar piano garnish (~5cm constant physical width)
               const pLeadMid = evalWrapCPillar(1.0, 0.50, side, 0.0);
@@ -9729,7 +9721,7 @@
 
     ctx.fillStyle = '#93c5fd';
     ctx.font = '800 28px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 2.1v', 540, 278);
+    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 2.2v', 540, 278);
 
     // Outer metallic frame
     ctx.strokeStyle = 'rgba(148, 197, 255, 0.45)';
@@ -9755,7 +9747,7 @@
     ctx.fillRect(0, 0, 512, 44);
     ctx.fillStyle = '#38bdf8';
     ctx.font = '800 18px "JetBrains Mono", monospace';
-    ctx.fillText('DYNO & TELEMETRY LIVE · 2.1v', 22, 28);
+    ctx.fillText('DYNO & TELEMETRY LIVE · 2.2v', 22, 28);
 
     // Dyno grid
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
