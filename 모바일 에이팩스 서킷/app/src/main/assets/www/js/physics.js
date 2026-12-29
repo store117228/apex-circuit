@@ -3608,8 +3608,8 @@
       this.wheels.rr.surfaceGrip = gRR;
 
       // Per-wheel tire friction limit utilization & skid/smoke intensity (FL=0, FR=1, RL=2, RR=3)
-      // Uses real lateral slip-angle & Pacejka force ratios, dynamic per-wheel vertical load transfer,
-      // longitudinal braking/handbrake lockup, driven-wheel spin, and individual wheel surface grip.
+      // Strict visual hierarchy:
+      //   Drift peak / inertia blowout (0.80..1.00) > Full braking (0.45..0.74) > Grip under/oversteer (0.00..0.40)
       if (this.airborne || (this.normalLoad !== undefined && this.normalLoad < 0.12)) {
         this.wheelFriction[0] = this.wheelFriction[1] = this.wheelFriction[2] = this.wheelFriction[3] = 0;
         this.wheelSkid[0] = this.wheelSkid[1] = this.wheelSkid[2] = this.wheelSkid[3] = 0;
@@ -3618,8 +3618,8 @@
       } else {
         const fForceUtil = Math.abs(fyF_g) / Math.max(frontPeak, 1.0);
         const rForceUtil = Math.abs(fyR_g) / Math.max(rearPeak, 1.0);
-        const fLatStress = Math.max(fLatDem, fForceUtil * 0.94);
-        const rLatStress = Math.max(rLatDem, rForceUtil * 0.94);
+        const fLatStress = Math.max(fLatDem, fForceUtil * 0.88);
+        const rLatStress = Math.max(rLatDem, rForceUtil * 0.88);
 
         const fAvgLoad = Math.max(0.08, (flLoad + frLoad) * 0.5);
         const rAvgLoad = Math.max(0.08, (rlLoad + rrLoad) * 0.5);
@@ -3629,38 +3629,55 @@
         const loadBiasRR = clamp(0.46 + 0.54 * (rrLoad / rAvgLoad), 0.48, 1.44);
 
         const surfFricScale = (gVal) => clamp(1 / Math.max(0.70, gVal), 1.0, 1.38);
+        const speedFricFade = clamp((speedKmh - 14) / 22, 0, 1);
+
+        // Full braking (tier 2: clearly above grip-limit scrub, below max drift/inertia blowout)
         const fBrkSlip = speedKmh > 12 ? (this.frontBrakeSlip || 0) : 0;
         const rBrkSlip =
           speedKmh > 12
             ? (this.brakeLockSlip || 0) * clamp((1 - brakeFrontFrac) / 0.44, 0.50, 1.05) * 0.58
             : 0;
+        const brakeSkidF = fBrkSlip > 0.12 ? clamp(0.24 + fBrkSlip * 0.66, 0, 0.74) : 0;
+        const brakeSkidR = rBrkSlip > 0.12 ? clamp(0.14 + rBrkSlip * 0.50, 0, 0.44) : 0;
+
+        // Tier 1: handbrake lock, drift peak friction, driven wheelspin, and inertia blowout past grip limit
         const hbSlip = speedKmh > 12 ? clamp((this.handbrakeBlend - 0.18) / 0.52, 0, 1) : 0;
         const spinFront = isFF ? this.longWheelspin : isAWD ? this.longWheelspin * 0.68 : 0;
         const spinRear = isFF ? 0 : isAWD ? this.longWheelspin * 0.90 : this.longWheelspin * 1.05;
-        // Unloaded inside driven wheel slips slightly more under cornering power
         const inSpinFL = 1 + Math.max(0, (fAvgLoad - flLoad) / fAvgLoad) * 0.24;
         const inSpinFR = 1 + Math.max(0, (fAvgLoad - frLoad) / fAvgLoad) * 0.24;
         const inSpinRL = 1 + Math.max(0, (rAvgLoad - rlLoad) / rAvgLoad) * 0.24;
         const inSpinRR = 1 + Math.max(0, (rAvgLoad - rrLoad) / rAvgLoad) * 0.24;
 
-        const speedFricFade = clamp((speedKmh - 12) / 18, 0, 1);
-        const driftRearFloor = this.isDrifting ? clamp((absSlipDeg - 8.5) / 18.0, 0.28, 0.92) : 0;
+        const driftRearFloor = this.isDrifting ? clamp(0.56 + (absSlipDeg - 9.5) / 16.0 * 0.44, 0.56, 1.0) : 0;
+        const vLatExcess = clamp((Math.abs(this.vLat) - 4.2) / 5.2, 0, 1);
+        const alphaBlowout =
+          clamp((Math.max(fLatDem, rLatDem) - 1.90) / 1.15, 0, 1) *
+          clamp((absSlipDeg - 5.5) / 7.5, 0, 1);
+        const inertiaExceed = Math.max(vLatExcess, alphaBlowout) * speedFricFade;
+
         const fricList = [
-          Math.hypot(fLatStress * loadBiasFL, fLongDem * 0.85) * surfFricScale(gFL),
-          Math.hypot(fLatStress * loadBiasFR, fLongDem * 0.85) * surfFricScale(gFR),
-          Math.hypot(rLatStress * loadBiasRL, rLongDem * 0.85) * surfFricScale(gRL),
-          Math.hypot(rLatStress * loadBiasRR, rLongDem * 0.85) * surfFricScale(gRR)
+          Math.hypot(fLatStress * loadBiasFL, fLongDem * 0.80) * surfFricScale(gFL),
+          Math.hypot(fLatStress * loadBiasFR, fLongDem * 0.80) * surfFricScale(gFR),
+          Math.hypot(rLatStress * loadBiasRL, rLongDem * 0.80) * surfFricScale(gRL),
+          Math.hypot(rLatStress * loadBiasRR, rLongDem * 0.80) * surfFricScale(gRR)
         ];
         const directList = [
-          Math.max(fBrkSlip, speedKmh > 2.5 ? clamp((spinFront * inSpinFL - 0.16) / 0.65, 0, 1) : 0),
-          Math.max(fBrkSlip, speedKmh > 2.5 ? clamp((spinFront * inSpinFR - 0.16) / 0.65, 0, 1) : 0),
-          Math.max(rBrkSlip, hbSlip, driftRearFloor * loadBiasRL, speedKmh > 2.5 ? clamp((spinRear * inSpinRL - 0.16) / 0.65, 0, 1) : 0),
-          Math.max(rBrkSlip, hbSlip, driftRearFloor * loadBiasRR, speedKmh > 2.5 ? clamp((spinRear * inSpinRR - 0.16) / 0.65, 0, 1) : 0)
+          Math.max(brakeSkidF, speedKmh > 2.5 ? clamp((spinFront * inSpinFL - 0.16) / 0.62, 0, 1) : 0),
+          Math.max(brakeSkidF, speedKmh > 2.5 ? clamp((spinFront * inSpinFR - 0.16) / 0.62, 0, 1) : 0),
+          Math.max(brakeSkidR, hbSlip, driftRearFloor * clamp(0.84 + 0.16 * loadBiasRL, 0.80, 1.0), speedKmh > 2.5 ? clamp((spinRear * inSpinRL - 0.16) / 0.62, 0, 1) : 0),
+          Math.max(brakeSkidR, hbSlip, driftRearFloor * clamp(0.84 + 0.16 * loadBiasRR, 0.80, 1.0), speedKmh > 2.5 ? clamp((spinRear * inSpinRR - 0.16) / 0.62, 0, 1) : 0)
         ];
         const wObjs = [this.wheels.fl, this.wheels.fr, this.wheels.rl, this.wheels.rr];
         for (let wi = 0; wi < 4; wi++) {
-          const fric = clamp(fricList[wi], 0, 2.0);
-          const fricSkid = clamp((fric - 0.74) / 0.74, 0, 1) * speedFricFade;
+          const fric = clamp(fricList[wi], 0, 2.6);
+          // Natural grip-limit scrub starts only past real peak (fric > 1.12) and stays subtle (<= 0.40)
+          // unless inertia blowout / extreme sideways slip unlocks full drift-level smoke (0.40 -> 1.00)
+          const rawExcess = clamp((fric - 1.12) / 1.18, 0, 1) * speedFricFade;
+          const gripScrub = Math.min(0.40, rawExcess * 0.42);
+          const frontDriftCap = wi < 2 && this.isDrifting ? 0.58 : 0.40;
+          const blowoutCap = lerp(frontDriftCap, 1.0, inertiaExceed);
+          const fricSkid = Math.min(blowoutCap, Math.max(gripScrub, rawExcess * blowoutCap));
           const skid = clamp(Math.max(fricSkid, directList[wi]), 0, 1);
           this.wheelFriction[wi] = fric;
           this.wheelSkid[wi] = skid;
