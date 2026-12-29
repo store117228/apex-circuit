@@ -1459,9 +1459,9 @@
       let conceptIzzMult = 1.0;
       let conceptMaxSteerMult = 1.0;
       if (car.concept === 'corner') {
-        conceptSteerMult = 1.18;
-        conceptIzzMult = 0.88;
-        conceptMaxSteerMult = 1.05;
+        conceptSteerMult = 1.22;
+        conceptIzzMult = 0.86;
+        conceptMaxSteerMult = 1.16;
       } else if (car.concept === 'drift') {
         conceptSteerMult = 1.04;
         conceptIzzMult = 0.96;
@@ -1492,9 +1492,15 @@
       const deepHoldProg = clamp((this.steerHoldTime - 0.385) / 1.015, 0, 1);
       const deepHoldEase = deepHoldProg * (0.55 + 0.45 * deepHoldProg) * deepHoldInputScale;
       const deepHoldAngleMult = 1.0 + hiSpdHoldGate * deepHoldEase * 1.45;
+      // Cornering-focused cars unlock extra steering angle under high-speed lateral G to carve tight apexes
+      const cornerHiLatBoost =
+        car.concept === 'corner'
+          ? clamp((speedKmh - 65) / 110, 0, 1) * (0.08 + clamp(Math.abs(this.latG) / 1.4, 0, 1) * 0.14)
+          : 0;
+      const maxSteerCapMult = car.concept === 'corner' ? 1.04 : 0.92;
       const maxSteerRad = Math.min(
-        cfgLowRad * conceptMaxSteerMult * 0.92,
-        baseMaxSteerRad * accelSteerScale * deepHoldAngleMult
+        cfgLowRad * conceptMaxSteerMult * maxSteerCapMult,
+        baseMaxSteerRad * accelSteerScale * deepHoldAngleMult * (1.0 + cornerHiLatBoost)
       );
       const slideStartDeg = this.intentionalDriftLock || this.handbrakeBlend > 0.2 ? 9.0 : 11.5;
       const slideFactor = clamp((prevAbsSlip - slideStartDeg) / 16.0, 0, 1);
@@ -2532,12 +2538,15 @@
           : dLogic === 'torque_vector'
             ? 1 + this.handbrakeBlend * 0.10
             : 1.0;
+      const cornerHiSpdGrip =
+        car.concept === 'corner' ? 1.0 + 0.05 * clamp((speedKmh - 75) / 115, 0, 1) : 1.0;
       let frontPeak =
         baseCornerG *
         (frontLoad * 2.0) *
         (0.96 + suspNorm * 0.06) *
         turnInFactor *
         frontBiteBoost *
+        cornerHiSpdGrip *
         gripLoadScale;
       if (isFF && this.throttle > 0.15 && speed > 5) {
         // Real e-LSD (Avante N) retains strong corner-carving front bite under throttle (mild progressive washout only at extreme slip)
@@ -2721,6 +2730,7 @@
         car.baseRearGrip * rt.rearGripMult *
         tires.peakGrip *
         rearSurfaceGrip *
+        cornerHiSpdGrip *
         gripLoadScale *
         (rearLoad * 2.0) *
         clamp(normalRearFactor * kammLatFactor * handbrakeLatFactor * sustainRearFactor, 0.32, 1.24);

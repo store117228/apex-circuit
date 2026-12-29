@@ -9343,8 +9343,9 @@
       this.lastPosMap.clear();
     }
 
-    emitForCar(dt, phys, rearHalfWidth, rearZ, carId, frontZ) {
+    emitForCar(dt, phys, rearHalfWidth, rearZ, carId, frontZ, isAiFlag) {
       const key = carId || 'default';
+      const isAiCar = !!(isAiFlag || (typeof carId === 'string' && /^(ai_|host_ai_|solo_ai_)/.test(carId)));
       const clearIOSWheelHistory = () => {
         if (!this.isIOSBillboard) return;
         this.lastPosMap.delete(key);
@@ -9353,16 +9354,23 @@
         this.lastPosMap.delete(key + '_2');
         this.lastPosMap.delete(key + '_3');
       };
-      if (this.lowSpecMode && typeof carId === 'string' && carId.indexOf('ai_') === 0) return;
+      if (this.lowSpecMode && isAiCar) return;
       if (phys.airborne || (phys.normalLoad !== undefined && phys.normalLoad < 0.12)) {
         clearIOSWheelHistory();
         return;
       }
       const speed = phys.getSpeedKmh();
-      const longSpinSmoke = speed > 2.5 && (phys.longWheelspin || 0) > 0.24;
+      const longSpinSmoke = !isAiCar && speed > 2.5 && (phys.longWheelspin || 0) > 0.24;
       const ws = phys.wheelSkid;
       const wSkids = [0, 0, 0, 0];
-      if (ws) {
+      if (isAiCar) {
+        // Minimize AI smoke across all conditions: show only subtle rear wisps when truly drifting
+        if (phys.isDrifting && speed > 24) {
+          const dVal = Math.min(0.46, Math.max(0.24, (Math.abs(phys.slipAngleDeg || 0) - 9.0) / 26.0 * 0.46 + 0.18));
+          wSkids[2] = dVal;
+          wSkids[3] = dVal;
+        }
+      } else if (ws) {
         if (speed > 12 || longSpinSmoke) {
           wSkids[0] = ws[0] || 0;
           wSkids[1] = ws[1] || 0;
@@ -9384,17 +9392,21 @@
       }
       const anyTireSmoke = wSkids[0] > 0.16 || wSkids[1] > 0.16 || wSkids[2] > 0.16 || wSkids[3] > 0.16;
       const anyLoose =
-        (phys.looseWheelRatio || 0) > 0 ||
-        phys.surface === 'sand' ||
-        phys.surface === 'gravel';
+        !isAiCar && (
+          (phys.looseWheelRatio || 0) > 0 ||
+          phys.surface === 'sand' ||
+          phys.surface === 'gravel'
+        );
       const anyOff =
-        (phys.offtrackWheelRatio || 0) > 0 ||
-        phys.surface === 'offtrack' ||
-        anyLoose;
-      const rainSprayAny = this.isRain && speed > 35 && !anyLoose;
+        !isAiCar && (
+          (phys.offtrackWheelRatio || 0) > 0 ||
+          phys.surface === 'offtrack' ||
+          anyLoose
+        );
+      const rainSprayAny = !isAiCar && this.isRain && speed > 35 && !anyLoose;
       const emit = this.isIOSBillboard
-        ? anyTireSmoke || rainSprayAny || (speed > 26 && anyLoose) || (speed > 32 && anyOff && phys.rearSlip > 0.45)
-        : anyTireSmoke || rainSprayAny || (speed > 22 && anyOff);
+        ? anyTireSmoke || rainSprayAny || (!isAiCar && speed > 26 && anyLoose) || (!isAiCar && speed > 32 && anyOff && phys.rearSlip > 0.45)
+        : anyTireSmoke || rainSprayAny || (!isAiCar && speed > 22 && anyOff);
       if (!emit) {
         clearIOSWheelHistory();
         return;
@@ -9419,7 +9431,8 @@
         (phys.wheelSurfaces && phys.wheelSurfaces[wIdx]) || phys.surface || 'asphalt';
       const checkDensityEmit = (wIdx, wSkid, wTireSmoke) => {
         if (!wTireSmoke) return true;
-        const density = Math.min(1.0, 0.16 + Math.pow(wSkid, 1.35) * 0.92);
+        const baseDensity = Math.min(1.0, 0.16 + Math.pow(wSkid, 1.35) * 0.92);
+        const density = isAiCar ? baseDensity * 0.55 : baseDensity;
         const dKey = key + '_d' + wIdx;
         const prevAcc = this.spawnAccumMap.has(dKey) ? this.spawnAccumMap.get(dKey) : 1.0;
         const nextAcc = prevAcc + density;
@@ -9443,8 +9456,8 @@
           const wTireSmoke = wSkid > 0.16;
           const wSurf = getWheelSurf(wIdx);
           const wIsLoose = wSurf === 'sand' || wSurf === 'gravel';
-          const wRain = !isFront && this.isRain && speed > 35 && !wIsLoose;
-          const wOffEmit = (speed > 26 && wIsLoose) || (speed > 32 && wSurf === 'offtrack' && (phys.rearSlip > 0.45 || wSkid > 0.12));
+          const wRain = !isAiCar && !isFront && this.isRain && speed > 35 && !wIsLoose;
+          const wOffEmit = !isAiCar && ((speed > 26 && wIsLoose) || (speed > 32 && wSurf === 'offtrack' && (phys.rearSlip > 0.45 || wSkid > 0.12)));
           const wEmit = wTireSmoke || wRain || wOffEmit;
           const histKey = key + '_' + wIdx;
           if (!wEmit) {
@@ -9469,15 +9482,17 @@
             dz = baseZ - prev.z;
             const dist = Math.hypot(dx, dz);
             if (dist > 0.05 && dist < 8.0) {
-              steps = Math.min(wUseRain ? 2 : (wSkid > 0.72 ? 3 : wSkid > 0.45 ? 2 : 1), Math.max(1, Math.ceil(dist / 0.85)));
+              steps = isAiCar ? 1 : Math.min(wUseRain ? 2 : (wSkid > 0.72 ? 3 : wSkid > 0.45 ? 2 : 1), Math.max(1, Math.ceil(dist / 0.85)));
             }
           }
           this.lastPosMap.set(histKey, { x: baseX, y: baseY, z: baseZ });
 
           if (wTireSmoke && !wOffEmit && !checkDensityEmit(wIdx, wSkid, true)) continue;
           const smokeInt = wTireSmoke ? Math.max(0.08, Math.min(1.0, (wSkid - 0.12) / 0.88)) : 1.0;
-          const alphaScale = wTireSmoke ? (0.18 + 0.82 * Math.pow(smokeInt, 1.15)) : 1.0;
-          const sizeScale = wTireSmoke ? (0.52 + 0.54 * Math.pow(smokeInt, 0.95)) : 1.0;
+          const aiAlphaDim = isAiCar ? 0.62 : 1.0;
+          const aiSizeDim = isAiCar ? 0.82 : 1.0;
+          const alphaScale = (wTireSmoke ? (0.18 + 0.82 * Math.pow(smokeInt, 1.15)) : 1.0) * aiAlphaDim;
+          const sizeScale = (wTireSmoke ? (0.52 + 0.54 * Math.pow(smokeInt, 0.95)) : 1.0) * aiSizeDim;
           const lifeScale = wTireSmoke ? (0.55 + 0.48 * smokeInt) : 1.0;
           const rCol = wUseRain ? 0.804 : wUseDust ? (wSurf === 'sand' ? 0.90 : 0.84) : (wUseSoftOff ? 0.88 : 0.96);
           const gCol = wUseRain ? 0.871 : wUseDust ? (wSurf === 'sand' ? 0.84 : 0.80) : (wUseSoftOff ? 0.87 : 0.97);
@@ -9520,20 +9535,22 @@
         const wIsLoose = wSurf === 'sand' || wSurf === 'gravel';
         const wIsOff = wSurf === 'offtrack' || wIsLoose;
         const wRainAllowed = !isFront || (isPlayerCar && !this.lowSpecMode && speed > 78);
-        const wRain = this.isRain && speed > 35 && !wIsLoose && wRainAllowed;
-        const wOffEmit = wIsOff && (isFront ? (!this.lowSpecMode && speed > 26) : speed > 22);
+        const wRain = !isAiCar && this.isRain && speed > 35 && !wIsLoose && wRainAllowed;
+        const wOffEmit = !isAiCar && wIsOff && (isFront ? (!this.lowSpecMode && speed > 26) : speed > 22);
         const wEmit = wTireSmoke || wRain || wOffEmit;
         if (!wEmit) continue;
         if (wTireSmoke && !wOffEmit && !checkDensityEmit(wIdx, wSkid, true)) continue;
 
         const wUseRain = wRain && !wTireSmoke && !wOffEmit;
         const smokeInt = wTireSmoke ? Math.max(0.08, Math.min(1.0, (wSkid - 0.12) / 0.88)) : 1.0;
-        const alphaMult = wTireSmoke
+        const aiAlphaDim = isAiCar ? 0.62 : 1.0;
+        const aiSizeDim = isAiCar ? 0.82 : 1.0;
+        const alphaMult = (wTireSmoke
           ? (0.18 + 0.82 * Math.pow(smokeInt, 1.15))
-          : (isFront ? 0.58 : 1.0);
-        const sizeMult = wTireSmoke
+          : (isFront ? 0.58 : 1.0)) * aiAlphaDim;
+        const sizeMult = (wTireSmoke
           ? (0.52 + 0.54 * Math.pow(smokeInt, 0.95))
-          : (isFront ? 0.76 : 1.0);
+          : (isFront ? 0.76 : 1.0)) * aiSizeDim;
         const lifeMult = wTireSmoke ? (0.55 + 0.48 * smokeInt) : 1.0;
 
         const rCol = wUseRain ? 0.804 : (wSurf === 'sand' ? 0.82 : wIsOff ? 0.68 : (isFront ? 0.95 : 0.93));
@@ -10022,7 +10039,7 @@
 
     ctx.fillStyle = '#93c5fd';
     ctx.font = '800 28px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 3.4v', 540, 278);
+    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 3.5v', 540, 278);
 
     // Outer metallic frame
     ctx.strokeStyle = 'rgba(148, 197, 255, 0.45)';
@@ -10048,7 +10065,7 @@
     ctx.fillRect(0, 0, 512, 44);
     ctx.fillStyle = '#38bdf8';
     ctx.font = '800 18px "JetBrains Mono", monospace';
-    ctx.fillText('DYNO & TELEMETRY LIVE · 3.4v', 22, 28);
+    ctx.fillText('DYNO & TELEMETRY LIVE · 3.5v', 22, 28);
 
     // Dyno grid
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
@@ -14332,7 +14349,8 @@
             meshObj.rearOffsetX,
             meshObj.rearOffsetZ,
             emitFx.id,
-            meshObj.frontOffsetZ
+            meshObj.frontOffsetZ,
+            isAiCar
           );
         }
       }
