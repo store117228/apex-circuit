@@ -1425,7 +1425,7 @@
       // Track steering hold duration so initial tap sensitivity & progressive hold travel adapt cleanly
       const steerDir = Math.abs(rawSteer) > 0.05 ? Math.sign(rawSteer) : 0;
       if (steerDir !== 0 && steerDir === this.steerHoldDir) {
-        this.steerHoldTime = Math.min(0.75, this.steerHoldTime + dt);
+        this.steerHoldTime = Math.min(2.4, this.steerHoldTime + dt);
       } else {
         this.steerHoldTime = 0;
         this.steerHoldDir = steerDir;
@@ -1463,7 +1463,16 @@
         lerp(cfgLowRad, cfgHighRad, Math.pow(clamp((speedKmh - 20) / 200, 0, 1), 0.82)) * conceptMaxSteerMult;
       const throttleSteerEnv = lerp(1.06, 0.86 + 0.14 * holdProg, thrFactor);
       const accelSteerScale = lerp(1.0, throttleSteerEnv, dynSteerBlend);
-      const maxSteerRad = baseMaxSteerRad * accelSteerScale;
+      // Sustained high-speed steering hold (>0.55s -> 1.0s -> 2.0s+): unlocks deeper steering lock while keeping initial taps calm
+      const deepHoldInputScale = clamp((Math.abs(rawSteer) - 0.35) / 0.50, 0, 1);
+      const hiSpdHoldGate = clamp((speedKmh - 70) / 120, 0, 1);
+      const deepHoldProg = clamp((this.steerHoldTime - 0.55) / 1.45, 0, 1);
+      const deepHoldEase = deepHoldProg * (0.55 + 0.45 * deepHoldProg) * deepHoldInputScale;
+      const deepHoldAngleMult = 1.0 + hiSpdHoldGate * deepHoldEase * 1.45;
+      const maxSteerRad = Math.min(
+        cfgLowRad * conceptMaxSteerMult * 0.92,
+        baseMaxSteerRad * accelSteerScale * deepHoldAngleMult
+      );
       const slideStartDeg = this.intentionalDriftLock || this.handbrakeBlend > 0.2 ? 9.0 : 11.5;
       const slideFactor = clamp((prevAbsSlip - slideStartDeg) / 16.0, 0, 1);
 
@@ -2723,7 +2732,7 @@
       if (this.brake > 0.15) yawTorque -= this.yawRate * this.brake * 1800;
       if (this.absActive) yawTorque -= this.yawRate * this.absIntensity * 950;
       if (speedKmh > 110 && absSlipDeg < 5.0 && this.handbrakeBlend < 0.1) {
-        yawTorque -= this.yawRate * hiSpdSteer * 850;
+        yawTorque -= this.yawRate * hiSpdSteer * 850 * (1 - deepHoldEase * 0.65);
       }
       if (this.tcsIntensity > 0.02 && escLatDemand > 0.01) {
         // Real ESC pulsed outer-wheel brake modulation (~14-20 Hz "가가가각"): catches slide progressively without a blunt snap!
