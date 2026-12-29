@@ -555,6 +555,7 @@
       this.absPhase = 0;
       this.absModFactor = 1.0;
       this.brakeLockSlip = 0;
+      this.frontBrakeSlip = 0;
       this.tcsActive = false;
       this.tcsIntensity = 0;
       this.tcsPhase = 0;
@@ -877,6 +878,7 @@
       this.absPhase = 0;
       this.absModFactor = 1.0;
       this.brakeLockSlip = 0;
+      this.frontBrakeSlip = 0;
       this.tcsActive = false;
       this.tcsIntensity = 0;
       this.tcsPhase = 0;
@@ -1454,7 +1456,7 @@
       const carHandlingResp = conceptSteerMult * massSteerScale;
 
       const hiSpdSteer = Math.pow(clamp((speedKmh - 45) / 165, 0, 1), 0.78);
-      const holdProg = clamp(this.steerHoldTime / 0.48, 0, 1);
+      const holdProg = clamp(this.steerHoldTime / 0.336, 0, 1);
       const holdEase = Math.pow(holdProg, 1.95);
       const thrFactor = clamp(this.throttle, 0, 1);
       const dynSteerBlend = clamp((speedKmh - 15) / 45, 0.25, 1.0);
@@ -1466,10 +1468,10 @@
         lerp(cfgLowRad, cfgHighRad, Math.pow(clamp((speedKmh - 20) / 200, 0, 1), 0.82)) * conceptMaxSteerMult;
       const throttleSteerEnv = lerp(1.06, 0.86 + 0.14 * holdProg, thrFactor);
       const accelSteerScale = lerp(1.0, throttleSteerEnv, dynSteerBlend);
-      // Sustained high-speed steering hold (>0.55s -> 1.0s -> 2.0s+): unlocks deeper steering lock while keeping initial taps calm
+      // Sustained high-speed steering hold (0.7x time: >0.385s -> 1.40s full extended lock)
       const deepHoldInputScale = clamp((Math.abs(rawSteer) - 0.35) / 0.50, 0, 1);
       const hiSpdHoldGate = clamp((speedKmh - 70) / 120, 0, 1);
-      const deepHoldProg = clamp((this.steerHoldTime - 0.55) / 1.45, 0, 1);
+      const deepHoldProg = clamp((this.steerHoldTime - 0.385) / 1.015, 0, 1);
       const deepHoldEase = deepHoldProg * (0.55 + 0.45 * deepHoldProg) * deepHoldInputScale;
       const deepHoldAngleMult = 1.0 + hiSpdHoldGate * deepHoldEase * 1.45;
       const maxSteerRad = Math.min(
@@ -1530,7 +1532,7 @@
       const rateLo = stCfg.uniformRateLow !== undefined ? stCfg.uniformRateLow : 8.6;
       const rateHi = stCfg.uniformRateHigh !== undefined ? stCfg.uniformRateHigh : 6.0;
       const unwindReturnRate = stCfg.unwindReturnRate !== undefined ? stCfg.unwindReturnRate : 18.0;
-      const baseSteerSpeed = lerp(rateLo, rateHi, hiSpdSteer) * agilityFactor;
+      const baseSteerSpeed = lerp(rateLo, rateHi, hiSpdSteer) * agilityFactor * (1.0 + deepHoldEase * 0.25);
       // Weighty turn-in preserved, while drift unwinding & neutral steering release return crisply to 0 deg!
       const isUnwindSteer =
         Math.abs(targetSteer) < Math.abs(this.steerAngle) - 0.005 || targetSteer * this.steerAngle < 0;
@@ -2354,13 +2356,21 @@
       const evRegenG = brakeProf.regenG
         ? brakeProf.regenG * (0.30 + 0.70 * clamp((135 - speedKmh) / 115, 0, 1))
         : 0;
-      // Progressive pedal force curve: fine modulation on light taps, deeper authority as held toward 100%
+      // Deep full-brake panic squeeze boost when holding brake longest (past ~0.45s -> 0.95s)
+      const fullBrakeHoldBoost =
+        this.brake > 0.72
+          ? clamp((this.brakeHoldTime - 0.45) / 0.50, 0, 1) * clamp((this.brake - 0.72) / 0.28, 0, 1)
+          : 0;
+      const deepBrakeForceMult = 1.0 + fullBrakeHoldBoost * 0.26;
+      const deepBrakeGripMult = 1.0 + fullBrakeHoldBoost * 0.14;
+      // Progressive pedal force curve: fine modulation on light taps, deeper authority as held toward 100% full brake
       const pedalDemand = 0.85 * this.brake + 0.15 * this.brake * this.brake;
       const rawBrakeDemand =
         pedalDemand *
         effMass *
         g *
         (brakeProf.baseG * massBrakeScale * speedBrakeBite + evRegenG * massBrakeScale) *
+        deepBrakeForceMult *
         globalBrakeMult;
       const steerDemand = Math.min(1, Math.abs(this.steerAngle) / Math.max(maxSteerRad, 0.08));
       const prevAlphaRatio = clamp(
@@ -2380,15 +2390,16 @@
         gripLoadScale *
         Math.pow(globalBrakeMult, 0.72) *
         (brakeProf.gripCapMult * speedBrakeBite + evRegenG * 0.45 + preAeroLoad * 0.14) *
+        deepBrakeGripMult *
         (1 - steerLoad * 0.30);
       let fBrake = 0;
       if (this.brake > 0.01 && Math.abs(this.vLong) > 0.4) {
         const lockRatio = rawBrakeDemand / Math.max(brakeGripCapacity, 1);
-        const excessDemand = lockRatio - 0.97;
-        if (excessDemand > 0 && speedKmh > 24 && this.gear > 0) {
-          this.brakeLockSlip = clamp(this.brakeLockSlip + dt * excessDemand * 5.2, 0, 1);
+        const excessDemand = lockRatio - 0.92;
+        if (excessDemand > 0 && speedKmh > 12 && this.gear > 0) {
+          this.brakeLockSlip = clamp(this.brakeLockSlip + dt * excessDemand * 5.8, 0, 1);
         } else {
-          this.brakeLockSlip = Math.max(0, this.brakeLockSlip - dt * 4.8);
+          this.brakeLockSlip = Math.max(0, this.brakeLockSlip - dt * 4.5);
         }
 
         const wantAbs =
@@ -2413,6 +2424,13 @@
           this.absModFactor = 1.0;
           fBrake = -Math.sign(this.vLong) * Math.min(rawBrakeDemand, brakeGripCapacity);
         }
+        // Live front-axle lock/slip ratio (0..1) driving front-wheel tire smoke & skidmarks
+        const lockFrontBias = clamp(brakeFrontFrac / 0.56, 0.85, 1.20);
+        const absModSlip = this.absActive ? (0.85 + 0.15 * Math.sin(this.absPhase)) : 1.0;
+        this.frontBrakeSlip =
+          this.brake > 0.18 && speedKmh > 12 && this.gear > 0 && Math.abs(this.vLong) > 0.8
+            ? clamp(this.brakeLockSlip * lockFrontBias * absModSlip, 0, 1)
+            : 0;
       } else {
         if (this.brake > 0.01 && Math.abs(this.vLong) <= 0.4) {
           this.vLong = 0;
@@ -2424,6 +2442,7 @@
         this.absIntensity = 0;
         this.absModFactor = 1.0;
         this.brakeLockSlip = 0;
+        this.frontBrakeSlip = 0;
       }
 
       // Mechanical rear-wheel handbrake braking drag differentiated by drivetrain

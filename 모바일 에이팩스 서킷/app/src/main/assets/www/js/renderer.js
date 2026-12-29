@@ -8962,6 +8962,8 @@
       }
       const spdKmh = phys.getSpeedKmh();
       const longSpinMark = spdKmh > 2.5 && (phys.longWheelspin || 0) > 0.22;
+      const frontBrakeSlip = spdKmh > 12 ? (phys.frontBrakeSlip || 0) : 0;
+      const frontBrakeMark = frontBrakeSlip > 0.18;
       const anyWheelOff =
         (phys.offtrackWheelRatio || 0) > 0 ||
         phys.surface === 'offtrack' ||
@@ -8972,7 +8974,7 @@
         (spdKmh > 18 &&
           (phys.handbrakeBlend > 0.35 || phys.isDrifting || phys.rearSlip > 0.85));
 
-      if (!baseSlipMark && !(spdKmh > 18 && anyWheelOff)) {
+      if (!baseSlipMark && !frontBrakeMark && !(spdKmh > 18 && anyWheelOff)) {
         this.lastPoints.delete(id + '_L');
         this.lastPoints.delete(id + '_R');
         this.lastPoints.delete(id + '_L_R');
@@ -8988,7 +8990,46 @@
       const rightZ = sinH;
       const y = phys.y + 0.04;
 
-      const alpha = Math.min(0.62, 0.22 + phys.rearSlip * 0.35);
+      const emitAxle = (zOff, axleTag, isFront, alphaVal, shouldAll) => {
+        for (let s = 0; s < 2; s++) {
+          // rightX/rightZ points to driver's right: side = -1 is LEFT (FL=0, RL=2), side = +1 is RIGHT (FR=1, RR=3)
+          const side = s === 0 ? -1 : 1;
+          const key = (s === 0 ? id + '_L' : id + '_R') + axleTag;
+          const wIdx = isFront ? (s === 0 ? 0 : 1) : (s === 0 ? 2 : 3);
+          const wSurf = (phys.wheelSurfaces && phys.wheelSurfaces[wIdx]) || phys.surface || 'asphalt';
+          const wIsOff = wSurf === 'offtrack' || wSurf === 'sand' || wSurf === 'gravel';
+          const wShouldMark = shouldAll || (spdKmh > 18 && wIsOff);
+          if (!wShouldMark) {
+            this.lastPoints.delete(key);
+            continue;
+          }
+          const cr = wSurf === 'sand' ? 0.48 : wIsOff ? 0.32 : 0.05;
+          const cg = wSurf === 'sand' ? 0.38 : wIsOff ? 0.25 : 0.05;
+          const cb = wSurf === 'sand' ? 0.24 : wIsOff ? 0.18 : 0.06;
+
+          const wx = phys.x + sinH * zOff + rightX * rearHalfWidth * side;
+          const wz = phys.z + cosH * zOff + rightZ * rearHalfWidth * side;
+
+          const prev = this.lastPoints.get(key);
+          if (prev) {
+            const dx = wx - prev.x;
+            const dz = wz - prev.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist > this.minDist && dist < 4.0) {
+              this.addQuad(prev.x, prev.y, prev.z, wx, y, wz, rightX, rightZ, 0.16, cr, cg, cb, alphaVal);
+              prev.x = wx;
+              prev.y = y;
+              prev.z = wz;
+            } else if (dist >= 4.0) {
+              prev.x = wx;
+              prev.y = y;
+              prev.z = wz;
+            }
+          } else {
+            this.lastPoints.set(key, { x: wx, y, z: wz });
+          }
+        }
+      };
 
       const isFFBurnout =
         longSpinMark &&
@@ -8996,46 +9037,23 @@
         phys.handbrakeBlend < 0.35 &&
         phys.carDef &&
         phys.carDef.drivetrain === 'FF';
-      const axleZ = isFFBurnout ? -rearZ : rearZ;
-      const axleTag = isFFBurnout ? '_F' : '_R';
 
-      for (let s = 0; s < 2; s++) {
-        // rightX/rightZ points to driver's right: side = -1 is LEFT (FL=0, RL=2), side = +1 is RIGHT (FR=1, RR=3)
-        const side = s === 0 ? -1 : 1;
-        const key = (s === 0 ? id + '_L' : id + '_R') + axleTag;
-        const wIdx = isFFBurnout ? (s === 0 ? 0 : 1) : (s === 0 ? 2 : 3);
-        const wSurf = (phys.wheelSurfaces && phys.wheelSurfaces[wIdx]) || phys.surface || 'asphalt';
-        const wIsOff = wSurf === 'offtrack' || wSurf === 'sand' || wSurf === 'gravel';
-        const wShouldMark = baseSlipMark || (spdKmh > 18 && wIsOff);
-        if (!wShouldMark) {
-          this.lastPoints.delete(key);
-          continue;
-        }
-        const cr = wSurf === 'sand' ? 0.48 : wIsOff ? 0.32 : 0.05;
-        const cg = wSurf === 'sand' ? 0.38 : wIsOff ? 0.25 : 0.05;
-        const cb = wSurf === 'sand' ? 0.24 : wIsOff ? 0.18 : 0.06;
+      if (baseSlipMark || (spdKmh > 18 && anyWheelOff)) {
+        const alpha = Math.min(0.62, 0.22 + phys.rearSlip * 0.35);
+        const axleZ = isFFBurnout ? -rearZ : rearZ;
+        const axleTag = isFFBurnout ? '_F' : '_R';
+        emitAxle(axleZ, axleTag, isFFBurnout, alpha, baseSlipMark);
+      } else {
+        this.lastPoints.delete(id + '_L_R');
+        this.lastPoints.delete(id + '_R_R');
+      }
 
-        const wx = phys.x + sinH * axleZ + rightX * rearHalfWidth * side;
-        const wz = phys.z + cosH * axleZ + rightZ * rearHalfWidth * side;
-
-        const prev = this.lastPoints.get(key);
-        if (prev) {
-          const dx = wx - prev.x;
-          const dz = wz - prev.z;
-          const dist = Math.hypot(dx, dz);
-          if (dist > this.minDist && dist < 4.0) {
-            this.addQuad(prev.x, prev.y, prev.z, wx, y, wz, rightX, rightZ, 0.16, cr, cg, cb, alpha);
-            prev.x = wx;
-            prev.y = y;
-            prev.z = wz;
-          } else if (dist >= 4.0) {
-            prev.x = wx;
-            prev.y = y;
-            prev.z = wz;
-          }
-        } else {
-          this.lastPoints.set(key, { x: wx, y, z: wz });
-        }
+      if (frontBrakeMark && !isFFBurnout) {
+        const fAlpha = Math.min(0.66, 0.18 + frontBrakeSlip * 0.48);
+        emitAxle(-rearZ * 0.95, '_F', true, fAlpha, true);
+      } else if (!isFFBurnout) {
+        this.lastPoints.delete(id + '_L_F');
+        this.lastPoints.delete(id + '_R_F');
       }
     }
 
@@ -9305,6 +9323,11 @@
       }
       const speed = phys.getSpeedKmh();
       const longSpinSmoke = speed > 2.5 && (phys.longWheelspin || 0) > 0.24;
+      const frontBrakeSlip = speed > 14 ? (phys.frontBrakeSlip || 0) : 0;
+      const frontBrakeSmoke = frontBrakeSlip > 0.22;
+      const frontSmokeScale = frontBrakeSmoke
+        ? Math.max(0.32, Math.min(1.0, (frontBrakeSlip - 0.18) / 0.65))
+        : 0;
       const anyLoose =
         (phys.looseWheelRatio || 0) > 0 ||
         phys.surface === 'sand' ||
@@ -9313,9 +9336,10 @@
         (phys.offtrackWheelRatio || 0) > 0 ||
         phys.surface === 'offtrack' ||
         anyLoose;
-      const hasTireSlip =
+      const hasRearTireSlip =
         longSpinSmoke ||
         (speed > 22 && (phys.handbrakeBlend > 0.35 || phys.isDrifting || phys.rearSlip > 0.85));
+      const hasTireSlip = hasRearTireSlip || frontBrakeSmoke;
       const rainSprayAny = this.isRain && speed > 35 && !anyLoose;
       const rainSprayAll = this.isRain && speed > 35 && !(phys.surface === 'sand' || phys.surface === 'gravel');
       const emit = this.isIOSBillboard
@@ -9340,6 +9364,7 @@
       const rightZ = sinH;
       const isFFSmokeAxle = !!(longSpinSmoke && !phys.isDrifting && phys.carDef && phys.carDef.drivetrain === 'FF');
       const axleZ = isFFSmokeAxle ? -rearZ : rearZ;
+      const frontAxleZ = -rearZ * 0.95;
       const cap = this.activePoolCap || this.poolSize;
       const useRainSpray = (rainSprayAll || rainSprayAny) && !hasTireSlip;
       const rainSpeedNorm = Math.max(0, Math.min(1, (speed - 35) / 160));
@@ -9352,9 +9377,11 @@
 
       if (this.isIOSBillboard) {
         // Pure white smoke on asphalt/kerb; soft light tan only on real sand/gravel rally sections; cool mist in rain
-        const baseX = phys.x + sinH * axleZ;
+        const iosAxleZ = (!hasRearTireSlip && frontBrakeSmoke && !rainSprayAny && !anyOff) ? frontAxleZ : axleZ;
+        const iosIsFront = iosAxleZ === frontAxleZ || isFFSmokeAxle;
+        const baseX = phys.x + sinH * iosAxleZ;
         const baseY = phys.y + (useRainSpray ? 0.24 : 0.34);
-        const baseZ = phys.z + cosH * axleZ;
+        const baseZ = phys.z + cosH * iosAxleZ;
         const prev = this.lastPosMap.get(key);
         let steps = 1;
         let dx = 0;
@@ -9380,7 +9407,7 @@
           const sy = prev && steps > 1 ? prev.y + dy * t : baseY;
           const sz = prev && steps > 1 ? prev.z + dz * t : baseZ;
           for (let side = -1; side <= 1; side += 2) {
-            const wSurf = getWheelSurf(isFFSmokeAxle, side);
+            const wSurf = getWheelSurf(iosIsFront, side);
             const wIsLoose = wSurf === 'sand' || wSurf === 'gravel';
             const wRain = this.isRain && speed > 35 && !wIsLoose;
             const wEmit =
@@ -9409,8 +9436,9 @@
             p.r = rCol;
             p.g = gCol;
             p.b = bCol;
-            p.baseAlpha = wUseRain ? (0.28 + rainSpeedNorm * 0.20) : (wUseDust ? 0.52 : 0.62);
-            p.baseSize = wUseRain ? (0.78 + rainSpeedNorm * 0.55 + Math.random() * 0.25) : (1.05 + Math.random() * 0.45);
+            const brkOnlyScale = (!hasRearTireSlip && frontBrakeSmoke && !wUseRain && !wUseDust) ? frontSmokeScale : 1.0;
+            p.baseAlpha = (wUseRain ? (0.28 + rainSpeedNorm * 0.20) : (wUseDust ? 0.52 : 0.62)) * brkOnlyScale;
+            p.baseSize = (wUseRain ? (0.78 + rainSpeedNorm * 0.55 + Math.random() * 0.25) : (1.05 + Math.random() * 0.45)) * (0.78 + 0.22 * brkOnlyScale);
             p.rot = Math.random() * Math.PI * 2;
             p.rotVel = (Math.random() - 0.5) * 1.2;
           }
@@ -9418,20 +9446,22 @@
         return;
       }
 
-      const emitWheelPair = (zOff, isFrontAxle, alphaMult, sizeMult, offOnly) => {
+      const emitWheelPair = (zOff, isFrontAxle, alphaMult, sizeMult, offOnly, forceTireSmoke) => {
         for (let side = -1; side <= 1; side += 2) {
           const wSurf = getWheelSurf(isFrontAxle, side);
           const wIsLoose = wSurf === 'sand' || wSurf === 'gravel';
           const wIsOff = wSurf === 'offtrack' || wIsLoose;
           const wRain = this.isRain && speed > 35 && !wIsLoose;
-          const wEmit = offOnly
-            ? (speed > 24 && wIsOff)
-            : (hasTireSlip || wRain || (speed > 22 && wIsOff));
+          const wEmit = forceTireSmoke
+            ? true
+            : offOnly
+              ? (speed > 24 && wIsOff)
+              : (hasRearTireSlip || wRain || (speed > 22 && wIsOff));
           if (!wEmit) continue;
-          const wUseRain = wRain && !hasTireSlip && !offOnly;
-          const rCol = wUseRain ? 0.804 : (wSurf === 'sand' ? 0.82 : wIsOff ? 0.68 : 0.92);
-          const gCol = wUseRain ? 0.871 : (wSurf === 'sand' ? 0.72 : wIsOff ? 0.58 : 0.93);
-          const bCol = wUseRain ? 0.933 : (wSurf === 'sand' ? 0.52 : wIsOff ? 0.46 : 0.95);
+          const wUseRain = wRain && !forceTireSmoke && !hasRearTireSlip && !offOnly;
+          const rCol = wUseRain ? 0.804 : (wSurf === 'sand' ? 0.82 : wIsOff ? 0.68 : (forceTireSmoke ? 0.95 : 0.92));
+          const gCol = wUseRain ? 0.871 : (wSurf === 'sand' ? 0.72 : wIsOff ? 0.58 : (forceTireSmoke ? 0.96 : 0.93));
+          const bCol = wUseRain ? 0.933 : (wSurf === 'sand' ? 0.52 : wIsOff ? 0.46 : (forceTireSmoke ? 0.98 : 0.95));
 
           const p = this.particles[this.cursor % cap];
           this.cursor = (this.cursor + 1) % cap;
@@ -9452,11 +9482,16 @@
         }
       };
 
-      emitWheelPair(axleZ, isFFSmokeAxle, 1.0, 1.0, false);
-      if (useRainSpray && isPlayerCar && !this.lowSpecMode && speed > 78) {
-        emitWheelPair(-rearZ * 0.92, !isFFSmokeAxle, 0.55, 0.75, false);
-      } else if (!isFFSmokeAxle && !this.lowSpecMode && speed > 26 && anyOff) {
-        emitWheelPair(-rearZ * 0.92, true, 0.58, 0.76, true);
+      if (hasRearTireSlip || useRainSpray || (speed > 22 && anyOff)) {
+        emitWheelPair(axleZ, isFFSmokeAxle, 1.0, 1.0, false, false);
+      }
+      if (frontBrakeSmoke && !isFFSmokeAxle) {
+        emitWheelPair(frontAxleZ, true, 0.95 * frontSmokeScale, 0.78 + 0.28 * frontSmokeScale, false, true);
+      }
+      if (useRainSpray && isPlayerCar && !this.lowSpecMode && speed > 78 && !frontBrakeSmoke) {
+        emitWheelPair(-rearZ * 0.92, !isFFSmokeAxle, 0.55, 0.75, false, false);
+      } else if (!isFFSmokeAxle && !frontBrakeSmoke && !this.lowSpecMode && speed > 26 && anyOff) {
+        emitWheelPair(-rearZ * 0.92, true, 0.58, 0.76, true, false);
       }
     }
 
@@ -9922,7 +9957,7 @@
 
     ctx.fillStyle = '#93c5fd';
     ctx.font = '800 28px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 3.1v', 540, 278);
+    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 3.2v', 540, 278);
 
     // Outer metallic frame
     ctx.strokeStyle = 'rgba(148, 197, 255, 0.45)';
@@ -9948,7 +9983,7 @@
     ctx.fillRect(0, 0, 512, 44);
     ctx.fillStyle = '#38bdf8';
     ctx.font = '800 18px "JetBrains Mono", monospace';
-    ctx.fillText('DYNO & TELEMETRY LIVE · 3.1v', 22, 28);
+    ctx.fillText('DYNO & TELEMETRY LIVE · 3.2v', 22, 28);
 
     // Dyno grid
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
