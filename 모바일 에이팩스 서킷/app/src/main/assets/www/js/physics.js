@@ -495,11 +495,13 @@
       this.slipstreamDragFactor = 1.0;
       this.hydroplane = 0;
       this.wheels = {
-        fl: { load: 0.5, grip: 0, surface: 'asphalt', surfaceGrip: 1.0 },
-        fr: { load: 0.5, grip: 0, surface: 'asphalt', surfaceGrip: 1.0 },
-        rl: { load: 0.5, grip: 0, surface: 'asphalt', surfaceGrip: 1.0 },
-        rr: { load: 0.5, grip: 0, surface: 'asphalt', surfaceGrip: 1.0 }
+        fl: { load: 0.5, grip: 0, friction: 0, skid: 0, surface: 'asphalt', surfaceGrip: 1.0 },
+        fr: { load: 0.5, grip: 0, friction: 0, skid: 0, surface: 'asphalt', surfaceGrip: 1.0 },
+        rl: { load: 0.5, grip: 0, friction: 0, skid: 0, surface: 'asphalt', surfaceGrip: 1.0 },
+        rr: { load: 0.5, grip: 0, friction: 0, skid: 0, surface: 'asphalt', surfaceGrip: 1.0 }
       };
+      this.wheelFriction = [0, 0, 0, 0];
+      this.wheelSkid = [0, 0, 0, 0];
       this.pitch = 0;
       this.slopePitch = 0;
       this.roll = 0;
@@ -664,6 +666,14 @@
       this.slipAngleDeg = 0;
       this.wheelSurfaces = ['asphalt', 'asphalt', 'asphalt', 'asphalt'];
       this.wheelSurfaceGrip = [1.0, 1.0, 1.0, 1.0];
+      this.wheelFriction = [0, 0, 0, 0];
+      this.wheelSkid = [0, 0, 0, 0];
+      if (this.wheels) {
+        this.wheels.fl.friction = 0; this.wheels.fl.skid = 0;
+        this.wheels.fr.friction = 0; this.wheels.fr.skid = 0;
+        this.wheels.rl.friction = 0; this.wheels.rl.skid = 0;
+        this.wheels.rr.friction = 0; this.wheels.rr.skid = 0;
+      }
       this.wheelSurfaceDrag = [0.014, 0.014, 0.014, 0.014];
       this.wheelSurfaceCrr = [0.024, 0.024, 0.024, 0.024];
       this.offtrackWheelRatio = 0;
@@ -912,6 +922,14 @@
       this.driftTargetDeg = 0;
       this.isDrifting = false;
       this.slipAngleDeg = 0;
+      this.wheelFriction = [0, 0, 0, 0];
+      this.wheelSkid = [0, 0, 0, 0];
+      if (this.wheels) {
+        this.wheels.fl.friction = 0; this.wheels.fl.skid = 0;
+        this.wheels.fr.friction = 0; this.wheels.fr.skid = 0;
+        this.wheels.rl.friction = 0; this.wheels.rl.skid = 0;
+        this.wheels.rr.friction = 0; this.wheels.rr.skid = 0;
+      }
     }
 
     getLaunchTargetRpm() {
@@ -3588,6 +3606,68 @@
       this.wheels.rr.grip = clamp(Math.hypot(rLatDem * outerBiasR, rLongDem) * surfStress(gRR), 0, 1.3);
       this.wheels.rr.surface = this.wheelSurfaces[3];
       this.wheels.rr.surfaceGrip = gRR;
+
+      // Per-wheel tire friction limit utilization & skid/smoke intensity (FL=0, FR=1, RL=2, RR=3)
+      // Uses real lateral slip-angle & Pacejka force ratios, dynamic per-wheel vertical load transfer,
+      // longitudinal braking/handbrake lockup, driven-wheel spin, and individual wheel surface grip.
+      if (this.airborne || (this.normalLoad !== undefined && this.normalLoad < 0.12)) {
+        this.wheelFriction[0] = this.wheelFriction[1] = this.wheelFriction[2] = this.wheelFriction[3] = 0;
+        this.wheelSkid[0] = this.wheelSkid[1] = this.wheelSkid[2] = this.wheelSkid[3] = 0;
+        this.wheels.fl.friction = this.wheels.fr.friction = this.wheels.rl.friction = this.wheels.rr.friction = 0;
+        this.wheels.fl.skid = this.wheels.fr.skid = this.wheels.rl.skid = this.wheels.rr.skid = 0;
+      } else {
+        const fForceUtil = Math.abs(fyF_g) / Math.max(frontPeak, 1.0);
+        const rForceUtil = Math.abs(fyR_g) / Math.max(rearPeak, 1.0);
+        const fLatStress = Math.max(fLatDem, fForceUtil * 0.94);
+        const rLatStress = Math.max(rLatDem, rForceUtil * 0.94);
+
+        const fAvgLoad = Math.max(0.08, (flLoad + frLoad) * 0.5);
+        const rAvgLoad = Math.max(0.08, (rlLoad + rrLoad) * 0.5);
+        const loadBiasFL = clamp(0.46 + 0.54 * (flLoad / fAvgLoad), 0.48, 1.44);
+        const loadBiasFR = clamp(0.46 + 0.54 * (frLoad / fAvgLoad), 0.48, 1.44);
+        const loadBiasRL = clamp(0.46 + 0.54 * (rlLoad / rAvgLoad), 0.48, 1.44);
+        const loadBiasRR = clamp(0.46 + 0.54 * (rrLoad / rAvgLoad), 0.48, 1.44);
+
+        const surfFricScale = (gVal) => clamp(1 / Math.max(0.70, gVal), 1.0, 1.38);
+        const fBrkSlip = speedKmh > 12 ? (this.frontBrakeSlip || 0) : 0;
+        const rBrkSlip =
+          speedKmh > 12
+            ? (this.brakeLockSlip || 0) * clamp((1 - brakeFrontFrac) / 0.44, 0.50, 1.05) * 0.58
+            : 0;
+        const hbSlip = speedKmh > 12 ? clamp((this.handbrakeBlend - 0.18) / 0.52, 0, 1) : 0;
+        const spinFront = isFF ? this.longWheelspin : isAWD ? this.longWheelspin * 0.68 : 0;
+        const spinRear = isFF ? 0 : isAWD ? this.longWheelspin * 0.90 : this.longWheelspin * 1.05;
+        // Unloaded inside driven wheel slips slightly more under cornering power
+        const inSpinFL = 1 + Math.max(0, (fAvgLoad - flLoad) / fAvgLoad) * 0.24;
+        const inSpinFR = 1 + Math.max(0, (fAvgLoad - frLoad) / fAvgLoad) * 0.24;
+        const inSpinRL = 1 + Math.max(0, (rAvgLoad - rlLoad) / rAvgLoad) * 0.24;
+        const inSpinRR = 1 + Math.max(0, (rAvgLoad - rrLoad) / rAvgLoad) * 0.24;
+
+        const speedFricFade = clamp((speedKmh - 12) / 18, 0, 1);
+        const driftRearFloor = this.isDrifting ? clamp((absSlipDeg - 8.5) / 18.0, 0.28, 0.92) : 0;
+        const fricList = [
+          Math.hypot(fLatStress * loadBiasFL, fLongDem * 0.85) * surfFricScale(gFL),
+          Math.hypot(fLatStress * loadBiasFR, fLongDem * 0.85) * surfFricScale(gFR),
+          Math.hypot(rLatStress * loadBiasRL, rLongDem * 0.85) * surfFricScale(gRL),
+          Math.hypot(rLatStress * loadBiasRR, rLongDem * 0.85) * surfFricScale(gRR)
+        ];
+        const directList = [
+          Math.max(fBrkSlip, speedKmh > 2.5 ? clamp((spinFront * inSpinFL - 0.16) / 0.65, 0, 1) : 0),
+          Math.max(fBrkSlip, speedKmh > 2.5 ? clamp((spinFront * inSpinFR - 0.16) / 0.65, 0, 1) : 0),
+          Math.max(rBrkSlip, hbSlip, driftRearFloor * loadBiasRL, speedKmh > 2.5 ? clamp((spinRear * inSpinRL - 0.16) / 0.65, 0, 1) : 0),
+          Math.max(rBrkSlip, hbSlip, driftRearFloor * loadBiasRR, speedKmh > 2.5 ? clamp((spinRear * inSpinRR - 0.16) / 0.65, 0, 1) : 0)
+        ];
+        const wObjs = [this.wheels.fl, this.wheels.fr, this.wheels.rl, this.wheels.rr];
+        for (let wi = 0; wi < 4; wi++) {
+          const fric = clamp(fricList[wi], 0, 2.0);
+          const fricSkid = clamp((fric - 0.74) / 0.74, 0, 1) * speedFricFade;
+          const skid = clamp(Math.max(fricSkid, directList[wi]), 0, 1);
+          this.wheelFriction[wi] = fric;
+          this.wheelSkid[wi] = skid;
+          wObjs[wi].friction = fric;
+          wObjs[wi].skid = skid;
+        }
+      }
 
       if (!fastSim && !this.launchControlArmed) {
         this.updateOverrunAndInduction(dt, rpmNorm, this.fuelCutActive);

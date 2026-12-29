@@ -6249,6 +6249,11 @@
             envMapIntensity: diffEnv
           });
 
+    let diffAeroHalfW = Math.min(wid * 0.40, Math.max(0.32, diffW * 0.46));
+    let diffAeroY = Math.max(0.14, diffCenterY - diffH * 0.16);
+    let diffAeroZ = rearValenceZ - 0.03;
+    const hasDiffAero = !!showDiffuser;
+
     if (!isGhost && showDiffuser) {
       const diffRearZBase = rearValenceZ - (isI6nDiff ? 0.0 : 0.028 * Math.min(1.2, diffDScale));
       const diffGunmetalMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.55, roughness: 0.36, envMapIntensity: 1.0 });
@@ -6331,6 +6336,9 @@
         ? 0.115 * diffDScale
         : (id === 'huracan' ? 0.38 : id === 'gt3' ? 0.36 : id === 'gtr' ? 0.33 : id === 'hellcat' ? 0.26 : isExtreme ? 0.36 : id === 'mx5' ? 0.14 : id === 's2k' ? 0.18 : id === 'gt86' ? 0.23 : id === 'boss_v8' ? 0.24 : (id === 'avante_n' || id === 'a45') ? 0.27 : id === 'm4' ? 0.28 : id === 'rx7' ? 0.29 : id === 'wrx' ? 0.30 : id === 'exige' ? 0.34 : isStandard ? 0.22 : 0.30) * diffDScale;
       const finRotX = isI6nDiff ? 0.10 : (id === 'exige' || id === 'huracan') ? 0.28 : (id === 'wrx' || id === 'gt3') ? 0.26 : (id === 'avante_n' || id === 'm4' || id === 'a45' || id === 'gtr') ? 0.22 : (id === 'boss_v8' || id === 'hellcat') ? 0.16 : 0.20;
+      let outerFinX = 0;
+      let outerFinRearZ = isI6nDiff ? rearValenceZ + diffD * 0.06 : rearValenceZ - diffD * 0.12;
+      const diffTrayRearZ = outerFinRearZ;
       finFracs.forEach((frac) => {
         const fin = new THREE.Mesh(new THREE.BoxGeometry(finW, finH, finD), diffuserMat);
         const finTaperRatio = diffWRaw > 0.01 ? diffW / diffWRaw : 1.0;
@@ -6341,7 +6349,14 @@
         fin.position.set(finX, diffCenterY - (isI6nDiff ? 0.008 : (id === 'wrx' || id === 'exige') ? 0.002 : 0.005), finZ);
         fin.rotation.x = finRotX;
         bodyTilt.add(fin);
+        if (Math.abs(finX) >= outerFinX) {
+          outerFinX = Math.abs(finX);
+          outerFinRearZ = trunkTaperMult > 1.75 ? finZ - finD * 0.5 : Math.min(diffTrayRearZ, finZ - finD * 0.5);
+        }
       });
+      diffAeroHalfW = Math.min(wid * 0.46, Math.max(diffW * 0.42, outerFinX + 0.035));
+      diffAeroY = Math.max(0.14, diffCenterY - diffH * 0.14);
+      diffAeroZ = outerFinRearZ - 0.02;
 
       // 4) Per-Car Standard Class Signature Rear Diffuser Details
       if (isStdCustomDiff) {
@@ -8851,9 +8866,13 @@
       wingY: aeroWingY,
       wingZ: aeroWingZ,
       wingStrength: aeroWingStrength,
-      bodyHalfW: hasFrontSplitter ? spHalfW * 0.98 : wid * 0.475,
-      bodyY: hasFrontSplitter ? 0.22 : 0.34,
-      bodyZ: hasFrontSplitter ? frontNoseZ - 0.16 : len * 0.12,
+      bodyHalfW: diffAeroHalfW,
+      bodyY: diffAeroY,
+      bodyZ: diffAeroZ,
+      diffHalfW: diffAeroHalfW,
+      diffY: diffAeroY,
+      diffZ: diffAeroZ,
+      hasDiffuser: hasDiffAero,
       hasSplitter: !!hasFrontSplitter,
       roofY: (roofPeakY || hgt) + 0.02,
       roofRearZ: glassRearZ
@@ -8881,6 +8900,7 @@
       exhaustFlames,
       isAI: !!isAI,
       aeroAnchors,
+      frontOffsetZ: frontZ,
       rearOffsetX: trackHalf,
       rearOffsetZ: rearZ,
       mergeStats
@@ -8950,7 +8970,7 @@
       this.geo.setDrawRange(0, 0);
     }
 
-    emitForCar(id, phys, rearHalfWidth, rearZ) {
+    emitForCar(id, phys, rearHalfWidth, rearZ, frontZ) {
       if (phys.airborne || (phys.normalLoad !== undefined && phys.normalLoad < 0.12)) {
         this.lastPoints.delete(id + '_L');
         this.lastPoints.delete(id + '_R');
@@ -8962,19 +8982,26 @@
       }
       const spdKmh = phys.getSpeedKmh();
       const longSpinMark = spdKmh > 2.5 && (phys.longWheelspin || 0) > 0.22;
-      const frontBrakeSlip = spdKmh > 12 ? (phys.frontBrakeSlip || 0) : 0;
-      const frontBrakeMark = frontBrakeSlip > 0.18;
+      const ws = phys.wheelSkid;
+      let anyWheelSkid = false;
+      if (ws) {
+        anyWheelSkid =
+          (spdKmh > 12 || longSpinMark) &&
+          (ws[0] > 0.08 || ws[1] > 0.08 || ws[2] > 0.08 || ws[3] > 0.08);
+      } else {
+        const fb = spdKmh > 12 ? (phys.frontBrakeSlip || 0) : 0;
+        const baseFallback =
+          longSpinMark ||
+          (spdKmh > 18 && (phys.handbrakeBlend > 0.35 || phys.isDrifting || phys.rearSlip > 0.85));
+        anyWheelSkid = baseFallback || fb > 0.18;
+      }
       const anyWheelOff =
         (phys.offtrackWheelRatio || 0) > 0 ||
         phys.surface === 'offtrack' ||
         phys.surface === 'sand' ||
         phys.surface === 'gravel';
-      const baseSlipMark =
-        longSpinMark ||
-        (spdKmh > 18 &&
-          (phys.handbrakeBlend > 0.35 || phys.isDrifting || phys.rearSlip > 0.85));
 
-      if (!baseSlipMark && !frontBrakeMark && !(spdKmh > 18 && anyWheelOff)) {
+      if (!anyWheelSkid && !(spdKmh > 18 && anyWheelOff)) {
         this.lastPoints.delete(id + '_L');
         this.lastPoints.delete(id + '_R');
         this.lastPoints.delete(id + '_L_R');
@@ -8989,71 +9016,72 @@
       const rightX = -cosH;
       const rightZ = sinH;
       const y = phys.y + 0.04;
-
-      const emitAxle = (zOff, axleTag, isFront, alphaVal, shouldAll) => {
-        for (let s = 0; s < 2; s++) {
-          // rightX/rightZ points to driver's right: side = -1 is LEFT (FL=0, RL=2), side = +1 is RIGHT (FR=1, RR=3)
-          const side = s === 0 ? -1 : 1;
-          const key = (s === 0 ? id + '_L' : id + '_R') + axleTag;
-          const wIdx = isFront ? (s === 0 ? 0 : 1) : (s === 0 ? 2 : 3);
-          const wSurf = (phys.wheelSurfaces && phys.wheelSurfaces[wIdx]) || phys.surface || 'asphalt';
-          const wIsOff = wSurf === 'offtrack' || wSurf === 'sand' || wSurf === 'gravel';
-          const wShouldMark = shouldAll || (spdKmh > 18 && wIsOff);
-          if (!wShouldMark) {
-            this.lastPoints.delete(key);
-            continue;
-          }
-          const cr = wSurf === 'sand' ? 0.48 : wIsOff ? 0.32 : 0.05;
-          const cg = wSurf === 'sand' ? 0.38 : wIsOff ? 0.25 : 0.05;
-          const cb = wSurf === 'sand' ? 0.24 : wIsOff ? 0.18 : 0.06;
-
-          const wx = phys.x + sinH * zOff + rightX * rearHalfWidth * side;
-          const wz = phys.z + cosH * zOff + rightZ * rearHalfWidth * side;
-
-          const prev = this.lastPoints.get(key);
-          if (prev) {
-            const dx = wx - prev.x;
-            const dz = wz - prev.z;
-            const dist = Math.hypot(dx, dz);
-            if (dist > this.minDist && dist < 4.0) {
-              this.addQuad(prev.x, prev.y, prev.z, wx, y, wz, rightX, rightZ, 0.16, cr, cg, cb, alphaVal);
-              prev.x = wx;
-              prev.y = y;
-              prev.z = wz;
-            } else if (dist >= 4.0) {
-              prev.x = wx;
-              prev.y = y;
-              prev.z = wz;
-            }
-          } else {
-            this.lastPoints.set(key, { x: wx, y, z: wz });
-          }
-        }
-      };
-
-      const isFFBurnout =
+      const frontAxleZ = (typeof frontZ === 'number' && isFinite(frontZ)) ? frontZ : -rearZ * 0.95;
+      const isFFBurnoutFallback =
+        !ws &&
         longSpinMark &&
         !phys.isDrifting &&
         phys.handbrakeBlend < 0.35 &&
         phys.carDef &&
         phys.carDef.drivetrain === 'FF';
+      const wheelTags = ['_L_F', '_R_F', '_L_R', '_R_R'];
 
-      if (baseSlipMark || (spdKmh > 18 && anyWheelOff)) {
-        const alpha = Math.min(0.62, 0.22 + phys.rearSlip * 0.35);
-        const axleZ = isFFBurnout ? -rearZ : rearZ;
-        const axleTag = isFFBurnout ? '_F' : '_R';
-        emitAxle(axleZ, axleTag, isFFBurnout, alpha, baseSlipMark);
-      } else {
-        this.lastPoints.delete(id + '_L_R');
-        this.lastPoints.delete(id + '_R_R');
-      }
+      for (let wIdx = 0; wIdx < 4; wIdx++) {
+        // rightX/rightZ points to driver's right: side = -1 is LEFT (FL=0, RL=2), side = +1 is RIGHT (FR=1, RR=3)
+        const isFront = wIdx < 2;
+        const side = (wIdx & 1) === 0 ? -1 : 1;
+        const key = id + wheelTags[wIdx];
+        const wSurf = (phys.wheelSurfaces && phys.wheelSurfaces[wIdx]) || phys.surface || 'asphalt';
+        const wIsOff = wSurf === 'offtrack' || wSurf === 'sand' || wSurf === 'gravel';
+        let wSkid = 0;
+        if (ws) {
+          wSkid = ws[wIdx] || 0;
+        } else {
+          const frontBrakeSlip = spdKmh > 12 ? (phys.frontBrakeSlip || 0) : 0;
+          const rearBase =
+            longSpinMark ||
+            (spdKmh > 18 && (phys.handbrakeBlend > 0.35 || phys.isDrifting || phys.rearSlip > 0.85));
+          if (isFront) {
+            wSkid = isFFBurnoutFallback ? Math.max(0.45, Math.min(1, (phys.longWheelspin || 0))) : (frontBrakeSlip > 0.18 ? frontBrakeSlip : 0);
+          } else {
+            wSkid = rearBase && !isFFBurnoutFallback ? Math.min(1, Math.max(0.35, (phys.rearSlip || 0) * 0.72)) : 0;
+          }
+        }
+        const shouldTireMark = wSkid > 0.08 && (spdKmh > 12 || (spdKmh > 2.5 && longSpinMark));
+        const shouldOffMark = spdKmh > 18 && wIsOff;
+        if (!shouldTireMark && !shouldOffMark) {
+          this.lastPoints.delete(key);
+          continue;
+        }
+        const cr = wSurf === 'sand' ? 0.48 : wIsOff ? 0.32 : 0.05;
+        const cg = wSurf === 'sand' ? 0.38 : wIsOff ? 0.25 : 0.05;
+        const cb = wSurf === 'sand' ? 0.24 : wIsOff ? 0.18 : 0.06;
+        const alphaVal = wIsOff
+          ? Math.min(0.62, 0.28 + wSkid * 0.34)
+          : Math.min(0.68, 0.09 + Math.pow(wSkid, 0.85) * 0.59);
+        const halfW = wIsOff ? 0.16 : 0.115 + Math.min(1, wSkid) * 0.055;
+        const zOff = isFront ? frontAxleZ : rearZ;
+        const wx = phys.x + sinH * zOff + rightX * rearHalfWidth * side;
+        const wz = phys.z + cosH * zOff + rightZ * rearHalfWidth * side;
 
-      if (frontBrakeMark && !isFFBurnout) {
-        const fAlpha = Math.min(0.66, 0.18 + frontBrakeSlip * 0.48);
-        emitAxle(-rearZ * 0.95, '_F', true, fAlpha, true);
-      } else if (!isFFBurnout) {
-        this.lastPoints.delete(id + '_L_F');
-        this.lastPoints.delete(id + '_R_F');
+        const prev = this.lastPoints.get(key);
+        if (prev) {
+          const dx = wx - prev.x;
+          const dz = wz - prev.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > this.minDist && dist < 4.0) {
+            this.addQuad(prev.x, prev.y, prev.z, wx, y, wz, rightX, rightZ, halfW, cr, cg, cb, alphaVal);
+            prev.x = wx;
+            prev.y = y;
+            prev.z = wz;
+          } else if (dist >= 4.0) {
+            prev.x = wx;
+            prev.y = y;
+            prev.z = wz;
+          }
+        } else {
+          this.lastPoints.set(key, { x: wx, y, z: wz });
+        }
       }
     }
 
@@ -9315,19 +9343,46 @@
       this.lastPosMap.clear();
     }
 
-    emitForCar(dt, phys, rearHalfWidth, rearZ, carId) {
+    emitForCar(dt, phys, rearHalfWidth, rearZ, carId, frontZ) {
+      const key = carId || 'default';
+      const clearIOSWheelHistory = () => {
+        if (!this.isIOSBillboard) return;
+        this.lastPosMap.delete(key);
+        this.lastPosMap.delete(key + '_0');
+        this.lastPosMap.delete(key + '_1');
+        this.lastPosMap.delete(key + '_2');
+        this.lastPosMap.delete(key + '_3');
+      };
       if (this.lowSpecMode && typeof carId === 'string' && carId.indexOf('ai_') === 0) return;
       if (phys.airborne || (phys.normalLoad !== undefined && phys.normalLoad < 0.12)) {
-        if (this.isIOSBillboard && carId) this.lastPosMap.delete(carId);
+        clearIOSWheelHistory();
         return;
       }
       const speed = phys.getSpeedKmh();
       const longSpinSmoke = speed > 2.5 && (phys.longWheelspin || 0) > 0.24;
-      const frontBrakeSlip = speed > 14 ? (phys.frontBrakeSlip || 0) : 0;
-      const frontBrakeSmoke = frontBrakeSlip > 0.22;
-      const frontSmokeScale = frontBrakeSmoke
-        ? Math.max(0.32, Math.min(1.0, (frontBrakeSlip - 0.18) / 0.65))
-        : 0;
+      const ws = phys.wheelSkid;
+      const wSkids = [0, 0, 0, 0];
+      if (ws) {
+        if (speed > 12 || longSpinSmoke) {
+          wSkids[0] = ws[0] || 0;
+          wSkids[1] = ws[1] || 0;
+          wSkids[2] = ws[2] || 0;
+          wSkids[3] = ws[3] || 0;
+        }
+      } else {
+        const fb = speed > 14 ? (phys.frontBrakeSlip || 0) : 0;
+        const isFFFallback = !!(longSpinSmoke && !phys.isDrifting && phys.carDef && phys.carDef.drivetrain === 'FF');
+        const rearFallback =
+          longSpinSmoke ||
+          (speed > 22 && (phys.handbrakeBlend > 0.35 || phys.isDrifting || phys.rearSlip > 0.85));
+        const rVal = rearFallback && !isFFFallback ? Math.min(1, Math.max(0.45, (phys.rearSlip || 0) * 0.72)) : 0;
+        const fVal = isFFFallback ? Math.min(1, Math.max(0.5, (phys.longWheelspin || 0))) : (fb > 0.22 ? fb : 0);
+        wSkids[0] = fVal;
+        wSkids[1] = fVal;
+        wSkids[2] = rVal;
+        wSkids[3] = rVal;
+      }
+      const anyTireSmoke = wSkids[0] > 0.10 || wSkids[1] > 0.10 || wSkids[2] > 0.10 || wSkids[3] > 0.10;
       const anyLoose =
         (phys.looseWheelRatio || 0) > 0 ||
         phys.surface === 'sand' ||
@@ -9336,21 +9391,15 @@
         (phys.offtrackWheelRatio || 0) > 0 ||
         phys.surface === 'offtrack' ||
         anyLoose;
-      const hasRearTireSlip =
-        longSpinSmoke ||
-        (speed > 22 && (phys.handbrakeBlend > 0.35 || phys.isDrifting || phys.rearSlip > 0.85));
-      const hasTireSlip = hasRearTireSlip || frontBrakeSmoke;
       const rainSprayAny = this.isRain && speed > 35 && !anyLoose;
-      const rainSprayAll = this.isRain && speed > 35 && !(phys.surface === 'sand' || phys.surface === 'gravel');
       const emit = this.isIOSBillboard
-        ? hasTireSlip || rainSprayAny || (speed > 26 && anyLoose) || (speed > 32 && anyOff && phys.rearSlip > 0.45)
-        : hasTireSlip || rainSprayAny || (speed > 22 && anyOff);
+        ? anyTireSmoke || rainSprayAny || (speed > 26 && anyLoose) || (speed > 32 && anyOff && phys.rearSlip > 0.45)
+        : anyTireSmoke || rainSprayAny || (speed > 22 && anyOff);
       if (!emit) {
-        if (this.isIOSBillboard && carId) this.lastPosMap.delete(carId);
+        clearIOSWheelHistory();
         return;
       }
 
-      const key = carId || 'default';
       const accum = (this.spawnAccumMap.get(key) || 0) + dt;
       if (accum < this.spawnInterval) {
         this.spawnAccumMap.set(key, accum);
@@ -9362,83 +9411,98 @@
       const cosH = Math.cos(phys.heading);
       const rightX = -cosH;
       const rightZ = sinH;
-      const isFFSmokeAxle = !!(longSpinSmoke && !phys.isDrifting && phys.carDef && phys.carDef.drivetrain === 'FF');
-      const axleZ = isFFSmokeAxle ? -rearZ : rearZ;
-      const frontAxleZ = -rearZ * 0.95;
+      const frontAxleZ = (typeof frontZ === 'number' && isFinite(frontZ)) ? frontZ : -rearZ * 0.95;
       const cap = this.activePoolCap || this.poolSize;
-      const useRainSpray = (rainSprayAll || rainSprayAny) && !hasTireSlip;
       const rainSpeedNorm = Math.max(0, Math.min(1, (speed - 35) / 160));
       const isPlayerCar = !carId || carId === 'player';
-      const getWheelSurf = (isFront, side) => {
-        // rightX/rightZ points to driver's right: side < 0 is LEFT (FL=0, RL=2), side > 0 is RIGHT (FR=1, RR=3)
-        const idx = isFront ? (side < 0 ? 0 : 1) : (side < 0 ? 2 : 3);
-        return (phys.wheelSurfaces && phys.wheelSurfaces[idx]) || phys.surface || 'asphalt';
+      const getWheelSurf = (wIdx) =>
+        (phys.wheelSurfaces && phys.wheelSurfaces[wIdx]) || phys.surface || 'asphalt';
+      const checkDensityEmit = (wIdx, wSkid, wTireSmoke) => {
+        if (!wTireSmoke) return true;
+        const density = Math.min(1.0, 0.28 + Math.pow(wSkid, 0.80) * 0.85);
+        const dKey = key + '_d' + wIdx;
+        const prevAcc = this.spawnAccumMap.has(dKey) ? this.spawnAccumMap.get(dKey) : 1.0;
+        const nextAcc = prevAcc + density;
+        if (nextAcc < 1.0) {
+          this.spawnAccumMap.set(dKey, nextAcc);
+          return false;
+        }
+        this.spawnAccumMap.set(dKey, nextAcc - 1.0);
+        return true;
       };
 
       if (this.isIOSBillboard) {
         // Pure white smoke on asphalt/kerb; soft light tan only on real sand/gravel rally sections; cool mist in rain
-        const iosAxleZ = (!hasRearTireSlip && frontBrakeSmoke && !rainSprayAny && !anyOff) ? frontAxleZ : axleZ;
-        const iosIsFront = iosAxleZ === frontAxleZ || isFFSmokeAxle;
-        const baseX = phys.x + sinH * iosAxleZ;
-        const baseY = phys.y + (useRainSpray ? 0.24 : 0.34);
-        const baseZ = phys.z + cosH * iosAxleZ;
-        const prev = this.lastPosMap.get(key);
-        let steps = 1;
-        let dx = 0;
-        let dy = 0;
-        let dz = 0;
-        if (prev) {
-          dx = baseX - prev.x;
-          dy = baseY - prev.y;
-          dz = baseZ - prev.z;
-          const dist = Math.hypot(dx, dz);
-          if (dist > 0.05 && dist < 8.0) {
-            steps = Math.min(useRainSpray ? 2 : 3, Math.max(1, Math.ceil(dist / 0.85)));
-          }
-        }
-        this.lastPosMap.set(key, { x: baseX, y: baseY, z: baseZ });
-
         const carryVx = (phys.vLong || 0) * sinH - (phys.vLat || 0) * cosH;
         const carryVz = (phys.vLong || 0) * cosH + (phys.vLat || 0) * sinH;
 
-        for (let st = 1; st <= steps; st++) {
-          const t = st / steps;
-          const sx = prev && steps > 1 ? prev.x + dx * t : baseX;
-          const sy = prev && steps > 1 ? prev.y + dy * t : baseY;
-          const sz = prev && steps > 1 ? prev.z + dz * t : baseZ;
-          for (let side = -1; side <= 1; side += 2) {
-            const wSurf = getWheelSurf(iosIsFront, side);
-            const wIsLoose = wSurf === 'sand' || wSurf === 'gravel';
-            const wRain = this.isRain && speed > 35 && !wIsLoose;
-            const wEmit =
-              hasTireSlip ||
-              wRain ||
-              (speed > 26 && wIsLoose) ||
-              (speed > 32 && wSurf === 'offtrack' && phys.rearSlip > 0.45);
-            if (!wEmit) continue;
-            const wUseRain = wRain && !hasTireSlip;
-            const wUseDust = wIsLoose && !hasTireSlip;
-            const wUseSoftOff = wSurf === 'offtrack' && !hasTireSlip && !wUseRain;
-            const rCol = wUseRain ? 0.804 : wUseDust ? (wSurf === 'sand' ? 0.90 : 0.84) : (wUseSoftOff ? 0.88 : 0.96);
-            const gCol = wUseRain ? 0.871 : wUseDust ? (wSurf === 'sand' ? 0.84 : 0.80) : (wUseSoftOff ? 0.87 : 0.97);
-            const bCol = wUseRain ? 0.933 : wUseDust ? (wSurf === 'sand' ? 0.72 : 0.74) : (wUseSoftOff ? 0.84 : 0.99);
+        for (let wIdx = 0; wIdx < 4; wIdx++) {
+          const isFront = wIdx < 2;
+          const side = (wIdx & 1) === 0 ? -1 : 1;
+          const wSkid = wSkids[wIdx];
+          const wTireSmoke = wSkid > 0.10;
+          const wSurf = getWheelSurf(wIdx);
+          const wIsLoose = wSurf === 'sand' || wSurf === 'gravel';
+          const wRain = !isFront && this.isRain && speed > 35 && !wIsLoose;
+          const wOffEmit = (speed > 26 && wIsLoose) || (speed > 32 && wSurf === 'offtrack' && (phys.rearSlip > 0.45 || wSkid > 0.08));
+          const wEmit = wTireSmoke || wRain || wOffEmit;
+          const histKey = key + '_' + wIdx;
+          if (!wEmit) {
+            this.lastPosMap.delete(histKey);
+            continue;
+          }
+          const wUseRain = wRain && !wTireSmoke;
+          const wUseDust = wIsLoose && !wTireSmoke;
+          const wUseSoftOff = wSurf === 'offtrack' && !wTireSmoke && !wUseRain;
+          const zOff = isFront ? frontAxleZ : rearZ;
+          const baseX = phys.x + sinH * zOff + rightX * rearHalfWidth * side;
+          const baseY = phys.y + (wUseRain ? 0.24 : 0.34);
+          const baseZ = phys.z + cosH * zOff + rightZ * rearHalfWidth * side;
+          const prev = this.lastPosMap.get(histKey);
+          let steps = 1;
+          let dx = 0;
+          let dy = 0;
+          let dz = 0;
+          if (prev) {
+            dx = baseX - prev.x;
+            dy = baseY - prev.y;
+            dz = baseZ - prev.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist > 0.05 && dist < 8.0) {
+              steps = Math.min(wUseRain ? 2 : (wSkid > 0.60 ? 3 : 2), Math.max(1, Math.ceil(dist / 0.85)));
+            }
+          }
+          this.lastPosMap.set(histKey, { x: baseX, y: baseY, z: baseZ });
 
+          if (wTireSmoke && !wOffEmit && !checkDensityEmit(wIdx, wSkid, true)) continue;
+          const smokeInt = wTireSmoke ? Math.max(0.20, Math.min(1.0, (wSkid - 0.08) / 0.80)) : 1.0;
+          const alphaScale = wTireSmoke ? (0.28 + 0.72 * Math.pow(smokeInt, 0.85)) : 1.0;
+          const sizeScale = wTireSmoke ? (0.64 + 0.42 * smokeInt) : 1.0;
+          const lifeScale = wTireSmoke ? (0.70 + 0.32 * smokeInt) : 1.0;
+          const rCol = wUseRain ? 0.804 : wUseDust ? (wSurf === 'sand' ? 0.90 : 0.84) : (wUseSoftOff ? 0.88 : 0.96);
+          const gCol = wUseRain ? 0.871 : wUseDust ? (wSurf === 'sand' ? 0.84 : 0.80) : (wUseSoftOff ? 0.87 : 0.97);
+          const bCol = wUseRain ? 0.933 : wUseDust ? (wSurf === 'sand' ? 0.72 : 0.74) : (wUseSoftOff ? 0.84 : 0.99);
+
+          for (let st = 1; st <= steps; st++) {
+            const t = st / steps;
+            const sx = prev && steps > 1 ? prev.x + dx * t : baseX;
+            const sy = prev && steps > 1 ? prev.y + dy * t : baseY;
+            const sz = prev && steps > 1 ? prev.z + dz * t : baseZ;
             const p = this.particles[this.cursor % cap];
             this.cursor = (this.cursor + 1) % cap;
-            p.x = sx + rightX * rearHalfWidth * side + (Math.random() - 0.5) * 0.24;
+            p.x = sx + (Math.random() - 0.5) * 0.24;
             p.y = sy + Math.random() * 0.14;
-            p.z = sz + rightZ * rearHalfWidth * side + (Math.random() - 0.5) * 0.24;
+            p.z = sz + (Math.random() - 0.5) * 0.24;
             p.vx = carryVx * (wUseRain ? 0.08 : 0.22) + (Math.random() - 0.5) * 1.1;
-            p.vy = wUseRain ? (0.55 + rainSpeedNorm * 0.85 + Math.random() * 0.4) : (0.65 + Math.random() * 0.75);
+            p.vy = wUseRain ? (0.55 + rainSpeedNorm * 0.85 + Math.random() * 0.4) : ((0.55 + Math.random() * 0.75) * (0.78 + 0.22 * smokeInt));
             p.vz = carryVz * (wUseRain ? 0.08 : 0.22) + (Math.random() - 0.5) * 1.1;
-            p.maxLife = wUseRain ? (0.48 + rainSpeedNorm * 0.22) : (wUseDust ? 0.85 : 1.05);
+            p.maxLife = (wUseRain ? (0.48 + rainSpeedNorm * 0.22) : (wUseDust ? 0.85 : 1.05)) * lifeScale;
             p.life = p.maxLife;
             p.r = rCol;
             p.g = gCol;
             p.b = bCol;
-            const brkOnlyScale = (!hasRearTireSlip && frontBrakeSmoke && !wUseRain && !wUseDust) ? frontSmokeScale : 1.0;
-            p.baseAlpha = (wUseRain ? (0.28 + rainSpeedNorm * 0.20) : (wUseDust ? 0.52 : 0.62)) * brkOnlyScale;
-            p.baseSize = (wUseRain ? (0.78 + rainSpeedNorm * 0.55 + Math.random() * 0.25) : (1.05 + Math.random() * 0.45)) * (0.78 + 0.22 * brkOnlyScale);
+            p.baseAlpha = (wUseRain ? (0.28 + rainSpeedNorm * 0.20) : (wUseDust ? 0.52 : 0.62)) * alphaScale;
+            p.baseSize = (wUseRain ? (0.78 + rainSpeedNorm * 0.55 + Math.random() * 0.25) : (1.05 + Math.random() * 0.45)) * sizeScale;
             p.rot = Math.random() * Math.PI * 2;
             p.rotVel = (Math.random() - 0.5) * 1.2;
           }
@@ -9446,52 +9510,53 @@
         return;
       }
 
-      const emitWheelPair = (zOff, isFrontAxle, alphaMult, sizeMult, offOnly, forceTireSmoke) => {
-        for (let side = -1; side <= 1; side += 2) {
-          const wSurf = getWheelSurf(isFrontAxle, side);
-          const wIsLoose = wSurf === 'sand' || wSurf === 'gravel';
-          const wIsOff = wSurf === 'offtrack' || wIsLoose;
-          const wRain = this.isRain && speed > 35 && !wIsLoose;
-          const wEmit = forceTireSmoke
-            ? true
-            : offOnly
-              ? (speed > 24 && wIsOff)
-              : (hasRearTireSlip || wRain || (speed > 22 && wIsOff));
-          if (!wEmit) continue;
-          const wUseRain = wRain && !forceTireSmoke && !hasRearTireSlip && !offOnly;
-          const rCol = wUseRain ? 0.804 : (wSurf === 'sand' ? 0.82 : wIsOff ? 0.68 : (forceTireSmoke ? 0.95 : 0.92));
-          const gCol = wUseRain ? 0.871 : (wSurf === 'sand' ? 0.72 : wIsOff ? 0.58 : (forceTireSmoke ? 0.96 : 0.93));
-          const bCol = wUseRain ? 0.933 : (wSurf === 'sand' ? 0.52 : wIsOff ? 0.46 : (forceTireSmoke ? 0.98 : 0.95));
+      for (let wIdx = 0; wIdx < 4; wIdx++) {
+        // rightX/rightZ points to driver's right: side = -1 is LEFT (FL=0, RL=2), side = +1 is RIGHT (FR=1, RR=3)
+        const isFront = wIdx < 2;
+        const side = (wIdx & 1) === 0 ? -1 : 1;
+        const wSkid = wSkids[wIdx];
+        const wTireSmoke = wSkid > 0.10;
+        const wSurf = getWheelSurf(wIdx);
+        const wIsLoose = wSurf === 'sand' || wSurf === 'gravel';
+        const wIsOff = wSurf === 'offtrack' || wIsLoose;
+        const wRainAllowed = !isFront || (isPlayerCar && !this.lowSpecMode && speed > 78);
+        const wRain = this.isRain && speed > 35 && !wIsLoose && wRainAllowed;
+        const wOffEmit = wIsOff && (isFront ? (!this.lowSpecMode && speed > 26) : speed > 22);
+        const wEmit = wTireSmoke || wRain || wOffEmit;
+        if (!wEmit) continue;
+        if (wTireSmoke && !wOffEmit && !checkDensityEmit(wIdx, wSkid, true)) continue;
 
-          const p = this.particles[this.cursor % cap];
-          this.cursor = (this.cursor + 1) % cap;
+        const wUseRain = wRain && !wTireSmoke && !wOffEmit;
+        const smokeInt = wTireSmoke ? Math.max(0.20, Math.min(1.0, (wSkid - 0.08) / 0.80)) : 1.0;
+        const alphaMult = wTireSmoke
+          ? (0.26 + 0.74 * Math.pow(smokeInt, 0.85))
+          : (isFront ? 0.58 : 1.0);
+        const sizeMult = wTireSmoke
+          ? (0.62 + 0.46 * smokeInt)
+          : (isFront ? 0.76 : 1.0);
+        const lifeMult = wTireSmoke ? (0.68 + 0.34 * smokeInt) : 1.0;
 
-          p.x = phys.x + sinH * zOff + rightX * rearHalfWidth * side + (Math.random() - 0.5) * 0.28;
-          p.y = phys.y + (wUseRain ? 0.20 : 0.26);
-          p.z = phys.z + cosH * zOff + rightZ * rearHalfWidth * side + (Math.random() - 0.5) * 0.28;
-          p.vx = (Math.random() - 0.5) * 1.4 - (wUseRain ? sinH * (1.2 + rainSpeedNorm * 1.8) : 0);
-          p.vy = wUseRain ? (0.65 + rainSpeedNorm * 0.75 + Math.random() * 0.55) : (0.85 + Math.random() * 0.95);
-          p.vz = (Math.random() - 0.5) * 1.4 - (wUseRain ? cosH * (1.2 + rainSpeedNorm * 1.8) : 0);
-          p.maxLife = wUseRain ? (0.48 + rainSpeedNorm * 0.22) : (wIsOff ? 0.65 : 0.88);
-          p.life = p.maxLife;
-          p.r = rCol;
-          p.g = gCol;
-          p.b = bCol;
-          p.baseAlpha = (wUseRain ? (0.28 + rainSpeedNorm * 0.22) : (wIsOff ? 0.68 : 0.60)) * alphaMult;
-          p.baseSize = (wUseRain ? (0.82 + rainSpeedNorm * 0.60 + Math.random() * 0.30) : (1.15 + Math.random() * 0.55)) * sizeMult;
-        }
-      };
+        const rCol = wUseRain ? 0.804 : (wSurf === 'sand' ? 0.82 : wIsOff ? 0.68 : (isFront ? 0.95 : 0.93));
+        const gCol = wUseRain ? 0.871 : (wSurf === 'sand' ? 0.72 : wIsOff ? 0.58 : (isFront ? 0.96 : 0.94));
+        const bCol = wUseRain ? 0.933 : (wSurf === 'sand' ? 0.52 : wIsOff ? 0.46 : (isFront ? 0.98 : 0.96));
+        const zOff = isFront ? frontAxleZ : rearZ;
 
-      if (hasRearTireSlip || useRainSpray || (speed > 22 && anyOff)) {
-        emitWheelPair(axleZ, isFFSmokeAxle, 1.0, 1.0, false, false);
-      }
-      if (frontBrakeSmoke && !isFFSmokeAxle) {
-        emitWheelPair(frontAxleZ, true, 0.95 * frontSmokeScale, 0.78 + 0.28 * frontSmokeScale, false, true);
-      }
-      if (useRainSpray && isPlayerCar && !this.lowSpecMode && speed > 78 && !frontBrakeSmoke) {
-        emitWheelPair(-rearZ * 0.92, !isFFSmokeAxle, 0.55, 0.75, false, false);
-      } else if (!isFFSmokeAxle && !frontBrakeSmoke && !this.lowSpecMode && speed > 26 && anyOff) {
-        emitWheelPair(-rearZ * 0.92, true, 0.58, 0.76, true, false);
+        const p = this.particles[this.cursor % cap];
+        this.cursor = (this.cursor + 1) % cap;
+
+        p.x = phys.x + sinH * zOff + rightX * rearHalfWidth * side + (Math.random() - 0.5) * 0.28;
+        p.y = phys.y + (wUseRain ? 0.20 : 0.26);
+        p.z = phys.z + cosH * zOff + rightZ * rearHalfWidth * side + (Math.random() - 0.5) * 0.28;
+        p.vx = (Math.random() - 0.5) * 1.4 - (wUseRain ? sinH * (1.2 + rainSpeedNorm * 1.8) : 0);
+        p.vy = wUseRain ? (0.65 + rainSpeedNorm * 0.75 + Math.random() * 0.55) : ((0.75 + Math.random() * 0.95) * (0.78 + 0.22 * smokeInt));
+        p.vz = (Math.random() - 0.5) * 1.4 - (wUseRain ? cosH * (1.2 + rainSpeedNorm * 1.8) : 0);
+        p.maxLife = (wUseRain ? (0.48 + rainSpeedNorm * 0.22) : (wIsOff ? 0.65 : 0.88)) * lifeMult;
+        p.life = p.maxLife;
+        p.r = rCol;
+        p.g = gCol;
+        p.b = bCol;
+        p.baseAlpha = (wUseRain ? (0.28 + rainSpeedNorm * 0.22) : (wIsOff ? 0.68 : 0.62)) * alphaMult;
+        p.baseSize = (wUseRain ? (0.82 + rainSpeedNorm * 0.60 + Math.random() * 0.30) : (1.15 + Math.random() * 0.55)) * sizeMult;
       }
     }
 
@@ -9957,7 +10022,7 @@
 
     ctx.fillStyle = '#93c5fd';
     ctx.font = '800 28px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 3.2v', 540, 278);
+    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 3.3v', 540, 278);
 
     // Outer metallic frame
     ctx.strokeStyle = 'rgba(148, 197, 255, 0.45)';
@@ -9983,7 +10048,7 @@
     ctx.fillRect(0, 0, 512, 44);
     ctx.fillStyle = '#38bdf8';
     ctx.font = '800 18px "JetBrains Mono", monospace';
-    ctx.fillText('DYNO & TELEMETRY LIVE · 3.2v', 22, 28);
+    ctx.fillText('DYNO & TELEMETRY LIVE · 3.3v', 22, 28);
 
     // Dyno grid
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
@@ -10211,9 +10276,13 @@
         wingY: st.wingStyle === 'swan' || st.wingStyle === 'ioniq_swan' || st.wingStyle === 'gt' || st.wingStyle === 'roof_wing' ? 1.18 : 0.90,
         wingZ: -(st.bodyLen || 4.4) * 0.46,
         wingStrength: st.wingStyle === 'swan' || st.wingStyle === 'ioniq_swan' ? 1.35 : st.wingStyle === 'gt' ? 1.20 : 0.60,
-        bodyHalfW: (st.bodyWidth || 1.9) * 0.47,
-        bodyY: 0.28,
-        bodyZ: (st.bodyLen || 4.4) * 0.34,
+        diffHalfW: (st.bodyWidth || 1.9) * 0.37,
+        diffY: 0.20,
+        diffZ: -(st.bodyLen || 4.4) * 0.49,
+        bodyHalfW: (st.bodyWidth || 1.9) * 0.37,
+        bodyY: 0.20,
+        bodyZ: -(st.bodyLen || 4.4) * 0.49,
+        hasDiffuser: true,
         hasSplitter: false
       };
 
@@ -10254,23 +10323,24 @@
       this._updateRibbon(this.wingL, this.wingLeftHist, wingRibbonW, wingOpBase * outerBoostL, -wingSwirl, wingRise);
       this._updateRibbon(this.wingR, this.wingRightHist, wingRibbonW, wingOpBase * outerBoostR, wingSwirl, wingRise);
 
-      // 2. Front Splitter / Side Fender Aerodynamic Wake Streams (>115 km/h)
+      // 2. Rear Diffuser Exit Upwash Vortex Pair (>115 km/h)
       if (qBody > 0.02) {
-        const bHalfW = anc.bodyHalfW;
-        const bY = anc.bodyY;
-        const bZ = anc.bodyZ;
-        pushLocalPoint(this.bodyLeftHist, -bHalfW, bY, bZ);
-        pushLocalPoint(this.bodyRightHist, bHalfW, bY, bZ);
+        const dHalfW = anc.diffHalfW !== undefined ? anc.diffHalfW : anc.bodyHalfW;
+        const dY = anc.diffY !== undefined ? anc.diffY : anc.bodyY;
+        const dZ = anc.diffZ !== undefined ? anc.diffZ : anc.bodyZ;
+        const hasDiff = anc.hasDiffuser !== undefined ? anc.hasDiffuser : true;
+        pushLocalPoint(this.bodyLeftHist, -dHalfW, dY, dZ);
+        pushLocalPoint(this.bodyRightHist, dHalfW, dY, dZ);
 
         const bodyOpBase =
           Math.pow(qBody, 0.92) *
-          (anc.hasSplitter ? 0.26 : 0.16) *
-          (0.85 + cornerLoad * 0.35) *
+          (hasDiff ? 0.28 : 0.16) *
+          (0.88 + cornerLoad * 0.35) *
           baseAero *
           fxScale;
-        const bodyRibbonW = (anc.hasSplitter ? 0.026 : 0.019) + qBody * 0.021;
-        this._updateRibbon(this.bodyL, this.bodyLeftHist, bodyRibbonW, bodyOpBase * outerBoostL, -0.45, 0.05);
-        this._updateRibbon(this.bodyR, this.bodyRightHist, bodyRibbonW, bodyOpBase * outerBoostR, 0.45, 0.05);
+        const bodyRibbonW = (hasDiff ? 0.028 : 0.020) + qBody * 0.024;
+        this._updateRibbon(this.bodyL, this.bodyLeftHist, bodyRibbonW, bodyOpBase * outerBoostL, 0.65, 0.14);
+        this._updateRibbon(this.bodyR, this.bodyRightHist, bodyRibbonW, bodyOpBase * outerBoostR, -0.65, 0.14);
       } else {
         this.bodyL.mesh.visible = false;
         this.bodyR.mesh.visible = false;
@@ -14251,7 +14321,8 @@
           emitFx.id,
           phys,
           meshObj.rearOffsetX,
-          meshObj.rearOffsetZ
+          meshObj.rearOffsetZ,
+          meshObj.frontOffsetZ
         );
         const isAiCar = !!(meshObj.isAI || (typeof emitFx.id === 'string' && emitFx.id.indexOf('ai_') === 0));
         if (!(this.lowSpecMode && isAiCar)) {
@@ -14260,7 +14331,8 @@
             phys,
             meshObj.rearOffsetX,
             meshObj.rearOffsetZ,
-            emitFx.id
+            emitFx.id,
+            meshObj.frontOffsetZ
           );
         }
       }
