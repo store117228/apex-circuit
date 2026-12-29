@@ -1529,7 +1529,8 @@
   const STYLE_STR_KEYS = [
     'wingStyle', 'exhaustLayout', 'exhaustTipStyle', 'diffuserStyle', 'plateStyle',
     'hoodStyle', 'paintFinish', 'rimColor', 'caliperColor', 'diffuserColor', 'exhaustColor',
-    'wheelStyle', 'roofStyle', 'roofColor', 'sunroof', 'headlightTint', 'taillightTint', 'cabinSeats'
+    'wheelStyle', 'roofStyle', 'roofColor', 'sunroof', 'headlightTint', 'taillightTint', 'cabinSeats',
+    'cabinCPillarShape', 'cabinCPillarGloss'
   ];
 
   const INDUCTION_LABELS = { na: '자연흡기 NA', turbo: '터보 TURBO', supercharger: '슈퍼차저 SC', electric: '전기 EV' };
@@ -1658,6 +1659,8 @@
     if (!st.headlightTint) st.headlightTint = 'clear';
     if (!st.taillightTint) st.taillightTint = (car.id === 'rx7' || car.id === 'hellcat') ? 'smoke' : 'ruby';
     if (!st.cabinSeats) st.cabinSeats = inferDefaultCabinSeats(car.id);
+    if (!st.cabinCPillarShape) st.cabinCPillarShape = 'curved';
+    if (!st.cabinCPillarGloss) st.cabinCPillarGloss = 'off';
     return st;
   }
 

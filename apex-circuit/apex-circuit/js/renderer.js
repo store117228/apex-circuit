@@ -3326,6 +3326,8 @@
       0.25,
       Math.min(2.20, typeof style.cabinCPillarRear === 'number' && isFinite(style.cabinCPillarRear) ? style.cabinCPillarRear : cPillarLegacyScale)
     );
+    const cPillarShape = style.cabinCPillarShape === 'straight' ? 'straight' : 'curved';
+    const cPillarGloss = style.cabinCPillarGloss === 'on' ? 'on' : 'off';
 
     const baseRoofFrontFrac = isMidWedge ? 0.36 : is911 ? 0.31 : isSedan ? 0.31 : isHatch ? 0.30 : 0.34;
     const baseRoofRearFrac = is911 ? 0.62 : isHatch ? 0.80 : isSedan ? 0.74 : isMidWedge ? 0.68 : 0.67;
@@ -4411,12 +4413,35 @@
         const rearOutY = rDz / rSlopeLen;
         const rearOutZ = -rDy / rSlopeLen;
 
+        const evalSideLeadU = (vClamped, side) => {
+          if (cPillarShape !== 'straight') {
+            return cSideBaseU * (1.0 - (1.0 - topTaperFactor) * Math.pow(vClamped, 0.72));
+          }
+          const uBot = cSideBaseU;
+          const uTop = cSideBaseU * topTaperFactor;
+          const pBot = evalSideGlass(uBot, 0.0, side);
+          const pTop = evalSideGlass(uTop, 1.0, side);
+          const yTarget = pBot.y + (pTop.y - pBot.y) * vClamped;
+          const dySpan = pTop.y - pBot.y;
+          const tLine = Math.abs(dySpan) > 1e-4 ? Math.max(0, Math.min(1, (yTarget - pBot.y) / dySpan)) : vClamped;
+          const zTarget = pBot.z + (pTop.z - pBot.z) * tLine;
+          let uEst = Math.max(0.01, Math.min(0.92, uBot + (uTop - uBot) * vClamped));
+          for (let it = 0; it < 3; it++) {
+            const pCur = evalSideGlass(uEst, vClamped, side);
+            const pStep = evalSideGlass(Math.min(0.95, uEst + 0.02), vClamped, side);
+            const dzDu = (pStep.z - pCur.z) / 0.02;
+            if (Math.abs(dzDu) < 1e-4) break;
+            uEst = Math.max(0.008, Math.min(0.92, uEst + (zTarget - pCur.z) / dzDu));
+          }
+          return uEst;
+        };
+
         const evalWrapCPillar = (lu, lv, side, radialShift) => {
           const uEdge = side > 0 ? 1.0 : 0.0;
           const vPos = -0.04 + lv * 1.075;
           const vClamped = Math.max(0, Math.min(1, vPos));
           const topFlush = 1.0 - 0.35 * Math.pow(vClamped, 4);
-          const sideUAtV = cSideBaseU * (1.0 - (1.0 - topTaperFactor) * Math.pow(vClamped, 0.72));
+          const sideUAtV = evalSideLeadU(vClamped, side);
           const rearFracAtV = Math.min(0.37, cRearBaseFrac * (1.06 - 0.22 * vClamped));
 
           const evalRearPt = (tR) => {
@@ -4560,16 +4585,36 @@
           }
 
           if (!opaqueLowSpec) {
-            // Gloss-black weatherstrip seals along side DLO leading edge and rear backlight inner edge
-            const sideTrimPts = [];
+            // Rear backlight inner-edge weatherstrip seal
             const rearTrimPts = [];
             for (let i = 0; i <= 9; i++) {
               const lv = 0.02 + (i / 9) * 0.96;
-              sideTrimPts.push(evalWrapCPillar(1.0, lv, side, -0.001));
               rearTrimPts.push(evalWrapCPillar(0.0, lv, side, -0.001));
             }
-            addSweptTrim(sideTrimPts, 0.0085, 0.0085, 14, 6, glossBlackMat, 'lateral');
             addSweptTrim(rearTrimPts, 0.009, 0.0085, 14, 6, glossBlackMat, 'up');
+
+            if (cPillarGloss === 'on') {
+              // Optional flush vertical gloss-black C-pillar piano garnish (~5cm constant physical width)
+              const pLeadMid = evalWrapCPillar(1.0, 0.50, side, 0.0);
+              const pBackMid = evalWrapCPillar(0.62, 0.50, side, 0.0);
+              const sideSpanM = Math.max(0.05, Math.hypot(pLeadMid.z - pBackMid.z, pLeadMid.y - pBackMid.y));
+              const glossUFrac = Math.max(0.10, Math.min(0.38, (0.052 / sideSpanM) * 0.38));
+              const luStart = Math.max(0.62, 1.0 - glossUFrac);
+              const glossGeo = buildParametricSurface(
+                4,
+                12,
+                (gu, gv) => evalWrapCPillar(luStart + gu * (1.0 - luStart), gv, side, 0.0022),
+                side > 0
+              );
+              bodyTilt.add(new THREE.Mesh(glossGeo, glossBlackMat));
+
+              const sideTrimPts = [];
+              for (let i = 0; i <= 9; i++) {
+                const lv = 0.02 + (i / 9) * 0.96;
+                sideTrimPts.push(evalWrapCPillar(1.0, lv, side, 0.0012));
+              }
+              addSweptTrim(sideTrimPts, 0.0085, 0.0085, 14, 6, glossBlackMat, 'lateral');
+            }
           }
 
           if (isMidWedge) {
@@ -9684,7 +9729,7 @@
 
     ctx.fillStyle = '#93c5fd';
     ctx.font = '800 28px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 2.0v', 540, 278);
+    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 2.1v', 540, 278);
 
     // Outer metallic frame
     ctx.strokeStyle = 'rgba(148, 197, 255, 0.45)';
@@ -9710,7 +9755,7 @@
     ctx.fillRect(0, 0, 512, 44);
     ctx.fillStyle = '#38bdf8';
     ctx.font = '800 18px "JetBrains Mono", monospace';
-    ctx.fillText('DYNO & TELEMETRY LIVE · 2.0v', 22, 28);
+    ctx.fillText('DYNO & TELEMETRY LIVE · 2.1v', 22, 28);
 
     // Dyno grid
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
