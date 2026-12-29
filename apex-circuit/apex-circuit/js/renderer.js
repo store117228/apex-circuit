@@ -2577,6 +2577,8 @@
       roofPeakY = Math.max(minSafeRoofY, Math.min(1.85, roofPeakY + cabinHeightDelta));
     }
 
+    const baseCabLen0 = Math.max(0.55, glassFrontZ - glassRearZ);
+
     // 2C) cabinLen: wide-range cabin / greenhouse longitudinal length (40% .. 185% around midpoint)
     const cabinLenScale = Math.max(0.40, Math.min(1.85, typeof style.cabinLen === 'number' && isFinite(style.cabinLen) ? style.cabinLen : 1.0));
     if (Math.abs(cabinLenScale - 1.0) > 0.001) {
@@ -3315,6 +3317,10 @@
     const cabinFrontCurveDelta = Math.max(0.0, Math.min(0.16, typeof style.cabinFrontCurve === 'number' && isFinite(style.cabinFrontCurve) ? style.cabinFrontCurve : 0.0));
     const cabinRearCurveDelta = Math.max(0.0, Math.min(0.16, typeof style.cabinRearCurve === 'number' && isFinite(style.cabinRearCurve) ? style.cabinRearCurve : 0.0));
     const cabinRoofSlopeDelta = Math.max(-0.16, Math.min(0.16, typeof style.cabinRoofSlope === 'number' && isFinite(style.cabinRoofSlope) ? style.cabinRoofSlope : 0.0));
+    const cPillarScale = Math.max(
+      0.35,
+      Math.min(2.20, typeof style.cabinCPillar === 'number' && isFinite(style.cabinCPillar) ? style.cabinCPillar : 1.0)
+    );
 
     const baseRoofFrontFrac = isMidWedge ? 0.36 : is911 ? 0.31 : isSedan ? 0.31 : isHatch ? 0.30 : 0.34;
     const baseRoofRearFrac = is911 ? 0.62 : isHatch ? 0.80 : isSedan ? 0.74 : isMidWedge ? 0.68 : 0.67;
@@ -3905,6 +3911,9 @@
         bodyTilt.add(seatGrp);
       });
 
+      let rearShelfYRef = seatBaseY + totalSeatH * 0.52;
+      let rearShelfFrontZ = frontSeatZ - 0.22;
+
       if (is4Seat && rearSeatZ !== null) {
         // 2nd-Row Sculpted Rear Sport Seats (2+2 / Sedan Bench + Dual Bolstered Backrests + Headrests, roof-clamped!)
         const vAtRear = Math.max(0.02, Math.min(0.85, (rearSeatZ - roofRearZ) / Math.max(0.08, roofFrontZ - roofRearZ)));
@@ -3928,6 +3937,8 @@
         const rawRearRoom = maxRearTopY - (floorY + 0.04);
         const rearBaseY = rawRearRoom < 0.26 ? Math.max(0.24, maxRearTopY - 0.26) : (floorY + 0.04);
         const rearSeatH = Math.max(0.16, Math.min(0.48, maxRearTopY - rearBaseY));
+        rearShelfYRef = rearBaseY + rearSeatH * 0.64;
+        rearShelfFrontZ = rearSeatZ - 0.14;
 
         const benchW = Math.min(tubHalfW * 1.88, rearSeatX * 2 + 0.29);
         const rearBenchBase = new THREE.Mesh(new THREE.BoxGeometry(benchW, 0.095, 0.30), intLeatherMat);
@@ -4002,6 +4013,27 @@
           6,
           cageMat
         );
+      }
+
+      if (!isRoadster && !isAI) {
+        const shelfRearZ = Math.min(rearShelfFrontZ, glassRearZ + 0.03);
+        const shelfLen = rearShelfFrontZ - shelfRearZ;
+        if (shelfLen > 0.12) {
+          const shelfTopY = Math.min(cBaseY - 0.025, Math.max(floorY + 0.24, rearShelfYRef));
+          const shelfW = tubHalfW * 1.94;
+          const parcelDeck = new THREE.Mesh(
+            new THREE.BoxGeometry(shelfW, 0.045, shelfLen + 0.04),
+            intDarkMat
+          );
+          parcelDeck.position.set(0, shelfTopY - 0.022, (rearShelfFrontZ + shelfRearZ) * 0.5);
+          const shelfWallH = Math.max(0.10, shelfTopY - floorY);
+          const parcelSkirt = new THREE.Mesh(
+            new THREE.BoxGeometry(shelfW, shelfWallH, 0.04),
+            intDarkMat
+          );
+          parcelSkirt.position.set(0, floorY + shelfWallH * 0.5, rearShelfFrontZ);
+          bodyTilt.add(parcelDeck, parcelSkirt);
+        }
       }
     }
 
@@ -4300,23 +4332,159 @@
       if (!isGhost) {
         const archMat = id === 'gtr' || id === 'avante_n' || id === 'ioniq6n' ? glossBlackMat : bodyMat;
         const cPillarMat = bodyMat;
+        const cPillarInnerMat = !opaqueLowSpec && !isAI
+          ? new THREE.MeshStandardMaterial({ color: 0x0d1017, roughness: 0.90, metalness: 0.06 })
+          : null;
+
+        const curCabLen = Math.max(0.45, glassFrontZ - glassRearZ);
+        const rearStretchM =
+          Math.max(0, cabinRearLenDelta) +
+          Math.max(0, (cabinLenScale - 1.0) * baseCabLen0 * 0.55);
+        const rearSlopeRatio = Math.max(0, (roofRearZ - glassRearZ) / curCabLen);
+
+        // Keep B-pillar anchored proportionally to the front cabin when stretching the rear fastback
+        const baseFrontDoorFrac = is4Seat ? (isSedan ? 0.48 : 0.52) : 0.62;
+        const stockFrontDoorM = baseFrontDoorFrac * baseCabLen0;
+        const targetFrontDoorM =
+          stockFrontDoorM + Math.max(0, curCabLen - baseCabLen0) * (is4Seat ? 0.30 : 0.34);
+        const bU = curCabLen > baseCabLen0 + 0.01
+          ? Math.max(0.30, Math.min(0.68, 1.0 - targetFrontDoorM / curCabLen))
+          : (1.0 - baseFrontDoorFrac);
+
+        // Automatic real-car C-pillar sail scaling when stretching cabinLen / cabinRearLen / fastback slope
+        const baseCWidthU = isMidWedge
+          ? 0.15
+          : is911
+            ? 0.21
+            : isMuscle
+              ? 0.25
+              : isHatch
+                ? 0.19
+                : isSedan
+                  ? 0.20
+                  : id === 'ioniq6n'
+                    ? 0.22
+                    : 0.22;
+        const stockPillarM = baseCWidthU * baseCabLen0;
+        const targetPillarM =
+          stockPillarM +
+          rearStretchM * (isMidWedge ? 0.42 : 0.62) +
+          Math.max(0, rearSlopeRatio - 0.24) * curCabLen * (isMidWedge ? 0.18 : 0.32);
+        const autoSideU = targetPillarM / curCabLen;
+        const minQuarterGap = is4Seat
+          ? Math.max(0.06, 0.16 - Math.max(0, cPillarScale - 1.0) * 0.10)
+          : Math.max(0.03, 0.09 - Math.max(0, cPillarScale - 1.0) * 0.06);
+        const cSideBaseU = Math.max(0.06, Math.min(Math.max(0.12, bU - minQuarterGap), autoSideU * cPillarScale));
+        const topTaperBase = is911 ? 0.50 : isMuscle ? 0.62 : isHatch ? 0.66 : isSedan ? 0.58 : 0.56;
+        const topTaperFactor = Math.min(0.78, topTaperBase + Math.min(0.10, rearStretchM * 0.14));
+
+        // Rear-face C-pillar shoulder width (fraction of rear glass width u ∈ [0,1] per side)
+        const baseCRearFrac = isMidWedge
+          ? 0.10
+          : is911
+            ? 0.13
+            : isMuscle
+              ? 0.17
+              : isHatch
+                ? 0.14
+                : isSedan
+                  ? 0.125
+                  : id === 'ioniq6n'
+                    ? 0.145
+                    : 0.15;
+        const autoRearFrac =
+          baseCRearFrac +
+          Math.min(0.075, rearStretchM * 0.085 + Math.max(0, rearSlopeRatio - 0.24) * 0.14);
+        const cRearBaseFrac = Math.max(0.04, Math.min(0.27, autoRearFrac * cPillarScale));
+
+        // Outward YZ normal of the rear backlight slope (uniform thickness for vertical hatches and flat fastbacks)
+        const rearSlopeBot = evalRearGlass(0.5, 0.0);
+        const rearSlopeTop = evalRearGlass(0.5, 1.0);
+        const rDz = Math.max(0.02, rearSlopeTop.z - rearSlopeBot.z);
+        const rDy = Math.max(0.02, rearSlopeTop.y - rearSlopeBot.y);
+        const rSlopeLen = Math.hypot(rDz, rDy);
+        const rearOutY = rDz / rSlopeLen;
+        const rearOutZ = -rDy / rSlopeLen;
+
+        const evalWrapCPillar = (lu, lv, side, radialShift) => {
+          const uEdge = side > 0 ? 1.0 : 0.0;
+          const vPos = -0.04 + lv * 1.075;
+          const vClamped = Math.max(0, Math.min(1, vPos));
+          const topFlush = 1.0 - 0.35 * Math.pow(vClamped, 4);
+          const sideUAtV = cSideBaseU * (1.0 - (1.0 - topTaperFactor) * Math.pow(vClamped, 0.72));
+          const rearFracAtV = Math.min(0.28, cRearBaseFrac * (1.06 - 0.22 * vClamped));
+
+          const evalRearPt = (tR) => {
+            const uRear = side > 0 ? (1.0 - tR * rearFracAtV) : (tR * rearFracAtV);
+            const p = evalRearGlass(uRear, vClamped);
+            const bulge = (0.0055 + 0.0075 * Math.sin((1.0 - tR * 0.85) * Math.PI * 0.65)) * topFlush + radialShift;
+            p.y += rearOutY * bulge;
+            p.z += rearOutZ * bulge;
+            return p;
+          };
+          const evalSidePt = (tS) => {
+            const p = evalSideGlass(tS * sideUAtV, vClamped, side);
+            const bulge = (0.0055 + 0.0075 * Math.sin((1.0 - tS * 0.85) * Math.PI * 0.65)) * topFlush + radialShift;
+            p.x += side * bulge * 0.94;
+            p.y += bulge * 0.34;
+            return p;
+          };
+
+          let pt;
+          if (lu <= 0.38) {
+            const tR = 1.0 - (lu / 0.38) * 0.84;
+            pt = evalRearPt(tR);
+          } else if (lu >= 0.62) {
+            const tS = 0.16 + ((lu - 0.62) / 0.38) * 0.84;
+            pt = evalSidePt(tS);
+          } else {
+            const tau = (lu - 0.38) / 0.24;
+            const pR = evalRearPt(0.16);
+            const pS = evalSidePt(0.16);
+            const pc = evalRearGlass(uEdge, vClamped);
+            const cOff = 0.0155 * topFlush + radialShift;
+            pc.x += side * cOff * 0.88;
+            pc.y += cOff * (0.28 + rearOutY * 0.62);
+            pc.z += cOff * rearOutZ * 0.82;
+            pt = new THREE.Vector3(
+              qBez(pR.x, pc.x, pS.x, tau),
+              qBez(pR.y, pc.y, pS.y, tau),
+              qBez(pR.z, pc.z, pS.z, tau)
+            );
+          }
+
+          if (vPos < 0) pt.y += vPos * 0.28;
+          else if (vPos > 1) {
+            pt.z += (vPos - 1) * 0.32;
+            pt.y -= (vPos - 1) * 0.05;
+          }
+          return pt;
+        };
 
         [-1, 1].forEach((side) => {
           const uEdge = side > 0 ? 1.0 : 0.0;
 
-          // ONE SINGLE SEAMLESS CONTINUOUS GREENHOUSE ARCH per side: buried C-base -> corner-locked roof rail -> buried A-base (NO S-overshoot!)
+          // ONE SINGLE SEAMLESS CONTINUOUS GREENHOUSE ARCH per side (skips rear leg when arch is black and C-pillar is body-colored!)
           const archPts = [];
-          const rBase0 = evalRearGlass(uEdge, 0.0);
-          const rBase1 = evalRearGlass(uEdge, 0.16);
-          const rBuried = rBase0.clone().addScaledVector(rBase1.clone().sub(rBase0), -0.35);
-          rBuried.x += side * 0.002;
-          archPts.push(rBuried);
-          for (let i = 0; i <= 6; i++) {
-            const v = (i / 6) * 0.95;
-            const pt = evalRearGlass(uEdge, v);
-            pt.x += side * 0.003;
-            pt.y += 0.004;
-            archPts.push(pt);
+          if (archMat === cPillarMat) {
+            const rBase0 = evalRearGlass(uEdge, 0.0);
+            const rBase1 = evalRearGlass(uEdge, 0.16);
+            const rBuried = rBase0.clone().addScaledVector(rBase1.clone().sub(rBase0), -0.35);
+            rBuried.x += side * 0.001;
+            archPts.push(rBuried);
+            for (let i = 0; i <= 6; i++) {
+              const v = (i / 6) * 0.95;
+              const pt = evalRearGlass(uEdge, v);
+              pt.x += side * 0.001;
+              pt.y += 0.002;
+              archPts.push(pt);
+            }
+          } else {
+            const rCornerTuck = evalRoofSurface(uEdge, 0.0, 0.004);
+            rCornerTuck.x += side * 0.002;
+            rCornerTuck.z -= 0.015;
+            rCornerTuck.y -= 0.004;
+            archPts.push(rCornerTuck);
           }
           const rCorner = evalRoofSurface(uEdge, 0.0, 0.006);
           rCorner.x += side * 0.002;
@@ -4345,7 +4513,6 @@
 
           if (!opaqueLowSpec) {
             // Flush stamped B-pillar strip hugging side glass tightly and buried into beltline + roof rail
-            const bU = is4Seat ? (isSedan ? 0.52 : 0.48) : 0.38;
             const bHalfU = isSedan ? 0.028 : 0.022;
             const bGeo = buildParametricSurface(
               2,
@@ -4365,29 +4532,40 @@
             bodyTilt.add(bMesh);
           }
 
-          // Sculpted Lofted C-Pillar Sail hugging side glass curve cleanly & anchored into shoulder + roof
-          const cWidthU = isMidWedge ? 0.14 : is911 ? 0.22 : (id === 'boss_v8' || id === 'hellcat') ? 0.24 : 0.19;
-          const cSailGeo = buildParametricSurface(
-            opaqueLowSpec ? 4 : 6,
+          // Seamless 3D wrap-around C-pillar (rear backlight frame -> rounded corner fillet -> side quarter sail)
+          const cWrapGeo = buildParametricSurface(
+            opaqueLowSpec ? 8 : 14,
             opaqueLowSpec ? 6 : 12,
-            (lu, lv) => {
-              const vPos = -0.03 + lv * 1.05;
-              const vClamped = Math.max(0, Math.min(1, vPos));
-              const taper = 1.0 - vClamped * (is911 ? 0.52 : 0.42);
-              const uSide = lu * cWidthU * taper;
-              const pt = evalSideGlass(uSide, vClamped, side);
-              if (vPos < 0) pt.y += vPos * 0.25;
-              else if (vPos > 1) pt.y += (vPos - 1) * 0.15;
-              const thick = 0.010 * Math.sin(lu * Math.PI * 0.85 + 0.15);
-              pt.x += side * (0.004 + thick);
-              pt.y += 0.002;
-              return pt;
-            },
+            (lu, lv) => evalWrapCPillar(lu, lv, side, 0.0),
             side > 0
           );
-          const cSailMesh = new THREE.Mesh(cSailGeo, cPillarMat);
-          cSailMesh.castShadow = true;
-          bodyTilt.add(cSailMesh);
+          const cWrapMesh = new THREE.Mesh(cWrapGeo, cPillarMat);
+          cWrapMesh.castShadow = true;
+          cWrapMesh.receiveShadow = !isGhost;
+          bodyTilt.add(cWrapMesh);
+
+          if (cPillarInnerMat) {
+            const cInnerGeo = buildParametricSurface(
+              8,
+              8,
+              (lu, lv) => evalWrapCPillar(lu, lv, side, -0.0085),
+              !(side > 0)
+            );
+            bodyTilt.add(new THREE.Mesh(cInnerGeo, cPillarInnerMat));
+          }
+
+          if (!opaqueLowSpec) {
+            // Gloss-black weatherstrip seals along side DLO leading edge and rear backlight inner edge
+            const sideTrimPts = [];
+            const rearTrimPts = [];
+            for (let i = 0; i <= 9; i++) {
+              const lv = 0.02 + (i / 9) * 0.96;
+              sideTrimPts.push(evalWrapCPillar(1.0, lv, side, -0.001));
+              rearTrimPts.push(evalWrapCPillar(0.0, lv, side, -0.001));
+            }
+            addSweptTrim(sideTrimPts, 0.0085, 0.0085, 14, 6, glossBlackMat, 'lateral');
+            addSweptTrim(rearTrimPts, 0.009, 0.0085, 14, 6, glossBlackMat, 'up');
+          }
 
           if (isMidWedge) {
             // Huracan / Exige: sculpted watertight solid flying buttress flowing cleanly from roof corner to rear deck
@@ -4466,6 +4644,19 @@
           }
           addSweptTrim(fHdrPts, 0.011, 0.011, 16, 6, glossBlackMat, 'up');
           addSweptTrim(rHdrPts, 0.011, 0.011, 16, 6, glossBlackMat, 'up');
+
+          // Bottom rear-glass sill seal framed neatly between left/right C-pillars
+          const rBotPts = [];
+          const rU0 = Math.max(0.02, cRearBaseFrac * 1.06 - 0.02);
+          const rU1 = Math.min(0.98, 1.0 - cRearBaseFrac * 1.06 + 0.02);
+          for (let i = 0; i <= 11; i++) {
+            const uB = rU0 + (i / 11) * Math.max(0.05, rU1 - rU0);
+            const pt = evalRearGlass(uB, 0.015);
+            pt.y += rearOutY * 0.004;
+            pt.z += rearOutZ * 0.004;
+            rBotPts.push(pt);
+          }
+          addSweptTrim(rBotPts, 0.009, 0.009, 14, 6, glossBlackMat, 'up');
         }
       }
 
