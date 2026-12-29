@@ -61,21 +61,24 @@
   // lowSpdBite: extra mechanical pad bite + low rotor-speed μ gain below 108 km/h toward 0 km/h
   // regenG: EV blended regenerative braking G (peaks at low/mid speeds)
   const CAR_BRAKE_PROFILES = {
-    mx5:      { baseG: 1.23, gripCapMult: 1.15, hiSpdFade: 0.28, lowSpdBite: 0.19 },
-    gt86:     { baseG: 1.20, gripCapMult: 1.12, hiSpdFade: 0.30, lowSpdBite: 0.18 },
-    s2k:      { baseG: 1.22, gripCapMult: 1.13, hiSpdFade: 0.29, lowSpdBite: 0.18 },
-    wrx:      { baseG: 1.17, gripCapMult: 1.09, hiSpdFade: 0.32, lowSpdBite: 0.18 },
-    avante_n: { baseG: 1.26, gripCapMult: 1.17, hiSpdFade: 0.27, lowSpdBite: 0.19 },
-    rx7:      { baseG: 1.22, gripCapMult: 1.13, hiSpdFade: 0.29, lowSpdBite: 0.18 },
-    exige:    { baseG: 1.37, gripCapMult: 1.27, hiSpdFade: 0.25, lowSpdBite: 0.20 },
-    boss_v8:  { baseG: 1.17, gripCapMult: 1.08, hiSpdFade: 0.33, lowSpdBite: 0.17 },
-    m4:       { baseG: 1.30, gripCapMult: 1.21, hiSpdFade: 0.25, lowSpdBite: 0.19 },
-    a45:      { baseG: 1.28, gripCapMult: 1.19, hiSpdFade: 0.26, lowSpdBite: 0.19 },
-    gt3:      { baseG: 1.45, gripCapMult: 1.35, hiSpdFade: 0.24, lowSpdBite: 0.21 },
-    gtr:      { baseG: 1.33, gripCapMult: 1.23, hiSpdFade: 0.26, lowSpdBite: 0.19 },
-    huracan:  { baseG: 1.41, gripCapMult: 1.31, hiSpdFade: 0.25, lowSpdBite: 0.20 },
-    hellcat:  { baseG: 1.15, gripCapMult: 1.06, hiSpdFade: 0.35, lowSpdBite: 0.17 },
-    ioniq6n:  { baseG: 1.22, gripCapMult: 1.13, hiSpdFade: 0.34, lowSpdBite: 0.18 }
+    // STANDARD
+    mx5:      { baseG: 1.25, gripCapMult: 1.17, hiSpdFade: 0.23, lowSpdBite: 0.19 },
+    gt86:     { baseG: 1.21, gripCapMult: 1.13, hiSpdFade: 0.25, lowSpdBite: 0.18 },
+    s2k:      { baseG: 1.23, gripCapMult: 1.15, hiSpdFade: 0.24, lowSpdBite: 0.19 },
+    wrx:      { baseG: 1.19, gripCapMult: 1.11, hiSpdFade: 0.26, lowSpdBite: 0.18 },
+    avante_n: { baseG: 1.28, gripCapMult: 1.20, hiSpdFade: 0.22, lowSpdBite: 0.19 },
+    // PERFORMANCE
+    rx7:      { baseG: 1.29, gripCapMult: 1.21, hiSpdFade: 0.21, lowSpdBite: 0.19 },
+    exige:    { baseG: 1.42, gripCapMult: 1.34, hiSpdFade: 0.18, lowSpdBite: 0.20 },
+    boss_v8:  { baseG: 1.28, gripCapMult: 1.20, hiSpdFade: 0.22, lowSpdBite: 0.19 },
+    m4:       { baseG: 1.36, gripCapMult: 1.28, hiSpdFade: 0.19, lowSpdBite: 0.19 },
+    a45:      { baseG: 1.34, gripCapMult: 1.26, hiSpdFade: 0.20, lowSpdBite: 0.19 },
+    // EXTREME
+    gt3:      { baseG: 1.56, gripCapMult: 1.48, hiSpdFade: 0.14, lowSpdBite: 0.21 },
+    gtr:      { baseG: 1.46, gripCapMult: 1.38, hiSpdFade: 0.16, lowSpdBite: 0.20 },
+    huracan:  { baseG: 1.52, gripCapMult: 1.44, hiSpdFade: 0.15, lowSpdBite: 0.21 },
+    hellcat:  { baseG: 1.43, gripCapMult: 1.35, hiSpdFade: 0.17, lowSpdBite: 0.20 },
+    ioniq6n:  { baseG: 1.42, gripCapMult: 1.34, hiSpdFade: 0.18, lowSpdBite: 0.20 }
   };
 
   function getCarBrakeProfile(car) {
@@ -83,16 +86,16 @@
     const m = (car && car.mass) || 1450;
     const massNorm = clamp((m - 1020) / 1180, 0, 1);
     const grp = car && car.group;
-    const grpBonus = grp === 'extreme' ? 0.14 : grp === 'performance' ? 0.06 : 0.0;
+    const grpBonus = grp === 'extreme' ? 0.22 : grp === 'performance' ? 0.10 : 0.0;
     const cpt = car && car.concept;
-    const cptBonus = cpt === 'corner' ? 0.06 : cpt === 'straight' ? -0.02 : 0.0;
-    const baseG = clamp(1.24 - massNorm * 0.08 + grpBonus + cptBonus, 1.15, 1.46);
+    const cptBonus = cpt === 'corner' ? 0.07 : cpt === 'straight' ? -0.02 : 0.0;
+    const baseG = clamp(1.25 - massNorm * 0.07 + grpBonus + cptBonus, 1.18, 1.56);
     return {
       baseG,
-      gripCapMult: baseG * 0.93,
-      hiSpdFade: clamp(0.28 + massNorm * 0.05 - grpBonus * 0.30, 0.24, 0.34),
+      gripCapMult: baseG * 0.94,
+      hiSpdFade: clamp((grp === 'extreme' ? 0.15 : grp === 'performance' ? 0.20 : 0.24) + massNorm * 0.03, 0.13, 0.27),
       lowSpdBite: grp === 'extreme' ? 0.20 : grp === 'performance' ? 0.19 : 0.18,
-      regenG: car && car.induction === 'electric' ? 0.08 : 0
+      regenG: 0
     };
   }
 
@@ -1259,8 +1262,8 @@
         this.brakeHoldTime = Math.max(0, this.brakeHoldTime - dt * 6.5);
       }
       // Progressive hold-based hydraulic brake pressure (like steering hold: quick tap = gentle trim, deeper hold = full threshold braking)
-      const brkHoldProg = clamp(this.brakeHoldTime / 0.62, 0, 1);
-      const brkHoldScale = 0.34 + 0.66 * (0.48 * brkHoldProg + 0.52 * Math.pow(brkHoldProg, 1.55));
+      const brkHoldProg = clamp(this.brakeHoldTime / 0.56, 0, 1);
+      const brkHoldScale = 0.42 + 0.58 * (0.48 * brkHoldProg + 0.52 * Math.pow(brkHoldProg, 1.45));
       const targetBrake = effBrake * brkHoldScale;
       if (targetBrake > this.brake) {
         this.brake = lerp(this.brake, targetBrake, clamp(dt * 19, 0, 1));
@@ -2076,8 +2079,10 @@
         // Smooth linear naturally aspirated pull with responsive low-end torque
         torqueShape = 0.78 + 0.24 * Math.pow(rpmNorm, 0.68);
       } else if (car.induction === 'supercharger') {
-        // Immediate flat belt-driven low-to-top pull
-        torqueShape = 0.90 + 0.16 * Math.sin(clamp(rpmNorm * 1.05, 0, 1) * Math.PI * 0.78);
+        // Immediate flat belt-driven low-to-top pull (extra mid-high surge on Hellfire V8)
+        torqueShape = car.id === 'hellcat'
+          ? 0.94 + 0.22 * Math.sin(clamp(rpmNorm * 1.02, 0, 1) * Math.PI * 0.80)
+          : 0.90 + 0.16 * Math.sin(clamp(rpmNorm * 1.05, 0, 1) * Math.PI * 0.78);
       } else {
         // Responsive modern turbo with smooth mid-range boost swell
         const baseCurve = 0.74 + 0.24 * Math.sin(clamp(rpmNorm * 1.12, 0, 1) * Math.PI * 0.85);
@@ -2731,8 +2736,9 @@
       yawTorque -= this.yawRate * baseYawDamp * handbrakeDampScale;
       if (this.brake > 0.15) yawTorque -= this.yawRate * this.brake * 1800;
       if (this.absActive) yawTorque -= this.yawRate * this.absIntensity * 950;
-      if (speedKmh > 110 && absSlipDeg < 5.0 && this.handbrakeBlend < 0.1) {
-        yawTorque -= this.yawRate * hiSpdSteer * 850 * (1 - deepHoldEase * 0.65);
+      if (speedKmh > 110 && absSlipDeg < (car.concept === 'straight' ? 7.5 : 5.0) && this.handbrakeBlend < 0.1) {
+        const straightStabMult = car.concept === 'straight' ? 1.45 : 1.0;
+        yawTorque -= this.yawRate * hiSpdSteer * 850 * straightStabMult * (1 - deepHoldEase * 0.65);
       }
       if (this.tcsIntensity > 0.02 && escLatDemand > 0.01) {
         // Real ESC pulsed outer-wheel brake modulation (~14-20 Hz "가가가각"): catches slide progressively without a blunt snap!

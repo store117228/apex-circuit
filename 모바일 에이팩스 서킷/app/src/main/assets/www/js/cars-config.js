@@ -7,7 +7,7 @@
   const ApexGP = (window.ApexGP = window.ApexGP || {});
   const LIVE_CARS_KEY = 'apex_circuit_live_cars_v1';
   const GEAR_SCHEMA_VER = 2; // v23+: real-world 5~8 speed gearboxes & 5.00..2.50 final drive scale
-  const SPEC_SCHEMA_VER = 3; // v26.8: Hellfire V8 Extreme class rebalance
+  const SPEC_SCHEMA_VER = 4; // v3.1: Hellfire V8 mid-high accel & straight-line stability rebalance
   const DEFAULT_GEAR_RATIOS = [0, 3.35, 2.24, 1.62, 1.24, 0.98, 0.80];
 
   const FILE_CAR_SPECS = {
@@ -1307,17 +1307,17 @@
                 },
     "hellcat":  {
                     "mass":  1690,
-                    "baseHP":  810,
-                    "baseTorqueNm":  960,
+                    "baseHP":  875,
+                    "baseTorqueNm":  1010,
                     "redline":  6800,
                     "idleRpm":  780,
-                    "baseFrontGrip":  1.05,
-                    "baseRearGrip":  1.06,
-                    "baseTurnIn":  1.01,
+                    "baseFrontGrip":  1.02,
+                    "baseRearGrip":  1.15,
+                    "baseTurnIn":  0.96,
                     "baseAero":  0.96,
-                    "baseDriftBias":  58,
-                    "baseSuspension":  56,
-                    "baseBrakeBalance":  58,
+                    "baseDriftBias":  40,
+                    "baseSuspension":  70,
+                    "baseBrakeBalance":  60,
                     "baseFinalDrive":  76,
                     "baseAeroDownforce":  46,
                     "drivetrain":  "FR",
@@ -1335,7 +1335,7 @@
                                        0.72
                                    ],
                     "gearSchemaVer":  2,
-                    "specSchemaVer":  3,
+                    "specSchemaVer":  4,
                     "defaultColor":  "#000000",
                     "colorName":  "커스텀 (#000000)",
                     "style":  {
