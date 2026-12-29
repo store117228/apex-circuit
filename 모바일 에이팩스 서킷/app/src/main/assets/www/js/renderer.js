@@ -4498,41 +4498,98 @@
         [-1, 1].forEach((side) => {
           const uEdge = side > 0 ? 1.0 : 0.0;
 
-          // Seamless body-colored A-pillar + roof cantrail arch (tucks into C-pillar top, thickens downward via cabinArchThick)
-          const archRx = 0.025 * (1.0 + (archThickScale - 1.0) * 0.25);
-          const archRy = 0.017 * archThickScale;
-          const archDropY = Math.max(0, archRy - 0.017) * 0.78;
-          const archOutX = Math.max(0, archRx - 0.025) * 0.15;
-          const archPts = [];
-          const rCornerTuck = evalRoofSurface(uEdge, 0.0, 0.004 - archDropY);
-          rCornerTuck.x += side * (0.002 + archOutX);
-          rCornerTuck.z -= 0.018;
-          rCornerTuck.y -= 0.004;
-          archPts.push(rCornerTuck);
-          const rCorner = evalRoofSurface(uEdge, 0.0, 0.006 - archDropY);
-          rCorner.x += side * (0.002 + archOutX);
-          archPts.push(rCorner);
-          for (let i = 1; i <= 9; i++) {
-            const pt = evalRoofSurface(uEdge, i / 10, 0.007 - archDropY);
-            pt.x += side * (0.002 + archOutX);
-            archPts.push(pt);
+          // Seamless flat stamped sheet-metal A-pillar + roof cantrail ribbon ('넓은 면', scales via cabinArchThick)
+          const railBandV = Math.max(0.028, Math.min(0.36, 0.085 * Math.pow(archThickScale, 1.12)));
+          const aSideU = Math.max(0.024, Math.min(0.18, 0.052 * (0.55 + 0.50 * archThickScale)));
+          const aWsWrap = Math.max(0.018, Math.min(0.072, 0.032 + Math.max(0, archThickScale - 1.0) * 0.016));
+          const uCornerStart = Math.max(0.35, 1.0 - aSideU - 0.06);
+          const vCornerEnd = Math.max(0.32, 1.0 - railBandV - 0.08);
+          const uRailEnd = Math.max(0.25, 1.0 - aSideU);
+          const vPillarTop = Math.max(0.45, 1.0 - railBandV);
+
+          const pInCorner = evalSideGlass(uRailEnd, vPillarTop, side);
+          const pOutCorner = evalRoofSurface(uEdge, 1.0, 0.005);
+
+          const evalArchRibbon = (lu, lv, radialShift) => {
+            const bandCrowd = 0.0022 * Math.sin(lv * Math.PI);
+            const flatOff = (0.0058 + bandCrowd) + radialShift;
+            let pIn, pOut;
+            let isFrontWrap = false;
+            if (lu <= 0.56) {
+              const t = lu / 0.56;
+              const u = -0.02 + (uCornerStart + 0.02) * t;
+              const uC = Math.max(0, Math.min(1, u));
+              pIn = evalSideGlass(uC, vPillarTop, side);
+              pOut = evalSideGlass(uC, 1.0, side);
+              if (u < 0) {
+                const ext = u * 0.65;
+                pIn.z += ext;
+                pOut.z += ext;
+              }
+            } else if (lu >= 0.68) {
+              const t = (lu - 0.68) / 0.32;
+              const vRaw = vCornerEnd * (1.0 - t) + (-0.05) * t;
+              const vC = Math.max(0, Math.min(1, vRaw));
+              pIn = evalSideGlass(uRailEnd, vC, side);
+              const uWs = side > 0 ? (1.0 - aWsWrap) : aWsWrap;
+              pOut = evalFrontWS(uWs, vC);
+              if (vRaw < 0) {
+                pIn.y += vRaw * 0.28;
+                pOut.y += vRaw * 0.28;
+                pIn.z -= vRaw * 0.08;
+                pOut.z -= vRaw * 0.08;
+              }
+              isFrontWrap = true;
+            } else {
+              const tau = (lu - 0.56) / 0.12;
+              const pInA = evalSideGlass(uCornerStart, vPillarTop, side);
+              const pInB = evalSideGlass(uRailEnd, vCornerEnd, side);
+              pIn = new THREE.Vector3(
+                qBez(pInA.x, pInCorner.x, pInB.x, tau),
+                qBez(pInA.y, pInCorner.y, pInB.y, tau),
+                qBez(pInA.z, pInCorner.z, pInB.z, tau)
+              );
+              const pOutA = evalSideGlass(uCornerStart, 1.0, side);
+              const uWs = side > 0 ? (1.0 - aWsWrap) : aWsWrap;
+              const pOutB = evalFrontWS(uWs, vCornerEnd);
+              pOut = new THREE.Vector3(
+                qBez(pOutA.x, pOutCorner.x, pOutB.x, tau),
+                qBez(pOutA.y, pOutCorner.y, pOutB.y, tau),
+                qBez(pOutA.z, pOutCorner.z, pOutB.z, tau)
+              );
+              isFrontWrap = tau > 0.45;
+            }
+            const pt = new THREE.Vector3(
+              pIn.x + (pOut.x - pIn.x) * lv,
+              pIn.y + (pOut.y - pIn.y) * lv,
+              pIn.z + (pOut.z - pIn.z) * lv
+            );
+            pt.x += side * (flatOff * (isFrontWrap ? (1.0 - lv * 0.45) : 0.96));
+            pt.y += flatOff * (0.36 + lv * 0.34);
+            if (isFrontWrap) pt.z += flatOff * (0.65 * lv);
+            return pt;
+          };
+
+          const archRibbonGeo = buildParametricSurface(
+            opaqueLowSpec ? 14 : 26,
+            opaqueLowSpec ? 3 : 6,
+            (lu, lv) => evalArchRibbon(lu, lv, 0.0),
+            side > 0
+          );
+          const archRibbonMesh = new THREE.Mesh(archRibbonGeo, archMat);
+          archRibbonMesh.castShadow = true;
+          archRibbonMesh.receiveShadow = !isGhost;
+          bodyTilt.add(archRibbonMesh);
+
+          if (cPillarInnerMat) {
+            const archInnerGeo = buildParametricSurface(
+              14,
+              3,
+              (lu, lv) => evalArchRibbon(lu, lv, -0.0072),
+              !(side > 0)
+            );
+            bodyTilt.add(new THREE.Mesh(archInnerGeo, cPillarInnerMat));
           }
-          const fCorner = evalRoofSurface(uEdge, 1.0, 0.006 - archDropY);
-          fCorner.x += side * (0.002 + archOutX);
-          archPts.push(fCorner);
-          for (let i = 6; i >= 0; i--) {
-            const v = (i / 6) * 0.95;
-            const pt = evalFrontWS(uEdge, v);
-            pt.x += side * (0.003 + archOutX);
-            pt.y += 0.004 - archDropY * 0.65;
-            archPts.push(pt);
-          }
-          const fBase0 = evalFrontWS(uEdge, 0.0);
-          const fBase1 = evalFrontWS(uEdge, 0.16);
-          const fBuried = fBase0.clone().addScaledVector(fBase1.clone().sub(fBase0), -0.35);
-          fBuried.x += side * (0.002 + archOutX);
-          archPts.push(fBuried);
-          addSweptTrim(archPts, archRx, archRy, opaqueLowSpec ? 22 : 44, opaqueLowSpec ? 6 : 8, archMat, 'lateral');
 
           if (!opaqueLowSpec) {
             // Flush stamped B-pillar strip hugging side glass tightly and buried into beltline + roof rail
@@ -9688,7 +9745,7 @@
 
     ctx.fillStyle = '#93c5fd';
     ctx.font = '800 28px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 2.3v', 540, 278);
+    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 2.4v', 540, 278);
 
     // Outer metallic frame
     ctx.strokeStyle = 'rgba(148, 197, 255, 0.45)';
@@ -9714,7 +9771,7 @@
     ctx.fillRect(0, 0, 512, 44);
     ctx.fillStyle = '#38bdf8';
     ctx.font = '800 18px "JetBrains Mono", monospace';
-    ctx.fillText('DYNO & TELEMETRY LIVE · 2.3v', 22, 28);
+    ctx.fillText('DYNO & TELEMETRY LIVE · 2.4v', 22, 28);
 
     // Dyno grid
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
