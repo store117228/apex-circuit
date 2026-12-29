@@ -3317,9 +3317,14 @@
     const cabinFrontCurveDelta = Math.max(0.0, Math.min(0.16, typeof style.cabinFrontCurve === 'number' && isFinite(style.cabinFrontCurve) ? style.cabinFrontCurve : 0.0));
     const cabinRearCurveDelta = Math.max(0.0, Math.min(0.16, typeof style.cabinRearCurve === 'number' && isFinite(style.cabinRearCurve) ? style.cabinRearCurve : 0.0));
     const cabinRoofSlopeDelta = Math.max(-0.16, Math.min(0.16, typeof style.cabinRoofSlope === 'number' && isFinite(style.cabinRoofSlope) ? style.cabinRoofSlope : 0.0));
-    const cPillarScale = Math.max(
-      0.35,
-      Math.min(2.20, typeof style.cabinCPillar === 'number' && isFinite(style.cabinCPillar) ? style.cabinCPillar : 1.0)
+    const cPillarLegacyScale = typeof style.cabinCPillar === 'number' && isFinite(style.cabinCPillar) ? style.cabinCPillar : 1.0;
+    const cPillarSideScale = Math.max(
+      0.25,
+      Math.min(2.20, typeof style.cabinCPillarSide === 'number' && isFinite(style.cabinCPillarSide) ? style.cabinCPillarSide : cPillarLegacyScale)
+    );
+    const cPillarRearScale = Math.max(
+      0.25,
+      Math.min(2.20, typeof style.cabinCPillarRear === 'number' && isFinite(style.cabinCPillarRear) ? style.cabinCPillarRear : cPillarLegacyScale)
     );
 
     const baseRoofFrontFrac = isMidWedge ? 0.36 : is911 ? 0.31 : isSedan ? 0.31 : isHatch ? 0.30 : 0.34;
@@ -4372,9 +4377,9 @@
           Math.max(0, rearSlopeRatio - 0.24) * curCabLen * (isMidWedge ? 0.18 : 0.32);
         const autoSideU = targetPillarM / curCabLen;
         const minQuarterGap = is4Seat
-          ? Math.max(0.06, 0.16 - Math.max(0, cPillarScale - 1.0) * 0.10)
-          : Math.max(0.03, 0.09 - Math.max(0, cPillarScale - 1.0) * 0.06);
-        const cSideBaseU = Math.max(0.06, Math.min(Math.max(0.12, bU - minQuarterGap), autoSideU * cPillarScale));
+          ? Math.max(0.04, 0.16 - Math.max(0, cPillarSideScale - 1.0) * 0.12)
+          : Math.max(0.02, 0.09 - Math.max(0, cPillarSideScale - 1.0) * 0.07);
+        const cSideBaseU = Math.max(0.03, Math.min(Math.max(0.10, bU - minQuarterGap), autoSideU * cPillarSideScale));
         const topTaperBase = is911 ? 0.50 : isMuscle ? 0.62 : isHatch ? 0.66 : isSedan ? 0.58 : 0.56;
         const topTaperFactor = Math.min(0.78, topTaperBase + Math.min(0.10, rearStretchM * 0.14));
 
@@ -4395,7 +4400,7 @@
         const autoRearFrac =
           baseCRearFrac +
           Math.min(0.075, rearStretchM * 0.085 + Math.max(0, rearSlopeRatio - 0.24) * 0.14);
-        const cRearBaseFrac = Math.max(0.04, Math.min(0.27, autoRearFrac * cPillarScale));
+        const cRearBaseFrac = Math.max(0.025, Math.min(0.36, autoRearFrac * cPillarRearScale));
 
         // Outward YZ normal of the rear backlight slope (uniform thickness for vertical hatches and flat fastbacks)
         const rearSlopeBot = evalRearGlass(0.5, 0.0);
@@ -4412,7 +4417,7 @@
           const vClamped = Math.max(0, Math.min(1, vPos));
           const topFlush = 1.0 - 0.35 * Math.pow(vClamped, 4);
           const sideUAtV = cSideBaseU * (1.0 - (1.0 - topTaperFactor) * Math.pow(vClamped, 0.72));
-          const rearFracAtV = Math.min(0.28, cRearBaseFrac * (1.06 - 0.22 * vClamped));
+          const rearFracAtV = Math.min(0.37, cRearBaseFrac * (1.06 - 0.22 * vClamped));
 
           const evalRearPt = (tR) => {
             const uRear = side > 0 ? (1.0 - tR * rearFracAtV) : (tR * rearFracAtV);
