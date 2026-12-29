@@ -54,6 +54,48 @@
     na_light: { rpmMin: 0.42, durBase: 0.42, durRpm: 0.52, initAmp: 0.76, gapMin: 0.125, gapSpan: 0.088, tailMin: 0.42, tailSpan: 0.36 }
   };
 
+  // Real-world calibrated braking hardware profiles (100->0 & 200->100 km/h, curb mass, stock tires)
+  // baseG: nominal tire/hydraulic braking G near 100 km/h
+  // gripCapMult: tire/chassis braking grip ceiling factor
+  // hiSpdFade: rotor-speed/thermal μ drop above 70 km/h toward 200+ km/h (PCCB/track cars fade less)
+  // lowSpdBite: extra mechanical pad bite + low rotor-speed μ gain below 108 km/h toward 0 km/h
+  // regenG: EV blended regenerative braking G (peaks at low/mid speeds)
+  const CAR_BRAKE_PROFILES = {
+    mx5:      { baseG: 1.23, gripCapMult: 1.15, hiSpdFade: 0.28, lowSpdBite: 0.19 },
+    gt86:     { baseG: 1.20, gripCapMult: 1.12, hiSpdFade: 0.30, lowSpdBite: 0.18 },
+    s2k:      { baseG: 1.22, gripCapMult: 1.13, hiSpdFade: 0.29, lowSpdBite: 0.18 },
+    wrx:      { baseG: 1.17, gripCapMult: 1.09, hiSpdFade: 0.32, lowSpdBite: 0.18 },
+    avante_n: { baseG: 1.26, gripCapMult: 1.17, hiSpdFade: 0.27, lowSpdBite: 0.19 },
+    rx7:      { baseG: 1.22, gripCapMult: 1.13, hiSpdFade: 0.29, lowSpdBite: 0.18 },
+    exige:    { baseG: 1.37, gripCapMult: 1.27, hiSpdFade: 0.25, lowSpdBite: 0.20 },
+    boss_v8:  { baseG: 1.17, gripCapMult: 1.08, hiSpdFade: 0.33, lowSpdBite: 0.17 },
+    m4:       { baseG: 1.30, gripCapMult: 1.21, hiSpdFade: 0.25, lowSpdBite: 0.19 },
+    a45:      { baseG: 1.28, gripCapMult: 1.19, hiSpdFade: 0.26, lowSpdBite: 0.19 },
+    gt3:      { baseG: 1.45, gripCapMult: 1.35, hiSpdFade: 0.24, lowSpdBite: 0.21 },
+    gtr:      { baseG: 1.33, gripCapMult: 1.23, hiSpdFade: 0.26, lowSpdBite: 0.19 },
+    huracan:  { baseG: 1.41, gripCapMult: 1.31, hiSpdFade: 0.25, lowSpdBite: 0.20 },
+    hellcat:  { baseG: 1.15, gripCapMult: 1.06, hiSpdFade: 0.35, lowSpdBite: 0.17 },
+    ioniq6n:  { baseG: 1.22, gripCapMult: 1.13, hiSpdFade: 0.34, lowSpdBite: 0.18 }
+  };
+
+  function getCarBrakeProfile(car) {
+    if (car && CAR_BRAKE_PROFILES[car.id]) return CAR_BRAKE_PROFILES[car.id];
+    const m = (car && car.mass) || 1450;
+    const massNorm = clamp((m - 1020) / 1180, 0, 1);
+    const grp = car && car.group;
+    const grpBonus = grp === 'extreme' ? 0.14 : grp === 'performance' ? 0.06 : 0.0;
+    const cpt = car && car.concept;
+    const cptBonus = cpt === 'corner' ? 0.06 : cpt === 'straight' ? -0.02 : 0.0;
+    const baseG = clamp(1.24 - massNorm * 0.08 + grpBonus + cptBonus, 1.15, 1.46);
+    return {
+      baseG,
+      gripCapMult: baseG * 0.93,
+      hiSpdFade: clamp(0.28 + massNorm * 0.05 - grpBonus * 0.30, 0.24, 0.34),
+      lowSpdBite: grp === 'extreme' ? 0.20 : grp === 'performance' ? 0.19 : 0.18,
+      regenG: car && car.induction === 'electric' ? 0.08 : 0
+    };
+  }
+
   class CarPhysics {
     constructor(track, carDef, tuning) {
       this.track = track;
@@ -519,6 +561,7 @@
       this.driftGraceTimer = 0;
       this.steerHoldTime = 0;
       this.steerHoldDir = 0;
+      this.brakeHoldTime = 0;
       this.driftSettleTimer = 0;
       this.lastDriftSign = 0;
       this.postZeroTimer = 0;
@@ -840,6 +883,7 @@
       this.driftGraceTimer = 0;
       this.steerHoldTime = 0;
       this.steerHoldDir = 0;
+      this.brakeHoldTime = 0;
       this.driftSettleTimer = 0;
       this.lastDriftSign = 0;
       this.postZeroTimer = 0;
@@ -878,6 +922,7 @@
       const thrRate = car.induction === 'electric' ? 40 : car.induction === 'na' ? 22 : car.induction === 'supercharger' ? 20 : 14;
       this.throttle = lerp(this.throttle, rawThrottle, clamp(dt * thrRate, 0, 1));
       this.brake = lerp(this.brake, rawBrake, clamp(dt * 18, 0, 1));
+      this.brakeHoldTime = 0;
       this.vLong = 0;
       this.vLat = 0;
       this.yawRate = 0;
@@ -1208,14 +1253,19 @@
 
       const thrRate = car.induction === 'na' ? 22 : car.induction === 'supercharger' ? 20 : 14;
       this.throttle = lerp(this.throttle, effThrottle, clamp(dt * thrRate, 0, 1));
-      if (effBrake > this.brake) {
-        const brkRate = this.brake < 0.72 ? 11.5 : 3.4;
-        const stepAdd =
-          (effBrake - this.brake) * clamp(dt * brkRate, 0, 1) +
-          dt * (this.brake < 0.72 ? 0.55 : 0.16);
-        this.brake = Math.min(effBrake, this.brake + stepAdd);
+      if (effBrake > 0.05) {
+        this.brakeHoldTime = Math.min(1.0, this.brakeHoldTime + dt);
       } else {
-        this.brake = lerp(this.brake, effBrake, clamp(dt * 20, 0, 1));
+        this.brakeHoldTime = Math.max(0, this.brakeHoldTime - dt * 6.5);
+      }
+      // Progressive hold-based hydraulic brake pressure (like steering hold: quick tap = gentle trim, deeper hold = full threshold braking)
+      const brkHoldProg = clamp(this.brakeHoldTime / 0.62, 0, 1);
+      const brkHoldScale = 0.34 + 0.66 * (0.48 * brkHoldProg + 0.52 * Math.pow(brkHoldProg, 1.55));
+      const targetBrake = effBrake * brkHoldScale;
+      if (targetBrake > this.brake) {
+        this.brake = lerp(this.brake, targetBrake, clamp(dt * 19, 0, 1));
+      } else {
+        this.brake = lerp(this.brake, targetBrake, clamp(dt * 24, 0, 1));
       }
 
       // Shift = true mechanical rear-wheel handbrake (strictly separate from foot brake)
@@ -2276,8 +2326,28 @@
       }
 
 
-      // Braking force (4-wheel foot brake with selective wheel-lockup ABS)
-      const rawBrakeDemand = this.brake * effMass * 14.0 * globalBrakeMult;
+      // Braking force (4-wheel foot brake with real-world mass/hardware scaling, speed-dependent pad bite/fade & Bosch-style ABS)
+      const brakeProf = getCarBrakeProfile(car);
+      const refMass = Math.max(650, car.mass || 1450);
+      const massBrakeScale = clamp(Math.pow(refMass / Math.max(effMass, 650), 0.40), 0.72, 1.28);
+      const massFadeScale = clamp(Math.pow(effMass / refMass, 0.30), 0.78, 1.32);
+      const lowSpdFrac = Math.pow(clamp((108 - speedKmh) / 108, 0, 1), 1.25);
+      const hiSpdFrac = Math.pow(clamp((speedKmh - 70) / 130, 0, 1), 1.08);
+      const speedBrakeBite = Math.max(
+        0.60,
+        1.0 + brakeProf.lowSpdBite * lowSpdFrac - brakeProf.hiSpdFade * massFadeScale * hiSpdFrac
+      );
+      const evRegenG = brakeProf.regenG
+        ? brakeProf.regenG * (0.30 + 0.70 * clamp((135 - speedKmh) / 115, 0, 1))
+        : 0;
+      // Progressive pedal force curve: fine modulation on light taps, deeper authority as held toward 100%
+      const pedalDemand = 0.85 * this.brake + 0.15 * this.brake * this.brake;
+      const rawBrakeDemand =
+        pedalDemand *
+        effMass *
+        g *
+        (brakeProf.baseG * massBrakeScale * speedBrakeBite + evRegenG * massBrakeScale) *
+        globalBrakeMult;
       const steerDemand = Math.min(1, Math.abs(this.steerAngle) / Math.max(maxSteerRad, 0.08));
       const prevAlphaRatio = clamp(
         Math.abs(prevSlipRad) / Math.max((tires.slipPeakDeg * Math.PI) / 180, 0.08),
@@ -2285,14 +2355,17 @@
         1
       );
       const steerLoad = clamp(prevAlphaRatio * 0.6 + steerDemand * 0.4, 0, 1);
+      const tireBrakeScale = tires.peakGrip / 1.10;
+      const tireLoadSens = clamp(Math.pow(refMass / Math.max(effMass, 650), 0.14), 0.88, 1.12);
       const brakeGripCapacity =
         effMass *
         g *
-        tires.peakGrip *
+        tireBrakeScale *
+        tireLoadSens *
         brakeSurfaceGrip *
         gripLoadScale *
         Math.pow(globalBrakeMult, 0.72) *
-        (1.14 + preAeroLoad * 0.62) *
+        (brakeProf.gripCapMult * speedBrakeBite + evRegenG * 0.45 + preAeroLoad * 0.14) *
         (1 - steerLoad * 0.30);
       let fBrake = 0;
       if (this.brake > 0.01 && Math.abs(this.vLong) > 0.4) {
@@ -2313,7 +2386,8 @@
           this.absActive = true;
           this.absIntensity = clamp(this.brakeLockSlip * 1.15, 0.18, 1.0);
           this.absPhase += dt * 84;
-          this.absModFactor = 0.89 + 0.11 * Math.sin(this.absPhase);
+          const absBlend = clamp((speedKmh - 24) / 14, 0, 1);
+          this.absModFactor = lerp(1.0, 0.93 + 0.07 * Math.sin(this.absPhase), absBlend);
           if (Math.sin(this.absPhase) < -0.3) {
             this.brakeLockSlip = Math.max(0, this.brakeLockSlip - dt * 1.6);
           }
