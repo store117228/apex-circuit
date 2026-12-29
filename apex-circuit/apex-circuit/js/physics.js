@@ -1474,8 +1474,6 @@
       const carHandlingResp = conceptSteerMult * massSteerScale;
 
       const hiSpdSteer = Math.pow(clamp((speedKmh - 45) / 165, 0, 1), 0.78);
-      const holdProg = clamp(this.steerHoldTime / 0.336, 0, 1);
-      const holdEase = Math.pow(holdProg, 1.95);
       const thrFactor = clamp(this.throttle, 0, 1);
       const dynSteerBlend = clamp((speedKmh - 15) / 45, 0.25, 1.0);
 
@@ -1484,24 +1482,32 @@
       const cfgHighRad = ((stCfg.maxSteerHighDeg !== undefined ? stCfg.maxSteerHighDeg : 3.8) * Math.PI) / 180;
       const baseMaxSteerRad =
         lerp(cfgLowRad, cfgHighRad, Math.pow(clamp((speedKmh - 20) / 200, 0, 1), 0.82)) * conceptMaxSteerMult;
-      const throttleSteerEnv = lerp(1.06, 0.86 + 0.14 * holdProg, thrFactor);
-      const accelSteerScale = lerp(1.0, throttleSteerEnv, dynSteerBlend);
-      // Sustained high-speed steering hold (0.7x time: >0.385s -> 1.40s full extended lock)
-      const deepHoldInputScale = clamp((Math.abs(rawSteer) - 0.35) / 0.50, 0, 1);
-      const hiSpdHoldGate = clamp((speedKmh - 70) / 120, 0, 1);
-      const deepHoldProg = clamp((this.steerHoldTime - 0.385) / 1.015, 0, 1);
-      const deepHoldEase = deepHoldProg * (0.55 + 0.45 * deepHoldProg) * deepHoldInputScale;
-      const deepHoldAngleMult = 1.0 + hiSpdHoldGate * deepHoldEase * 1.45;
-      // Cornering-focused cars unlock extra steering angle under high-speed lateral G to carve tight apexes
-      const cornerHiLatBoost =
+      const throttleSteerEnv = lerp(1.04, 0.96, thrFactor);
+      const accelSteerBase = lerp(1.0, throttleSteerEnv, dynSteerBlend);
+
+      // Single smooth, continuous, monotonic steering hold ramp (0 -> 1.40s) with zero mid-hold knee/surge.
+      // At mid-high speeds (> ~55 km/h), short taps start lighter/calmer and sustained holds climb evenly to full lock.
+      const holdRamp = clamp(this.steerHoldTime / 1.40, 0, 1);
+      const holdInputScale = lerp(0.45, 1.0, clamp((Math.abs(rawSteer) - 0.25) / 0.55, 0, 1));
+      const tapGate = clamp((speedKmh - 55) / 75, 0, 1) * (1 - clamp(this.handbrakeBlend, 0, 1));
+      const hiSpdHoldGate = clamp((speedKmh - 55) / 95, 0, 1);
+      const fullHoldMult = car.concept === 'corner' ? 2.80 : 2.45;
+      const cornerHardCapRad = (18.0 * Math.PI) / 180;
+      const conceptCapRad =
         car.concept === 'corner'
-          ? clamp((speedKmh - 65) / 110, 0, 1) * (0.08 + clamp(Math.abs(this.latG) / 1.4, 0, 1) * 0.14)
-          : 0;
-      const maxSteerCapMult = car.concept === 'corner' ? 1.04 : 0.92;
-      const maxSteerRad = Math.min(
-        cfgLowRad * conceptMaxSteerMult * maxSteerCapMult,
-        baseMaxSteerRad * accelSteerScale * deepHoldAngleMult * (1.0 + cornerHiLatBoost)
+          ? Math.min(cornerHardCapRad, cfgLowRad * conceptMaxSteerMult * 1.04)
+          : cfgLowRad * conceptMaxSteerMult * 0.92;
+      const endTargetRad = Math.min(
+        conceptCapRad,
+        lerp(
+          baseMaxSteerRad * accelSteerBase,
+          Math.min(conceptCapRad, baseMaxSteerRad * fullHoldMult),
+          hiSpdHoldGate * holdInputScale
+        )
       );
+      const tapStartFrac = lerp(1.0, 0.32, tapGate);
+      const startTargetRad = Math.min(endTargetRad, baseMaxSteerRad * tapStartFrac);
+      const maxSteerRad = Math.min(conceptCapRad, lerp(startTargetRad, endTargetRad, holdRamp));
       const slideStartDeg = this.intentionalDriftLock || this.handbrakeBlend > 0.2 ? 9.0 : 11.5;
       const slideFactor = clamp((prevAbsSlip - slideStartDeg) / 16.0, 0, 1);
 
@@ -1518,7 +1524,7 @@
         isTrueRearSlide && prevAbsSlip >= 5.5
           ? clamp((prevAbsSlip - 5.5) / 6.0, 0, 1) * lowSpdAlignGate
           : 0;
-      const driftSteerAuthority = maxSteerRad;
+      const driftSteerAuthority = endTargetRad;
       const cfgCounterExtra = drCfg.counterExtraDeg !== undefined ? drCfg.counterExtraDeg : 4.2;
       const cfgCounterLeadYaw = drCfg.counterLeadYaw !== undefined ? drCfg.counterLeadYaw : 1.15;
       const cfgNeutralAlign = drCfg.neutralAlignRatio !== undefined ? drCfg.neutralAlignRatio : 0.84;
@@ -1556,7 +1562,7 @@
       const rateLo = stCfg.uniformRateLow !== undefined ? stCfg.uniformRateLow : 8.6;
       const rateHi = stCfg.uniformRateHigh !== undefined ? stCfg.uniformRateHigh : 6.0;
       const unwindReturnRate = stCfg.unwindReturnRate !== undefined ? stCfg.unwindReturnRate : 18.0;
-      const baseSteerSpeed = lerp(rateLo, rateHi, hiSpdSteer) * agilityFactor * (1.0 + deepHoldEase * 0.25);
+      const baseSteerSpeed = lerp(rateLo, rateHi, hiSpdSteer) * agilityFactor;
       // Weighty turn-in preserved, while drift unwinding & neutral steering release return crisply to 0 deg!
       const isUnwindSteer =
         Math.abs(targetSteer) < Math.abs(this.steerAngle) - 0.005 || targetSteer * this.steerAngle < 0;
@@ -2538,8 +2544,11 @@
           : dLogic === 'torque_vector'
             ? 1 + this.handbrakeBlend * 0.10
             : 1.0;
+      const hiSpdFrontGate = clamp((speedKmh - 65) / 115, 0, 1);
       const cornerHiSpdGrip =
         car.concept === 'corner' ? 1.0 + 0.05 * clamp((speedKmh - 75) / 115, 0, 1) : 1.0;
+      const hiSpdFrontBite =
+        1.0 + hiSpdFrontGate * (car.concept === 'corner' ? 0.06 : car.concept === 'straight' ? 0.04 : 0.05);
       let frontPeak =
         baseCornerG *
         (frontLoad * 2.0) *
@@ -2547,6 +2556,7 @@
         turnInFactor *
         frontBiteBoost *
         cornerHiSpdGrip *
+        hiSpdFrontBite *
         gripLoadScale;
       if (isFF && this.throttle > 0.15 && speed > 5) {
         // Real e-LSD (Avante N) retains strong corner-carving front bite under throttle (mild progressive washout only at extreme slip)
@@ -2748,11 +2758,19 @@
       frontPeak *= lerp(1.0, tireDriftGripMult, 0.85);
       rearPeak *= tireDriftGripMult;
 
+      // Reduce high-speed front washout when steering past slipPeakRad so cars carve tighter instead of plowing
+      const frontHiSpdRet = lerp(
+        tires.slideRetention,
+        Math.max(tires.slideRetention, 0.94),
+        hiSpdFrontGate * (1 - this.handbrakeBlend * 0.5)
+      );
+      const frontSlipPeakRad =
+        slipPeakRad * (0.95 + (1 - suspNorm) * 0.12) * (1.0 + hiSpdFrontGate * 0.18);
       const fyF_g = tireCurve(
         alphaF,
         frontPeak,
-        tires.slideRetention,
-        slipPeakRad * (0.95 + (1 - suspNorm) * 0.12)
+        frontHiSpdRet,
+        frontSlipPeakRad
       );
       const baseRearRet = Math.max(
         0.72,
@@ -2785,7 +2803,7 @@
       if (this.absActive) yawTorque -= this.yawRate * this.absIntensity * 950;
       if (speedKmh > 110 && absSlipDeg < (car.concept === 'straight' ? 7.5 : 5.0) && this.handbrakeBlend < 0.1) {
         const straightStabMult = car.concept === 'straight' ? 1.45 : 1.0;
-        yawTorque -= this.yawRate * hiSpdSteer * 850 * straightStabMult * (1 - deepHoldEase * 0.65);
+        yawTorque -= this.yawRate * hiSpdSteer * 850 * straightStabMult * (1 - holdRamp * holdInputScale * 0.55);
       }
       if (this.tcsIntensity > 0.02 && escLatDemand > 0.01) {
         // Real ESC pulsed outer-wheel brake modulation (~14-20 Hz "가가가각"): catches slide progressively without a blunt snap!
