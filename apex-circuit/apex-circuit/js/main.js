@@ -4179,6 +4179,7 @@
           sound.silence();
           const pos = computePosition();
           const carDef = ApexGP.Cars.get(state.carId);
+          const raceTargetLaps = Math.max(1, Number(state.totalLaps || (state.track && state.track.raceLaps) || 2));
           const finEval = ApexGP.Records
             ? ApexGP.Records.recordRaceFinish({
                 trackId: state.track.id,
@@ -4189,6 +4190,7 @@
                 totalTime: state.playerPhys.totalTime,
                 bestLap: state.playerPhys.bestLap,
                 lastLap: completed.lapTime,
+                targetLaps: raceTargetLaps,
                 wallHits: state.playerPhys.sessionWallHits || 0,
                 carHits: state.playerPhys.sessionCarHits || 0,
                 optimalDriftSec: state.playerPhys.sessionOptimalDriftSec || 0,
@@ -4207,9 +4209,13 @@
             carId: state.carId,
             carName: carDef ? carDef.name : state.carId,
             carGroup: carDef ? carDef.group : 'extreme',
+            isPointToPoint: !!state.track.isPointToPoint,
             position: pos,
             totalCars: state.totalCars,
             difficulty: state.raceDifficulty,
+            targetLaps: raceTargetLaps,
+            lapsCompleted: completed.lapNumber,
+            displayTime: state.playerPhys.totalTime,
             totalTime: state.playerPhys.totalTime,
             bestLap: state.playerPhys.bestLap,
             topSpeedKmh: state.playerPhys.sessionMaxSpeedKmh || completed.topSpeedKmh || 0,

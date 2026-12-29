@@ -432,10 +432,7 @@
     const trackBestObj = carGroup ? getTrackOverallBest(trackId, carGroup) : getTrackOverallBest(trackId);
     const carRec = getCarTrackRecord(trackId, carId);
 
-    const isTimeAttack = (payload.mode || 'race') === 'time_attack';
-    const displayLap = isTimeAttack
-      ? (payload.totalTime || payload.lastLap || payload.bestLap)
-      : (payload.bestLap || payload.lastLap || payload.totalTime);
+    const displayLap = payload.totalTime || payload.lastLap || payload.bestLap;
     const prevLast = store.lastRun && store.lastRun.trackId === trackId && store.lastRun.carId === carId ? store.lastRun : null;
     const savedTargetLaps = Math.max(1, Math.round(Number(payload.targetLaps) || (prevLast && Number(prevLast.targetLaps)) || 0)) || null;
     store.lastRun = {

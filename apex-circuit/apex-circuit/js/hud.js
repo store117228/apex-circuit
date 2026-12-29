@@ -4897,7 +4897,12 @@
       if (this.el.finishRankUnit) this.el.finishRankUnit.textContent = isRace ? '등' : '위';
       if (this.el.finishModeBadge) {
         if (isRace) {
-          this.el.finishModeBadge.textContent = `AI RACE${diffTxt} · ${summary.position || 1}/${summary.totalCars || 4}`;
+          const lapSuffix = summary.isPointToPoint
+            ? ' · STAGE CLEAR'
+            : (summary.targetLaps || summary.lapsCompleted)
+              ? ` · ${summary.targetLaps || summary.lapsCompleted} LAP`
+              : '';
+          this.el.finishModeBadge.textContent = `AI RACE${diffTxt} · ${summary.position || 1}/${summary.totalCars || 4}${lapSuffix}`;
         } else {
           const grpMap = { extreme: '익스트림', performance: '퍼포먼스', standard: '스탠다드' };
           const grpLbl = grpMap[summary.carGroup] || '그룹';
@@ -4924,7 +4929,7 @@
         this.el.finishTaAutoCheck.checked = summary.taAutoResult !== false;
       }
 
-      const mainTime = (isTA && summary.displayTime) ? summary.displayTime : (summary.bestLap || summary.totalTime);
+      const mainTime = summary.displayTime || summary.totalTime || summary.bestLap;
       if (this.el.finishMainTime) this.el.finishMainTime.textContent = formatTime(mainTime);
       const finishCarDef =
         summary.carId && ApexGP.Cars && typeof ApexGP.Cars.get === 'function'
@@ -5209,16 +5214,15 @@
       }
       const carObj = ApexGP.Cars.get(lastRun.carId);
       const isTA = lastRun.mode === 'time_attack';
+      const isRace = lastRun.mode === 'race';
       const displayTime =
-        isTA && isFinite(lastRun.totalTime) && lastRun.totalTime > 0
+        (isTA || isRace) && isFinite(lastRun.totalTime) && lastRun.totalTime > 0
           ? lastRun.totalTime
           : lastRun.lapTime;
       const baseSub = carObj ? `${(carObj.group || '').toUpperCase()} · ${carObj.drivetrain}` : '';
-      const subText = isTA
+      const subText = (isTA || isRace)
         ? `${baseSub} · ${Number(lastRun.targetLaps || fallbackLaps || 2)} LAP`
-        : lastRun.mode === 'race'
-          ? `${baseSub} · BEST 1LAP`
-          : baseSub;
+        : baseSub;
       this._updateRecThisBar('이번', carObj, displayTime, subText);
     }
 
