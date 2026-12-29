@@ -4681,18 +4681,31 @@
           bodyTilt.add(aFrontWrapMesh);
 
           if (!opaqueLowSpec) {
-            // Flush stamped B-pillar strip hugging side glass tightly and buried into beltline + roof rail
+            // Flush stamped B-pillar strip hugging side glass tightly and tucked strictly behind roof arch & beltline
             const bHalfU = isSedan ? 0.028 : 0.022;
             const bGeo = buildParametricSurface(
               2,
-              10,
+              16,
               (lu, lv) => {
                 const uPos = Math.max(0.05, Math.min(0.95, bU + (lu * 2 - 1) * bHalfU));
-                const vPos = -0.03 + lv * 1.06;
-                const pt = evalSideGlass(uPos, Math.max(0, Math.min(1, vPos)), side);
-                if (vPos < 0) pt.y += vPos * 0.32;
-                else if (vPos > 1) pt.y += (vPos - 1) * 0.20;
-                pt.x += side * 0.0045;
+                if (lv > 0.9375) {
+                  // Final top seal tuck: step slightly up and inward so tip stays strictly behind archRibbonMesh (+5.2mm) & below roofMesh (+8mm)
+                  const tTip = Math.min(1, (lv - 0.9375) / 0.0625);
+                  const pt = evalSideGlass(uPos, 1.0, side);
+                  pt.x += side * (0.0012 - tTip * 0.0010);
+                  pt.y += tTip * 0.0025;
+                  return pt;
+                }
+                const tMain = lv / 0.9375;
+                const vPos = -0.03 + tMain * 1.03;
+                const vC = Math.max(0, Math.min(1, vPos));
+                const pt = evalSideGlass(uPos, vC, side);
+                let bOffX = vC > 0.85 ? (0.0020 - ((vC - 0.85) / 0.15) * 0.0008) : 0.0020;
+                if (vPos < 0) {
+                  pt.y += vPos * 0.32;
+                  bOffX -= (-vPos) * 0.10;
+                }
+                pt.x += side * bOffX;
                 return pt;
               },
               side > 0
@@ -9834,7 +9847,7 @@
 
     ctx.fillStyle = '#93c5fd';
     ctx.font = '800 28px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 2.5v', 540, 278);
+    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 2.6v', 540, 278);
 
     // Outer metallic frame
     ctx.strokeStyle = 'rgba(148, 197, 255, 0.45)';
@@ -9860,7 +9873,7 @@
     ctx.fillRect(0, 0, 512, 44);
     ctx.fillStyle = '#38bdf8';
     ctx.font = '800 18px "JetBrains Mono", monospace';
-    ctx.fillText('DYNO & TELEMETRY LIVE · 2.5v', 22, 28);
+    ctx.fillText('DYNO & TELEMETRY LIVE · 2.6v', 22, 28);
 
     // Dyno grid
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
