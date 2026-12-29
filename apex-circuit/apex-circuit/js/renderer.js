@@ -4680,36 +4680,117 @@
           aFrontWrapMesh.receiveShadow = !isGhost;
           bodyTilt.add(aFrontWrapMesh);
 
-          if (!opaqueLowSpec) {
-            // Flush stamped B-pillar strip hugging side glass tightly and tucked strictly behind roof arch & beltline
-            const bHalfU = isSedan ? 0.028 : 0.022;
-            const bGeo = buildParametricSurface(
+          // Exact 90° vertical slice helpers on evalSideGlass(u, v, side)
+          const solveSideGlassUAtZ = (targetZ, vVal) => {
+            let uLo = 0.0;
+            let uHi = 1.0;
+            const zLo = evalSideGlass(0.0, vVal, side).z;
+            const zHi = evalSideGlass(1.0, vVal, side).z;
+            if (targetZ <= zLo) return 0.0;
+            if (targetZ >= zHi) return 1.0;
+            let u = Math.max(0.0, Math.min(1.0, (targetZ - zLo) / Math.max(1e-4, zHi - zLo)));
+            for (let it = 0; it < 6; it++) {
+              const zCur = evalSideGlass(u, vVal, side).z;
+              const err = targetZ - zCur;
+              if (Math.abs(err) < 1e-4) break;
+              if (err > 0) uLo = u;
+              else uHi = u;
+              const du = u < 0.98 ? 0.01 : -0.01;
+              const dzdu = (evalSideGlass(u + du, vVal, side).z - zCur) / du;
+              let uNext = Math.abs(dzdu) > 1e-4 ? (u + err / dzdu) : 0.5 * (uLo + uHi);
+              if (uNext <= uLo || uNext >= uHi) uNext = 0.5 * (uLo + uHi);
+              u = uNext;
+            }
+            return u;
+          };
+
+          const solveSideGlassVTopAtZ = (targetZ) => {
+            let vTop = 1.0;
+            if (targetZ < evalSideGlass(0.0, 1.0, side).z) {
+              if (targetZ <= evalSideGlass(0.0, 0.0, side).z) return 0.0;
+              let lo = 0.0;
+              let hi = 1.0;
+              for (let it = 0; it < 10; it++) {
+                const mid = 0.5 * (lo + hi);
+                if (evalSideGlass(0.0, mid, side).z < targetZ) lo = mid;
+                else hi = mid;
+              }
+              vTop = Math.min(vTop, 0.5 * (lo + hi));
+            }
+            if (targetZ > evalSideGlass(1.0, 1.0, side).z) {
+              if (targetZ >= evalSideGlass(1.0, 0.0, side).z) return 0.0;
+              let lo = 0.0;
+              let hi = 1.0;
+              for (let it = 0; it < 10; it++) {
+                const mid = 0.5 * (lo + hi);
+                if (evalSideGlass(1.0, mid, side).z > targetZ) lo = mid;
+                else hi = mid;
+              }
+              vTop = Math.min(vTop, 0.5 * (lo + hi));
+            }
+            return vTop;
+          };
+
+          const buildVerticalPillarStripGeo = (zCenter, halfZ) => {
+            const zCols = [zCenter - halfZ, zCenter, zCenter + halfZ];
+            const vTopCols = zCols.map((zc) => solveSideGlassVTopAtZ(zc));
+            return buildParametricSurface(
               2,
               16,
               (lu, lv) => {
-                const uPos = Math.max(0.05, Math.min(0.95, bU + (lu * 2 - 1) * bHalfU));
+                const colIdx = lu <= 0.25 ? 0 : lu >= 0.75 ? 2 : 1;
+                const zTarget = zCols[colIdx];
+                const vTopRaw = vTopCols[colIdx];
+                const hitsRoofRail = vTopRaw >= 0.998;
+                const vCap = hitsRoofRail ? 1.0 : Math.max(0.05, vTopRaw * 0.992);
+
                 if (lv > 0.9375) {
-                  // Final top seal tuck: step slightly up and inward so tip stays strictly behind archRibbonMesh (+5.2mm) & below roofMesh (+8mm)
                   const tTip = Math.min(1, (lv - 0.9375) / 0.0625);
-                  const pt = evalSideGlass(uPos, 1.0, side);
-                  pt.x += side * (0.0012 - tTip * 0.0010);
-                  pt.y += tTip * 0.0025;
+                  const uTop = solveSideGlassUAtZ(zTarget, vCap);
+                  const pt = evalSideGlass(uTop, vCap, side);
+                  if (hitsRoofRail) {
+                    // Tucked strictly behind archRibbonMesh (+5.2mm) & below roofMesh (+8mm)
+                    pt.x += side * (0.0012 - tTip * 0.0010);
+                    pt.y += tTip * 0.0025;
+                  } else {
+                    // Sloped A/C-arch intersection: stay strictly inside outerCurve & behind archRibbonMesh/cWrapMesh
+                    pt.x += side * (0.0012 - tTip * 0.0006);
+                  }
+                  pt.z = zTarget;
                   return pt;
                 }
+
                 const tMain = lv / 0.9375;
-                const vPos = -0.03 + tMain * 1.03;
-                const vC = Math.max(0, Math.min(1, vPos));
+                const vPos = -0.03 + tMain * (vCap + 0.03);
+                const vC = Math.max(0, Math.min(vCap, vPos));
+                const uPos = solveSideGlassUAtZ(zTarget, vC);
                 const pt = evalSideGlass(uPos, vC, side);
-                let bOffX = vC > 0.85 ? (0.0020 - ((vC - 0.85) / 0.15) * 0.0008) : 0.0020;
+                const vNorm = vCap > 0.05 ? (vC / vCap) : 1.0;
+                let bOffX = vNorm > 0.85 ? (0.0020 - ((vNorm - 0.85) / 0.15) * 0.0008) : 0.0020;
                 if (vPos < 0) {
                   pt.y += vPos * 0.32;
                   bOffX -= (-vPos) * 0.10;
                 }
                 pt.x += side * bOffX;
+                pt.z = zTarget;
                 return pt;
               },
               side > 0
             );
+          };
+
+          const bHalfZ = isSedan ? 0.044 : 0.038;
+          const pGlassRearBot = evalSideGlass(0.0, 0.0, side);
+          const pGlassFrontTop = evalSideGlass(1.0, 1.0, side);
+          const bCenterRawZ = evalSideGlass(bU, 0.60, side).z;
+          const bCenterZ = Math.max(
+            pGlassRearBot.z + bHalfZ + 0.12,
+            Math.min(pGlassFrontTop.z - bHalfZ - 0.04, bCenterRawZ)
+          );
+
+          if (!opaqueLowSpec) {
+            // Strictly 90° vertical flush stamped B-pillar strip hugging side glass
+            const bGeo = buildVerticalPillarStripGeo(bCenterZ, bHalfZ);
             const bMesh = new THREE.Mesh(bGeo, glossBlackMat);
             bodyTilt.add(bMesh);
           }
@@ -4738,26 +4819,21 @@
 
           if (!opaqueLowSpec) {
             if (cPillarGloss === 'on') {
-              // Optional flush vertical gloss-black C-pillar piano garnish (~5cm constant physical width)
-              const pLeadMid = evalWrapCPillar(1.0, 0.50, side, 0.0);
-              const pBackMid = evalWrapCPillar(0.62, 0.50, side, 0.0);
-              const sideSpanM = Math.max(0.05, Math.hypot(pLeadMid.z - pBackMid.z, pLeadMid.y - pBackMid.y));
-              const glossUFrac = Math.max(0.10, Math.min(0.38, (0.052 / sideSpanM) * 0.38));
-              const luStart = Math.max(0.62, 1.0 - glossUFrac);
-              const glossGeo = buildParametricSurface(
-                4,
-                12,
-                (gu, gv) => evalWrapCPillar(luStart + gu * (1.0 - luStart), gv, side, 0.0022),
-                side > 0
-              );
-              bodyTilt.add(new THREE.Mesh(glossGeo, glossBlackMat));
-
-              const sideTrimPts = [];
-              for (let i = 0; i <= 9; i++) {
-                const lv = 0.02 + (i / 9) * 0.96;
-                sideTrimPts.push(evalWrapCPillar(1.0, lv, side, 0.0012));
+              // Optional thin 90° vertical gloss-black quarter-window / C-pillar flat panel (matching B-pillar material & flush finish)
+              const cGlossHalfZ = 0.014;
+              const pCLeadBot = evalSideGlass(evalSideLeadU(0.0, side), 0.0, side);
+              const pCLeadTop = evalSideGlass(evalSideLeadU(1.0, side), 1.0, side);
+              const leadSpanZ = Math.max(0, pCLeadTop.z - pCLeadBot.z);
+              const rawCGlossZ = pCLeadBot.z + Math.max(0.085, leadSpanZ * 0.50);
+              const minCGlossZ = pCLeadBot.z + cGlossHalfZ + 0.015;
+              const maxCGlossZ = bCenterZ - bHalfZ - cGlossHalfZ - 0.050;
+              if (maxCGlossZ > minCGlossZ) {
+                const cGlossZ = Math.max(minCGlossZ, Math.min(maxCGlossZ, rawCGlossZ));
+                if (solveSideGlassVTopAtZ(cGlossZ) > 0.14) {
+                  const glossGeo = buildVerticalPillarStripGeo(cGlossZ, cGlossHalfZ);
+                  bodyTilt.add(new THREE.Mesh(glossGeo, glossBlackMat));
+                }
               }
-              addSweptTrim(sideTrimPts, 0.0085, 0.0085, 14, 6, glossBlackMat, 'lateral');
             }
           }
 
@@ -9847,7 +9923,7 @@
 
     ctx.fillStyle = '#93c5fd';
     ctx.font = '800 28px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 2.6v', 540, 278);
+    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 2.7v', 540, 278);
 
     // Outer metallic frame
     ctx.strokeStyle = 'rgba(148, 197, 255, 0.45)';
@@ -9873,7 +9949,7 @@
     ctx.fillRect(0, 0, 512, 44);
     ctx.fillStyle = '#38bdf8';
     ctx.font = '800 18px "JetBrains Mono", monospace';
-    ctx.fillText('DYNO & TELEMETRY LIVE · 2.6v', 22, 28);
+    ctx.fillText('DYNO & TELEMETRY LIVE · 2.7v', 22, 28);
 
     // Dyno grid
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
