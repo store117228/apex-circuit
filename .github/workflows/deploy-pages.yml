@@ -46,16 +46,34 @@ jobs:
           rsync -av "모바일 에이팩스 서킷/app/src/main/assets/www/" dist/mobile/
           touch dist/.nojekyll
 
-      - name: Cache-bust local CSS/JS references with commit SHA
+      - name: Stamp KST build timestamp & cache-bust CSS/JS references
         run: |
           SHORT_SHA="${GITHUB_SHA:0:8}"
-          export SHORT_SHA
+          BUILD_TS="$(TZ=Asia/Seoul date '+%y.%m.%d %H:%M')"
+          export SHORT_SHA BUILD_TS
           node -e '
             const fs = require("fs");
             const sha = process.env.SHORT_SHA;
-            if (!sha) throw new Error("SHORT_SHA is empty");
-            for (const file of ["dist/index.html", "dist/mobile/index.html"]) {
+            const ts = process.env.BUILD_TS;
+            if (!sha || !ts) throw new Error("SHORT_SHA or BUILD_TS is empty");
+            const targets = [
+              "dist/index.html",
+              "dist/mobile/index.html",
+              "dist/engine-studio.html",
+              "dist/mobile/engine-studio.html",
+            ];
+            for (const file of targets) {
+              if (!fs.existsSync(file)) continue;
               let html = fs.readFileSync(file, "utf8");
+              // Stamp version badge pills & footer version with exact KST deploy date/time
+              html = html.replace(
+                /(data-build-ver="([^"]+)"[^>]*>)[^<]*(<\/)/g,
+                (_, open, ver, close) => `${open}${ver} · ${ts}${close}`
+              );
+              html = html.replace(
+                /(data-build-eyebrow="([^"]+)"[^>]*>)BUILD [^·<]*(?:· \d{2}\.\d{2}\.\d{2} \d{2}:\d{2})?/g,
+                (_, open, ver) => `${open}BUILD ${ver} · ${ts}`
+              );
               // Replace existing ?v=... query param values
               html = html.replace(/\?v=[^"\x27]+/g, `?v=${sha}`);
               // Append ?v=${sha} to local .css/.js href/src attributes missing ?v=
@@ -68,7 +86,7 @@ jobs:
                 }
               );
               fs.writeFileSync(file, html, "utf8");
-              console.log(`Updated cache-bust version to ${sha} in ${file}`);
+              console.log(`Stamped ${ts} and cache-bust ${sha} in ${file}`);
             }
           '
 
