@@ -1514,7 +1514,7 @@
 
   const STYLE_NUM_KEYS = [
     'bodyLen', 'bodyWidth', 'bodyHeight', 'lowerBodyHeight', 'cabinHeight', 'cabinLen', 'cabinRearLen',
-    'cabinFrontAngle', 'cabinRearAngle', 'cabinTumble', 'cabinFrontCurve', 'cabinRearCurve', 'cabinRoofSlope', 'cabinCPillar', 'cabinCPillarSide', 'cabinCPillarRear', 'noseSlope', 'cabinBack',
+    'cabinFrontAngle', 'cabinRearAngle', 'cabinTumble', 'cabinFrontCurve', 'cabinRearCurve', 'cabinRoofSlope', 'cabinCPillar', 'cabinCPillarSide', 'cabinCPillarRear', 'cabinArchThick', 'noseSlope', 'cabinBack',
     'dashToAxle', 'frontOverhang', 'hoodHeight', 'noseTaper', 'hoodCrown',
     'rearOverhang', 'trunkHeight', 'trunkSlope', 'trunkTaper',
     'fenderFrontWidth', 'fenderRearWidth',
@@ -1625,6 +1625,7 @@
     if (st.cabinCPillar === undefined) st.cabinCPillar = 1.0;
     if (st.cabinCPillarSide === undefined) st.cabinCPillarSide = st.cabinCPillar;
     if (st.cabinCPillarRear === undefined) st.cabinCPillarRear = st.cabinCPillar;
+    if (st.cabinArchThick === undefined) st.cabinArchThick = 1.0;
     if (st.fenderFrontWidth === undefined) st.fenderFrontWidth = 0.0;
     if (st.fenderRearWidth === undefined) st.fenderRearWidth = 0.0;
     if (st.rearOverhang === undefined) st.rearOverhang = 0.0;

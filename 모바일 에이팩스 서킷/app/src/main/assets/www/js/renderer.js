@@ -3328,6 +3328,10 @@
     );
     const cPillarShape = style.cabinCPillarShape === 'straight' ? 'straight' : 'curved';
     const cPillarGloss = style.cabinCPillarGloss === 'on' ? 'on' : 'off';
+    const archThickScale = Math.max(
+      0.35,
+      Math.min(3.0, typeof style.cabinArchThick === 'number' && isFinite(style.cabinArchThick) ? style.cabinArchThick : 1.0)
+    );
 
     const baseRoofFrontFrac = isMidWedge ? 0.36 : is911 ? 0.31 : isSedan ? 0.31 : isHatch ? 0.30 : 0.34;
     const baseRoofRearFrac = is911 ? 0.62 : isHatch ? 0.80 : isSedan ? 0.74 : isMidWedge ? 0.68 : 0.67;
@@ -4337,7 +4341,7 @@
       }
 
       if (!isGhost) {
-        const archMat = id === 'gtr' || id === 'avante_n' || id === 'ioniq6n' ? glossBlackMat : bodyMat;
+        const archMat = bodyMat;
         const cPillarMat = bodyMat;
         const cPillarInnerMat = !opaqueLowSpec && !isAI
           ? new THREE.MeshStandardMaterial({ color: 0x0d1017, roughness: 0.90, metalness: 0.06 })
@@ -4494,52 +4498,41 @@
         [-1, 1].forEach((side) => {
           const uEdge = side > 0 ? 1.0 : 0.0;
 
-          // ONE SINGLE SEAMLESS CONTINUOUS GREENHOUSE ARCH per side (skips rear leg when arch is black and C-pillar is body-colored!)
+          // Seamless body-colored A-pillar + roof cantrail arch (tucks into C-pillar top, thickens downward via cabinArchThick)
+          const archRx = 0.025 * (1.0 + (archThickScale - 1.0) * 0.25);
+          const archRy = 0.017 * archThickScale;
+          const archDropY = Math.max(0, archRy - 0.017) * 0.78;
+          const archOutX = Math.max(0, archRx - 0.025) * 0.15;
           const archPts = [];
-          if (archMat === cPillarMat) {
-            const rBase0 = evalRearGlass(uEdge, 0.0);
-            const rBase1 = evalRearGlass(uEdge, 0.16);
-            const rBuried = rBase0.clone().addScaledVector(rBase1.clone().sub(rBase0), -0.35);
-            rBuried.x += side * 0.001;
-            archPts.push(rBuried);
-            for (let i = 0; i <= 6; i++) {
-              const v = (i / 6) * 0.95;
-              const pt = evalRearGlass(uEdge, v);
-              pt.x += side * 0.001;
-              pt.y += 0.002;
-              archPts.push(pt);
-            }
-          } else {
-            const rCornerTuck = evalRoofSurface(uEdge, 0.0, 0.004);
-            rCornerTuck.x += side * 0.002;
-            rCornerTuck.z -= 0.015;
-            rCornerTuck.y -= 0.004;
-            archPts.push(rCornerTuck);
-          }
-          const rCorner = evalRoofSurface(uEdge, 0.0, 0.006);
-          rCorner.x += side * 0.002;
+          const rCornerTuck = evalRoofSurface(uEdge, 0.0, 0.004 - archDropY);
+          rCornerTuck.x += side * (0.002 + archOutX);
+          rCornerTuck.z -= 0.018;
+          rCornerTuck.y -= 0.004;
+          archPts.push(rCornerTuck);
+          const rCorner = evalRoofSurface(uEdge, 0.0, 0.006 - archDropY);
+          rCorner.x += side * (0.002 + archOutX);
           archPts.push(rCorner);
           for (let i = 1; i <= 9; i++) {
-            const pt = evalRoofSurface(uEdge, i / 10, 0.007);
-            pt.x += side * 0.002;
+            const pt = evalRoofSurface(uEdge, i / 10, 0.007 - archDropY);
+            pt.x += side * (0.002 + archOutX);
             archPts.push(pt);
           }
-          const fCorner = evalRoofSurface(uEdge, 1.0, 0.006);
-          fCorner.x += side * 0.002;
+          const fCorner = evalRoofSurface(uEdge, 1.0, 0.006 - archDropY);
+          fCorner.x += side * (0.002 + archOutX);
           archPts.push(fCorner);
           for (let i = 6; i >= 0; i--) {
             const v = (i / 6) * 0.95;
             const pt = evalFrontWS(uEdge, v);
-            pt.x += side * 0.003;
-            pt.y += 0.004;
+            pt.x += side * (0.003 + archOutX);
+            pt.y += 0.004 - archDropY * 0.65;
             archPts.push(pt);
           }
           const fBase0 = evalFrontWS(uEdge, 0.0);
           const fBase1 = evalFrontWS(uEdge, 0.16);
           const fBuried = fBase0.clone().addScaledVector(fBase1.clone().sub(fBase0), -0.35);
-          fBuried.x += side * 0.002;
+          fBuried.x += side * (0.002 + archOutX);
           archPts.push(fBuried);
-          addSweptTrim(archPts, 0.025, 0.017, opaqueLowSpec ? 22 : 44, opaqueLowSpec ? 6 : 8, archMat, 'lateral');
+          addSweptTrim(archPts, archRx, archRy, opaqueLowSpec ? 22 : 44, opaqueLowSpec ? 6 : 8, archMat, 'lateral');
 
           if (!opaqueLowSpec) {
             // Flush stamped B-pillar strip hugging side glass tightly and buried into beltline + roof rail
@@ -4674,32 +4667,6 @@
             addSweptTrim(beltPts, 0.009, 0.010, 16, 6, glossBlackMat, 'lateral');
           }
         });
-
-        if (!opaqueLowSpec) {
-          // Recessed Front & Rear Roof Header Seals extending slightly past corners to interlock cleanly with left/right arch frames!
-          const fHdrPts = [];
-          const rHdrPts = [];
-          for (let i = 0; i <= 14; i++) {
-            const uTuck = -0.014 + (i / 14) * 1.028;
-            fHdrPts.push(evalRoofSurface(uTuck, 1.0, 0.0055));
-            rHdrPts.push(evalRoofSurface(uTuck, 0.0, 0.0055));
-          }
-          addSweptTrim(fHdrPts, 0.011, 0.011, 16, 6, glossBlackMat, 'up');
-          addSweptTrim(rHdrPts, 0.011, 0.011, 16, 6, glossBlackMat, 'up');
-
-          // Bottom rear-glass sill seal framed neatly between left/right C-pillars
-          const rBotPts = [];
-          const rU0 = Math.max(0.02, cRearBaseFrac * 1.06 - 0.02);
-          const rU1 = Math.min(0.98, 1.0 - cRearBaseFrac * 1.06 + 0.02);
-          for (let i = 0; i <= 11; i++) {
-            const uB = rU0 + (i / 11) * Math.max(0.05, rU1 - rU0);
-            const pt = evalRearGlass(uB, 0.015);
-            pt.y += rearOutY * 0.004;
-            pt.z += rearOutZ * 0.004;
-            rBotPts.push(pt);
-          }
-          addSweptTrim(rBotPts, 0.009, 0.009, 14, 6, glossBlackMat, 'up');
-        }
       }
 
       if (!isGhost && !opaqueLowSpec && (!isAI || isRoadster)) {
@@ -9721,7 +9688,7 @@
 
     ctx.fillStyle = '#93c5fd';
     ctx.font = '800 28px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 2.2v', 540, 278);
+    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 2.3v', 540, 278);
 
     // Outer metallic frame
     ctx.strokeStyle = 'rgba(148, 197, 255, 0.45)';
@@ -9747,7 +9714,7 @@
     ctx.fillRect(0, 0, 512, 44);
     ctx.fillStyle = '#38bdf8';
     ctx.font = '800 18px "JetBrains Mono", monospace';
-    ctx.fillText('DYNO & TELEMETRY LIVE · 2.2v', 22, 28);
+    ctx.fillText('DYNO & TELEMETRY LIVE · 2.3v', 22, 28);
 
     // Dyno grid
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
