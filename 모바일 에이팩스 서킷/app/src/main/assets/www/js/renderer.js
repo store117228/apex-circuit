@@ -4819,12 +4819,11 @@
 
           if (!opaqueLowSpec) {
             if (cPillarGloss === 'on') {
-              // Optional thin 90° vertical gloss-black quarter-window / C-pillar flat panel (matching B-pillar material & flush finish)
+              // Optional thin 90° vertical gloss-black C-pillar flat panel anchored at the upper roof canopy rear edge
               const cGlossHalfZ = 0.014;
+              const pRoofRearCorner = evalSideGlass(0.0, 1.0, side);
               const pCLeadBot = evalSideGlass(evalSideLeadU(0.0, side), 0.0, side);
-              const pCLeadTop = evalSideGlass(evalSideLeadU(1.0, side), 1.0, side);
-              const leadSpanZ = Math.max(0, pCLeadTop.z - pCLeadBot.z);
-              const rawCGlossZ = pCLeadBot.z + Math.max(0.085, leadSpanZ * 0.50);
+              const rawCGlossZ = pRoofRearCorner.z + cGlossHalfZ;
               const minCGlossZ = pCLeadBot.z + cGlossHalfZ + 0.015;
               const maxCGlossZ = bCenterZ - bHalfZ - cGlossHalfZ - 0.050;
               if (maxCGlossZ > minCGlossZ) {
@@ -9923,7 +9922,7 @@
 
     ctx.fillStyle = '#93c5fd';
     ctx.font = '800 28px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 2.7v', 540, 278);
+    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 2.8v', 540, 278);
 
     // Outer metallic frame
     ctx.strokeStyle = 'rgba(148, 197, 255, 0.45)';
@@ -9949,7 +9948,7 @@
     ctx.fillRect(0, 0, 512, 44);
     ctx.fillStyle = '#38bdf8';
     ctx.font = '800 18px "JetBrains Mono", monospace';
-    ctx.fillText('DYNO & TELEMETRY LIVE · 2.7v', 22, 28);
+    ctx.fillText('DYNO & TELEMETRY LIVE · 2.8v', 22, 28);
 
     // Dyno grid
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
