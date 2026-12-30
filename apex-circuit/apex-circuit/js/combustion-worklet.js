@@ -1,16 +1,303 @@
-// APEX CIRCUIT · Extreme ICE Physical Combustion + Exhaust Pipe DSP Kernel (3.11v Pilot)
+// APEX CIRCUIT · Sound Engine 2.0 Physical Combustion + EV DSP Kernel (4.0v)
 // Dual-environment module (ZERO Blob URLs):
 //   1) AudioWorkletGlobalScope -> registers 'apex-combustion-v10' AudioWorkletProcessor
 //   2) Browser main thread     -> exports window.ApexCombustionDSP
-// Pilot scope: gt3, gtr, huracan, hellcat (EV ioniq6n intentionally excluded).
+// Scope: ALL 15 cars (ICE 14 cars incl. real VTEC & 360° Rotary + IONIQ 6 N EV N Active Sound+ mode).
 (function () {
   'use strict';
 
-  const DSP_CAR_IDS = ['gt3', 'gtr', 'huracan', 'hellcat'];
+  const DSP_CAR_IDS = [
+    'mx5', 'gt86', 's2k', 'wrx', 'avante_n', 'rx7', 'exige',
+    'boss_v8', 'm4', 'a45', 'gt3', 'gtr', 'huracan', 'hellcat', 'ioniq6n'
+  ];
 
+  // Practical full-power (~85–98%) authentic real-car open-road baselines
   const PRESETS = {
+    mx5: {
+      name: 'I4 2.0 NA (MX-5)',
+      spec: '2.0L Inline-4 NA · 7,800 RPM',
+      cycleDeg: 720,
+      idleRpm: 770,
+      redline: 7800,
+      firingAngles: [0, 180, 360, 540],
+      firingBanks:  [0,   1,   0,   1],
+      bankDelayMs:  [0.92, 1.10],
+      combMs:       [1.18, 2.30],
+      formants:     [165, 860, 2240],
+      formantQ:     [1.9, 2.6, 2.5],
+      formantGain:  [1.08, 1.24, 1.18],
+      gears:        [0, 3.18, 2.24, 1.64, 1.28, 1.00, 0.82],
+      revSpeedUp:   6200,
+      revSpeedDown: 3800,
+      defaults: {
+        masterVol: 0.94, rasp: 0.72, drive: 0.68, grit: 0.48,
+        pipeRes: 0.62, subBody: 0.66, airRush: 0.72, reverbWet: 0.22,
+        popVol: 0.78, popFreq: 0.62, shiftCut: 0.80,
+        spaceMode: 'open', wallReflectAuto: false, dspGain: 0.39
+      }
+    },
+    gt86: {
+      name: 'Boxer-4 2.0 UEL (GT86)',
+      spec: '2.0L Flat-4 UEL Header · 7,600 RPM',
+      cycleDeg: 720,
+      idleRpm: 740,
+      redline: 7600,
+      firingAngles: [0, 180, 360, 540],
+      firingBanks:  [0,   1,   0,   1],
+      // Unequal-length header creates signature Boxer rumble
+      bankDelayMs:  [1.15, 2.05],
+      combMs:       [1.38, 2.82],
+      formants:     [135, 640, 1980],
+      formantQ:     [2.0, 2.5, 2.4],
+      formantGain:  [1.26, 1.18, 1.08],
+      gears:        [0, 3.22, 2.28, 1.68, 1.30, 1.02, 0.84],
+      revSpeedUp:   6100,
+      revSpeedDown: 3700,
+      defaults: {
+        masterVol: 0.96, rasp: 0.74, drive: 0.76, grit: 0.68,
+        pipeRes: 0.68, subBody: 0.92, airRush: 0.70, reverbWet: 0.24,
+        popVol: 0.92, popFreq: 0.78, shiftCut: 0.88,
+        spaceMode: 'open', wallReflectAuto: false, dspGain: 0.38
+      }
+    },
+    s2k: {
+      name: 'I4 2.0 F20C VTEC (S2K)',
+      spec: '2.0L High-Rev VTEC 6,000 RPM · 9,000 RPM',
+      cycleDeg: 720,
+      idleRpm: 720,
+      redline: 9000,
+      vtecRpm: 6000,
+      firingAngles: [0, 180, 360, 540],
+      firingBanks:  [0,   1,   0,   1],
+      bankDelayMs:  [0.86, 1.04],
+      combMs:       [1.02, 2.04],
+      formants:     [180, 1060, 2720],
+      formantQ:     [1.9, 3.0, 2.9],
+      formantGain:  [1.00, 1.32, 1.40],
+      gears:        [0, 3.13, 2.32, 1.78, 1.42, 1.16, 0.94],
+      revSpeedUp:   7900,
+      revSpeedDown: 4800,
+      defaults: {
+        masterVol: 0.96, rasp: 0.88, drive: 0.76, grit: 0.50,
+        pipeRes: 0.78, subBody: 0.58, airRush: 0.92, reverbWet: 0.25,
+        popVol: 0.86, popFreq: 0.68, shiftCut: 0.95,
+        spaceMode: 'open', wallReflectAuto: false, dspGain: 0.39
+      }
+    },
+    wrx: {
+      name: 'Boxer-4 2.5T UEL (WRX STI)',
+      spec: '2.5L Turbo Boxer UEL · 7,800 RPM',
+      cycleDeg: 720,
+      idleRpm: 750,
+      redline: 7800,
+      firingAngles: [0, 180, 360, 540],
+      firingBanks:  [0,   1,   0,   1],
+      // Deep EJ25 unequal-length boxer header rumble
+      bankDelayMs:  [1.25, 2.45],
+      combMs:       [1.56, 3.22],
+      formants:     [120, 560, 1780],
+      formantQ:     [2.1, 2.4, 2.3],
+      formantGain:  [1.38, 1.16, 1.00],
+      gears:        [0, 3.32, 2.38, 1.78, 1.38, 1.10, 0.88],
+      revSpeedUp:   6500,
+      revSpeedDown: 3900,
+      defaults: {
+        masterVol: 0.98, rasp: 0.68, drive: 0.86, grit: 0.86,
+        pipeRes: 0.64, subBody: 1.08, airRush: 0.86, reverbWet: 0.24,
+        popVol: 1.18, popFreq: 1.12, shiftCut: 1.08,
+        spaceMode: 'open', wallReflectAuto: false, dspGain: 0.37
+      }
+    },
+    avante_n: {
+      name: 'I4 2.0T N (아반트N)',
+      spec: '2.0L Turbo N Crackle · 6,800 RPM',
+      cycleDeg: 720,
+      idleRpm: 790,
+      redline: 6800,
+      firingAngles: [0, 180, 360, 540],
+      firingBanks:  [0,   1,   0,   1],
+      bankDelayMs:  [1.05, 1.42],
+      combMs:       [1.28, 2.56],
+      formants:     [152, 780, 2180],
+      formantQ:     [2.0, 2.7, 2.6],
+      formantGain:  [1.20, 1.28, 1.22],
+      gears:        [0, 3.24, 2.34, 1.76, 1.38, 1.12, 0.90],
+      revSpeedUp:   6300,
+      revSpeedDown: 3800,
+      defaults: {
+        masterVol: 0.98, rasp: 0.84, drive: 0.82, grit: 0.72,
+        pipeRes: 0.74, subBody: 0.82, airRush: 0.84, reverbWet: 0.26,
+        popVol: 1.25, popFreq: 1.30, shiftCut: 1.20,
+        spaceMode: 'open', wallReflectAuto: false, dspGain: 0.38
+      }
+    },
+    rx7: {
+      name: 'Rotary 13B-REW (RX-7 FD3S)',
+      spec: '1.3L Twin-Rotor 180° · 9,200 RPM',
+      cycleDeg: 360,
+      idleRpm: 910,
+      redline: 9200,
+      firingAngles: [0, 180],
+      firingBanks:  [0,   1],
+      bankDelayMs:  [0.85, 1.12],
+      combMs:       [0.95, 1.92],
+      formants:     [220, 1180, 2900],
+      formantQ:     [2.2, 3.2, 2.9],
+      formantGain:  [0.95, 1.42, 1.36],
+      gears:        [0, 3.18, 2.38, 1.82, 1.42, 1.14, 0.92],
+      revSpeedUp:   8200,
+      revSpeedDown: 4300,
+      defaults: {
+        masterVol: 1.00, rasp: 0.94, drive: 0.86, grit: 0.76,
+        pipeRes: 0.84, subBody: 0.62, airRush: 0.92, reverbWet: 0.28,
+        popVol: 1.25, popFreq: 1.18, shiftCut: 1.12,
+        spaceMode: 'open', wallReflectAuto: false, dspGain: 0.39
+      }
+    },
+    exige: {
+      name: 'V6 3.5 SC (EXIGE V6)',
+      spec: '3.5L Supercharged V6 · 7,800 RPM',
+      cycleDeg: 720,
+      idleRpm: 820,
+      redline: 7800,
+      firingAngles: [0, 120, 240, 360, 480, 600],
+      firingBanks:  [0,   1,   0,   1,   0,   1],
+      bankDelayMs:  [1.02, 1.34],
+      combMs:       [1.14, 2.28],
+      formants:     [172, 980, 2520],
+      formantQ:     [1.9, 2.9, 2.8],
+      formantGain:  [1.08, 1.34, 1.30],
+      gears:        [0, 3.28, 2.40, 1.84, 1.44, 1.16, 0.94],
+      revSpeedUp:   7100,
+      revSpeedDown: 4400,
+      defaults: {
+        masterVol: 0.98, rasp: 0.86, drive: 0.78, grit: 0.56,
+        pipeRes: 0.76, subBody: 0.72, airRush: 0.88, reverbWet: 0.24,
+        popVol: 0.98, popFreq: 0.84, shiftCut: 1.02,
+        spaceMode: 'open', wallReflectAuto: false, dspGain: 0.37
+      }
+    },
+    boss_v8: {
+      name: 'V8 5.0 NA (BOSS 5.0 V8)',
+      spec: '5.0L Crossplane Coyote V8 · 7,500 RPM',
+      cycleDeg: 720,
+      idleRpm: 670,
+      redline: 7500,
+      // Authentic crossplane V8 uneven bank spacing
+      firingAngles: [0, 90, 180, 270, 360, 450, 540, 630],
+      firingBanks:  [0,  0,   1,   0,   1,   1,   0,   1],
+      bankDelayMs:  [1.48, 2.32],
+      combMs:       [1.74, 3.44],
+      formants:     [122, 520, 1680],
+      formantQ:     [2.0, 2.3, 2.3],
+      formantGain:  [1.44, 1.12, 0.94],
+      gears:        [0, 3.36, 2.42, 1.84, 1.42, 1.14, 0.90],
+      revSpeedUp:   6200,
+      revSpeedDown: 3600,
+      defaults: {
+        masterVol: 1.02, rasp: 0.62, drive: 0.88, grit: 0.88,
+        pipeRes: 0.62, subBody: 1.14, airRush: 0.68, reverbWet: 0.25,
+        popVol: 1.16, popFreq: 0.92, shiftCut: 1.06,
+        spaceMode: 'open', wallReflectAuto: false, dspGain: 0.36
+      }
+    },
+    m4: {
+      name: 'I6 3.0 TT S58 (M4 GT)',
+      spec: '3.0L Inline-6 Twin-Turbo · 7,600 RPM',
+      cycleDeg: 720,
+      idleRpm: 780,
+      redline: 7600,
+      // Split-bank S58 inline-6 firing signature
+      firingAngles: [0, 120, 240, 360, 480, 600],
+      firingBanks:  [0,   0,   0,   1,   1,   1],
+      bankDelayMs:  [1.30, 1.82],
+      combMs:       [1.42, 2.86],
+      formants:     [145, 760, 2120],
+      formantQ:     [2.0, 2.7, 2.6],
+      formantGain:  [1.20, 1.28, 1.16],
+      gears:        [0, 3.30, 2.50, 1.92, 1.50, 1.20, 0.98, 0.80],
+      revSpeedUp:   6700,
+      revSpeedDown: 3800,
+      defaults: {
+        masterVol: 1.00, rasp: 0.86, drive: 0.84, grit: 0.60,
+        pipeRes: 0.78, subBody: 0.88, airRush: 0.80, reverbWet: 0.26,
+        popVol: 1.22, popFreq: 1.25, shiftCut: 1.15,
+        spaceMode: 'open', wallReflectAuto: false, dspGain: 0.38
+      }
+    },
+    a45: {
+      name: 'I4 2.0T M139 (A45 AMG)',
+      spec: '2.0L High-Boost AMG Turbo · 7,200 RPM',
+      cycleDeg: 720,
+      idleRpm: 800,
+      redline: 7200,
+      firingAngles: [0, 180, 360, 540],
+      firingBanks:  [0,   1,   0,   1],
+      bankDelayMs:  [0.98, 1.30],
+      combMs:       [1.18, 2.40],
+      formants:     [158, 840, 2320],
+      formantQ:     [2.0, 2.8, 2.6],
+      formantGain:  [1.20, 1.30, 1.26],
+      gears:        [0, 3.34, 2.52, 1.94, 1.52, 1.22, 0.98, 0.80],
+      revSpeedUp:   6900,
+      revSpeedDown: 4100,
+      defaults: {
+        masterVol: 1.00, rasp: 0.88, drive: 0.86, grit: 0.74,
+        pipeRes: 0.76, subBody: 0.84, airRush: 0.90, reverbWet: 0.26,
+        popVol: 1.20, popFreq: 1.22, shiftCut: 1.26,
+        spaceMode: 'open', wallReflectAuto: false, dspGain: 0.38
+      }
+    },
+    gt3: {
+      name: 'Flat-6 4.0 (911 GT3 RS)',
+      spec: '4.0L Boxer-6 120° · 9,000 RPM',
+      cycleDeg: 720,
+      idleRpm: 880,
+      redline: 9000,
+      firingAngles: [0, 120, 240, 360, 480, 600],
+      firingBanks:  [0,   1,   0,   1,   0,   1],
+      bankDelayMs:  [0.95, 1.24],
+      combMs:       [1.08, 2.15],
+      formants:     [170, 960, 2650],
+      formantQ:     [1.9, 3.0, 2.8],
+      formantGain:  [1.00, 1.28, 1.38],
+      gears:        [0, 3.25, 2.52, 1.96, 1.55, 1.25, 1.02, 0.84],
+      revSpeedUp:   8200,
+      revSpeedDown: 4900,
+      defaults: {
+        masterVol: 1.02, rasp: 0.94, drive: 0.82, grit: 0.56,
+        pipeRes: 0.86, subBody: 0.70, airRush: 0.92, reverbWet: 0.27,
+        popVol: 0.94, popFreq: 0.82, shiftCut: 1.08,
+        spaceMode: 'open', wallReflectAuto: false, dspGain: 0.40
+      }
+    },
+    gtr: {
+      name: 'V6 3.8 TT VR38 (GT-R R35)',
+      spec: '3.8L Twin-Turbo V6 60° · 7,400 RPM',
+      cycleDeg: 720,
+      idleRpm: 760,
+      redline: 7400,
+      // VR38DETT 60° even-fire V6 alternating banks with deeper twin-turbo header delay
+      firingAngles: [0, 120, 240, 360, 480, 600],
+      firingBanks:  [0,   1,   0,   1,   0,   1],
+      bankDelayMs:  [1.35, 1.88],
+      combMs:       [1.48, 2.95],
+      formants:     [140, 720, 2050],
+      formantQ:     [2.0, 2.6, 2.5],
+      formantGain:  [1.24, 1.26, 1.14],
+      gears:        [0, 3.32, 2.48, 1.92, 1.50, 1.20, 0.96],
+      revSpeedUp:   6600,
+      revSpeedDown: 3900,
+      defaults: {
+        masterVol: 1.02, rasp: 0.82, drive: 0.86, grit: 0.68,
+        pipeRes: 0.78, subBody: 0.96, airRush: 0.90, reverbWet: 0.26,
+        popVol: 1.16, popFreq: 1.08, shiftCut: 1.12,
+        spaceMode: 'open', wallReflectAuto: false, dspGain: 0.36
+      }
+    },
     huracan: {
       name: 'V10 5.2 (Huracán / V10 CORSA)',
+      spec: '5.2L Odd-Fire 54°/90° · 8,700 RPM',
       cycleDeg: 720,
       idleRpm: 920,
       redline: 8700,
@@ -22,48 +309,21 @@
       formants:     [185, 1080, 2480],
       formantQ:     [1.8, 2.8, 2.6],
       formantGain:  [1.05, 1.35, 1.25],
+      gears:        [0, 3.13, 2.48, 1.92, 1.52, 1.23, 0.99, 0.81],
+      revSpeedUp:   7400,
+      revSpeedDown: 4300,
       defaults: {
-        rasp: 0.74,
-        drive: 0.68,
-        grit: 0.58,
-        pipeRes: 0.64,
-        subBody: 0.66,
-        airRush: 0.62,
-        reverbWet: 0.24,
-        popVol: 0.95,
-        shiftCut: 0.95,
-        dspGain: 0.42
-      }
-    },
-    gt3: {
-      name: 'Flat-6 4.0 (911 GT3 RS)',
-      cycleDeg: 720,
-      idleRpm: 950,
-      redline: 9000,
-      firingAngles: [0, 120, 240, 360, 480, 600],
-      firingBanks:  [0,   1,   0,   1,   0,   1],
-      bankDelayMs:  [0.95, 1.24],
-      combMs:       [1.08, 2.15],
-      formants:     [170, 960, 2650],
-      formantQ:     [1.9, 3.0, 2.8],
-      formantGain:  [1.00, 1.28, 1.38],
-      defaults: {
-        rasp: 0.82,
-        drive: 0.64,
-        grit: 0.44,
-        pipeRes: 0.72,
-        subBody: 0.58,
-        airRush: 0.68,
-        reverbWet: 0.22,
-        popVol: 0.78,
-        shiftCut: 0.90,
-        dspGain: 0.42
+        masterVol: 1.04, rasp: 0.92, drive: 0.84, grit: 0.68,
+        pipeRes: 0.82, subBody: 0.82, airRush: 0.90, reverbWet: 0.29,
+        popVol: 1.18, popFreq: 1.14, shiftCut: 1.16,
+        spaceMode: 'open', wallReflectAuto: false, dspGain: 0.41
       }
     },
     hellcat: {
       name: 'V8 6.2 SC (HELLFIRE V8)',
+      spec: '6.2L Crossplane V8 SC · 6,800 RPM',
       cycleDeg: 720,
-      idleRpm: 720,
+      idleRpm: 660,
       redline: 6800,
       // Authentic crossplane V8 (uneven 90°/180°/270° bank spacing creates signature V8 burble!)
       firingAngles: [0, 90, 180, 270, 360, 450, 540, 630],
@@ -73,45 +333,38 @@
       formants:     [115, 480, 1520],
       formantQ:     [2.0, 2.2, 2.2],
       formantGain:  [1.48, 1.05, 0.82],
+      gears:        [0, 3.40, 2.45, 1.85, 1.44, 1.15, 0.92, 0.74],
+      revSpeedUp:   5600,
+      revSpeedDown: 3200,
       defaults: {
-        rasp: 0.42,
-        drive: 0.76,
-        grit: 0.78,
-        pipeRes: 0.52,
-        subBody: 1.05,
-        airRush: 0.45,
-        reverbWet: 0.20,
-        popVol: 1.10,
-        shiftCut: 1.05,
-        // Balanced lower so supercharger whine layers cleanly without clipping
-        dspGain: 0.36
+        masterVol: 1.04, rasp: 0.56, drive: 0.92, grit: 0.92,
+        pipeRes: 0.64, subBody: 1.18, airRush: 0.66, reverbWet: 0.24,
+        popVol: 1.24, popFreq: 0.98, shiftCut: 1.18,
+        spaceMode: 'open', wallReflectAuto: false, dspGain: 0.35
       }
     },
-    gtr: {
-      name: 'V6 3.8 TT (GT-R R35)',
-      cycleDeg: 720,
-      idleRpm: 800,
-      redline: 7100,
-      // VR38DETT 60° even-fire V6 alternating banks with deeper twin-turbo header delay
-      firingAngles: [0, 120, 240, 360, 480, 600],
-      firingBanks:  [0,   1,   0,   1,   0,   1],
-      bankDelayMs:  [1.35, 1.88],
-      combMs:       [1.48, 2.95],
-      formants:     [140, 720, 2050],
-      formantQ:     [2.0, 2.6, 2.5],
-      formantGain:  [1.24, 1.26, 1.14],
+    ioniq6n: {
+      name: 'N Active Sound+ EV (IONIQ 6 N)',
+      spec: 'Dual-Motor EV · N e-Shift · 21,000 RPM',
+      cycleDeg: 360,
+      idleRpm: 0,
+      redline: 21000,
+      evMode: true,
+      firingAngles: [0],
+      firingBanks:  [0],
+      bankDelayMs:  [0.85, 1.25],
+      combMs:       [1.10, 2.20],
+      formants:     [190, 920, 2850],
+      formantQ:     [2.2, 3.2, 3.0],
+      formantGain:  [1.18, 1.38, 1.32],
+      gears:        [0, 3.10, 2.35, 1.78, 1.38, 1.08, 0.86, 0.70, 0.58],
+      revSpeedUp:   16000,
+      revSpeedDown: 9500,
       defaults: {
-        rasp: 0.68,
-        drive: 0.72,
-        grit: 0.56,
-        pipeRes: 0.66,
-        subBody: 0.84,
-        airRush: 0.66,
-        reverbWet: 0.22,
-        popVol: 1.08,
-        shiftCut: 1.00,
-        // Balanced lower so turbo spool whine & BOV flutter layer cleanly
-        dspGain: 0.38
+        masterVol: 1.00, rasp: 0.82, drive: 0.76, grit: 0.42,
+        pipeRes: 0.80, subBody: 0.95, airRush: 1.05, reverbWet: 0.26,
+        popVol: 0.45, popFreq: 0.0, shiftCut: 0.95,
+        spaceMode: 'open', wallReflectAuto: false, dspGain: 0.40
       }
     }
   };
@@ -125,7 +378,7 @@
   }
 
   // ============================================================================
-  // SHARED PHYSICAL COMBUSTION + EXHAUST PIPE DSP KERNEL
+  // SHARED PHYSICAL COMBUSTION + EV DSP KERNEL (Sound Engine 2.0)
   // Identical sample-by-sample math used inside AudioWorklet & ScriptProcessor
   // ============================================================================
   class CombustionEngineKernel {
@@ -134,13 +387,16 @@
       this.sr = clamp(sr > 0 ? sr : 48000, 8000, 192000);
       this.crankDeg = 0;
       this.cycleDeg = 720;
+      this.evMode = false;
+      this.vtecRpm = 0;
+      this.vtecEnv = 0;
       this.firingAngles = [0, 54, 144, 198, 288, 342, 432, 486, 576, 630];
       this.firingBanks  = [0,  1,   0,   1,   0,   1,   0,   1,   0,   1];
       this.cylGains     = [1.04, 0.95, 1.06, 0.94, 1.01, 0.97, 1.05, 0.93, 1.02, 0.96];
       this.cylJitterDeg = [0.2, -0.4, 0.5, -0.2, 0.3, -0.5, 0.4, -0.3, 0.1, -0.4];
       this.cylCount = 10;
 
-      // Active per-bank combustion envelopes (supports overlapping pulses at 9,000 RPM)
+      // Active per-bank combustion envelopes (supports overlapping pulses at 9,200 RPM)
       this.voices = [];
       for (let i = 0; i < 12; i++) {
         this.voices.push({ active: false, t: 0, dur: 0.006, amp: 0, bank: 0, sharp: 1, ringHz: 420 });
@@ -168,6 +424,7 @@
       this.subPhase = 0;
       this.halfPhase = 0;
       this.midHarmPhase = 0;
+      this.triHarmPhase = 0;
       this.noiseLp = 0;
       this.noiseHp = 0;
       this.prevNoise = 0;
@@ -175,6 +432,16 @@
       this.dcY = 0;
       this.pulseEnv = 0;
       this.seed = 2463534242;
+
+      // EV N Active Sound+ dual-inverter oscillator & virtual e-Shift state
+      this.evPhaseA = 0;
+      this.evPhaseB = 0;
+      this.evPhaseC = 0;
+      this.evPhaseSub = 0;
+      this.evPhaseDet = 0;
+      this.evShiftEnv = 0;
+      this.evShiftPhase = 0;
+      this.prevCutGate = 1.0;
 
       // Smoothed control params
       this.rpm = 920;
@@ -200,6 +467,13 @@
 
     configure(cfg) {
       if (!cfg || typeof cfg !== 'object') return;
+      if (typeof cfg.evMode === 'boolean') {
+        this.evMode = cfg.evMode;
+      }
+      if (Number.isFinite(cfg.vtecRpm)) {
+        this.vtecRpm = Math.max(0, cfg.vtecRpm);
+        if (this.vtecRpm <= 0) this.vtecEnv = 0;
+      }
       if (Number.isFinite(cfg.cycleDeg) && cfg.cycleDeg > 0) {
         this.cycleDeg = Math.max(180, cfg.cycleDeg);
         if (!Number.isFinite(this.crankDeg) || this.crankDeg < 0 || this.crankDeg >= this.cycleDeg) {
@@ -207,7 +481,7 @@
         }
       }
       if (Number.isFinite(cfg.redline) && cfg.redline > 0) {
-        this.redline = clamp(cfg.redline, 1200, 14000);
+        this.redline = clamp(cfg.redline, 1200, 24000);
       }
       if (Array.isArray(cfg.firingAngles) && cfg.firingAngles.length > 0) {
         const sanitizedAngles = [];
@@ -261,7 +535,17 @@
       this.subPhase = 0;
       this.halfPhase = 0;
       this.midHarmPhase = 0;
+      this.triHarmPhase = 0;
+      this.vtecEnv = 0;
       this.crankDeg = 0;
+      this.evPhaseA = 0;
+      this.evPhaseB = 0;
+      this.evPhaseC = 0;
+      this.evPhaseSub = 0;
+      this.evPhaseDet = 0;
+      this.evShiftEnv = 0;
+      this.evShiftPhase = 0;
+      this.prevCutGate = 1.0;
       for (let i = 0; i < this.voices.length; i++) {
         this.voices[i].active = false;
       }
@@ -275,14 +559,139 @@
       // Base pulse duration compresses naturally as RPM rises
       const fireHz = Math.max(15, (this.rpm / 60) * (this.cylCount / (this.cycleDeg / 360)));
       const period = 1.0 / fireHz;
+      const vtecBoost = this.vtecEnv;
       v.active = true;
       v.t = 0;
       v.dur = clamp(period * (1.28 - thr * 0.34), 0.0014, 0.016);
-      v.amp = (0.34 + thr * 0.72 + rpmNorm * 0.24) * gVar * randCycle;
+      v.amp = (0.34 + thr * 0.72 + rpmNorm * 0.24 + vtecBoost * 0.16) * gVar * randCycle;
       v.bank = this.firingBanks[cylIdx] || 0;
-      v.sharp = 1.0 + thr * 1.65 + rpmNorm * 1.55 + this.rasp * 1.1;
-      // Exhaust valve port ring frequency rises with load & RPM
-      v.ringHz = 280 + rpmNorm * 980 + thr * 340 + this.rand() * 45;
+      v.sharp = 1.0 + thr * 1.65 + rpmNorm * 1.55 + this.rasp * 1.1 + vtecBoost * 1.45;
+      // Exhaust valve port ring frequency rises with load, RPM & high-cam VTEC crossover
+      v.ringHz = 280 + rpmNorm * 980 + thr * 340 + vtecBoost * 260 + this.rand() * 45;
+    }
+
+    processEvBlock(outL, destR, monoSameBuf, targetRpm, targetThr, targetCut) {
+      const n = outL.length;
+      const sr = this.sr;
+      const invSr = 1.0 / sr;
+      const maxDel = this.maxDel;
+      const twoPi = 6.283185307179586;
+      const nyqCap = sr * 0.36;
+      const redline = Math.max(4000, this.redline);
+
+      for (let i = 0; i < n; i++) {
+        this.rpm += (targetRpm - this.rpm) * 0.005;
+        this.throttle += (targetThr - this.throttle) * 0.006;
+        this.cutGate += (targetCut - this.cutGate) * 0.05;
+
+        const rpm = clamp(this.rpm, 0, 24000);
+        const thr = this.throttle;
+        const cut = this.cutGate;
+        const rpmNorm = clamp(rpm / redline, 0, 1);
+
+        // Detect virtual N e-Shift ignition-cut pulse drop -> excite crisp futuristic kick transient
+        if (cut < 0.9 && this.prevCutGate - cut > 0.002) {
+          this.evShiftEnv = Math.min(1.0, this.evShiftEnv + (this.prevCutGate - cut) * 2.2);
+        }
+        this.prevCutGate = cut;
+        this.evShiftEnv *= 0.9962;
+
+        // Smooth standstill readiness floor -> bold spaceship thrust above 200 RPM
+        const motionAmt = clamp(rpm / 1200, 0, 1);
+        const driveEnv = (0.04 + motionAmt * 0.96) * (0.28 + thr * 0.72);
+        const load = 0.22 + thr * 0.78;
+
+        // Layered dual-inverter harmonic chord + sub-bass electric torque hum
+        const baseHz = Math.min(nyqCap * 0.4, 52 + rpm * 0.031);
+        const subHz = Math.max(30, baseHz * 0.5);
+        const chord5Hz = Math.min(nyqCap * 0.65, baseHz * 1.498);
+        const detHz = Math.min(nyqCap * 0.75, baseHz * 2.008);
+        const carrierHz = Math.min(nyqCap, 340 + Math.pow(rpmNorm, 1.12) * 3200);
+
+        this.evPhaseSub = (this.evPhaseSub + subHz * invSr) % 1.0;
+        this.evPhaseA = (this.evPhaseA + baseHz * invSr) % 1.0;
+        this.evPhaseB = (this.evPhaseB + chord5Hz * invSr) % 1.0;
+        this.evPhaseDet = (this.evPhaseDet + detHz * invSr) % 1.0;
+        this.evPhaseC = (this.evPhaseC + carrierHz * invSr) % 1.0;
+
+        // Subtle grit/FM warp on inverter harmonics gives bold electric bite without harsh aliasing
+        const fmMod = Math.sin(this.evPhaseA * twoPi) * (this.grit * 0.28 + thr * 0.22) * motionAmt;
+        const wSub = Math.sin(this.evPhaseSub * twoPi) * (0.42 + this.subBody * 0.46);
+        const wFund = Math.sin(this.evPhaseA * twoPi + fmMod * 0.45) * 0.56;
+        const wFifth = Math.sin(this.evPhaseB * twoPi + fmMod * 0.35) * (0.26 + this.rasp * 0.28) * load;
+        const wDet = Math.sin(this.evPhaseDet * twoPi) * (0.22 + this.rasp * 0.24) * motionAmt;
+        const wCarrier = Math.sin(this.evPhaseC * twoPi) * (0.10 + this.rasp * 0.20) * (0.20 + Math.pow(rpmNorm, 0.85) * 0.80) * load;
+
+        const chordSig = (wSub + wFund + wFifth + wDet + wCarrier) * driveEnv * cut;
+
+        // Pulse-modulated plasma / electric air-jet whoosh
+        const rawN = this.rand();
+        this.noiseLp += (rawN - this.noiseLp) * (0.16 + rpmNorm * 0.44);
+        const bpN = this.noiseLp - this.noiseHp;
+        this.noiseHp += (this.noiseLp - this.noiseHp) * (0.04 + rpmNorm * 0.06);
+        const jetMod = 0.72 + 0.28 * Math.sin(this.evPhaseB * twoPi);
+        const jetGain = this.airRush * (0.02 + Math.pow(rpmNorm, 1.05) * 0.36 + thr * 0.16) * (0.15 + motionAmt * 0.85);
+        const plasmaWhoosh = bpN * jetGain * jetMod;
+
+        // Virtual N e-Shift metallic torque thump transient
+        let shiftPulse = 0;
+        if (this.evShiftEnv > 0.002) {
+          this.evShiftPhase = (this.evShiftPhase + (85 + this.evShiftEnv * 190) * invSr) % 1.0;
+          shiftPulse = Math.sin(this.evShiftPhase * twoPi) * this.evShiftEnv * (0.48 + this.subBody * 0.28);
+        }
+
+        const drySig = chordSig * 0.68 + plasmaWhoosh + shiftPulse;
+
+        // Resonant metallic sci-fi comb shimmer
+        const cS1 = Math.max(8, this.combSamp1 - Math.round(rpmNorm * 8));
+        const cS2 = Math.max(10, this.combSamp2 - Math.round(rpmNorm * 10));
+        let cR1 = this.combIdx - cS1;
+        if (cR1 < 0) cR1 += maxDel;
+        let cR2 = this.combIdx - cS2;
+        if (cR2 < 0) cR2 += maxDel;
+
+        const fb = Math.min(0.76, this.pipeRes * (0.42 + rpmNorm * 0.24));
+        this.combLp1 += (this.combBuf1[cR1] - this.combLp1) * (0.52 + this.rasp * 0.32);
+        this.combLp2 += (this.combBuf2[cR2] - this.combLp2) * (0.44 + this.rasp * 0.28);
+        const cOut1 = drySig + this.combLp1 * fb;
+        const cOut2 = drySig - this.combLp2 * (fb * 0.82);
+        this.combBuf1[this.combIdx] = Math.tanh(cOut1 * 0.88);
+        this.combBuf2[this.combIdx] = Math.tanh(cOut2 * 0.88);
+        this.combIdx = (this.combIdx + 1) % maxDel;
+
+        const mixed = drySig * (0.68 - this.pipeRes * 0.14) + (cOut1 * 0.54 + cOut2 * 0.46) * (0.32 + this.pipeRes * 0.34);
+
+        // Smooth electric drive saturation
+        const satAmt = 1.0 + this.drive * (0.85 + thr * 0.95 + rpmNorm * 0.55);
+        const shaped = Math.tanh(mixed * satAmt);
+
+        // DC blocker
+        const y = shaped - this.dcX + 0.996 * this.dcY;
+        this.dcX = shaped;
+        this.dcY = y;
+
+        if (monoSameBuf) {
+          if (Number.isFinite(y)) {
+            outL[i] = clamp(y, -1.8, 1.8);
+          } else {
+            this.resetState();
+            outL[i] = 0;
+          }
+        } else {
+          // Subtle dual-motor stereo image from detuned harmonic pair
+          const stereoW = (wDet - wFifth * 0.5) * 0.10 * driveEnv * cut;
+          const rawL = y + stereoW;
+          const rawR = y - stereoW;
+          if (Number.isFinite(rawL) && Number.isFinite(rawR)) {
+            outL[i] = clamp(rawL, -1.8, 1.8);
+            destR[i] = clamp(rawR, -1.8, 1.8);
+          } else {
+            this.resetState();
+            outL[i] = 0;
+            destR[i] = 0;
+          }
+        }
+      }
     }
 
     processBlock(outL, outR, params) {
@@ -294,7 +703,8 @@
       const invSr = 1.0 / sr;
       const p = params && typeof params === 'object' ? params : {};
 
-      const targetRpm = clamp(finiteOr(p.rpm, this.rpm), 400, 14000);
+      const minRpm = this.evMode ? 0 : 400;
+      const targetRpm = clamp(finiteOr(p.rpm, this.rpm), minRpm, 24000);
       const targetThr = clamp(finiteOr(p.throttle, this.throttle), 0, 1);
       const targetCut = clamp(finiteOr(p.cutGate, 1.0), 0, 1);
 
@@ -310,6 +720,12 @@
       if (!Number.isFinite(this.throttle)) this.throttle = targetThr;
       if (!Number.isFinite(this.cutGate)) this.cutGate = targetCut;
       if (!Number.isFinite(this.crankDeg)) this.crankDeg = 0;
+      if (!Number.isFinite(this.vtecEnv)) this.vtecEnv = 0;
+
+      if (this.evMode) {
+        this.processEvBlock(outL, destR, monoSameBuf, targetRpm, targetThr, targetCut);
+        return;
+      }
 
       const cylCount = this.cylCount;
       const cycleDeg = this.cycleDeg > 0 ? this.cycleDeg : 720;
@@ -318,6 +734,7 @@
       const jitters = this.cylJitterDeg;
       const redlineSpan = Math.max(1000, this.redline - 800);
       const twoPi = 6.283185307179586;
+      const vtecRpm = this.vtecRpm;
 
       for (let i = 0; i < n; i++) {
         // Smooth per-sample RPM & throttle to prevent zipper noise
@@ -328,6 +745,16 @@
         const rpm = this.rpm;
         const thr = this.throttle;
         const rpmNorm = clamp((rpm - 800) / redlineSpan, 0, 1);
+
+        // Real VTEC high-cam crossover (e.g. S2000 F20C at 6,000 RPM)
+        if (vtecRpm > 0) {
+          const vtecTarget = clamp((rpm - (vtecRpm - 180)) / 420, 0, 1);
+          this.vtecEnv += (vtecTarget - this.vtecEnv) * 0.003;
+        } else {
+          this.vtecEnv = 0;
+        }
+        const vtec = this.vtecEnv;
+        const effRasp = Math.min(1.0, this.rasp + vtec * 0.16);
 
         // Advance crankshaft angle
         const prevDeg = this.crankDeg;
@@ -372,7 +799,7 @@
           const attack = 1.0 - Math.exp(-u * (11.0 * v.sharp));
           const decay = Math.exp(-u * (3.6 + (1.0 - thr) * 1.8));
           const blowdown = Math.sin(u * Math.PI * (1.25 + thr * 0.45));
-          const portRing = Math.sin(v.t * v.ringHz * twoPi) * (0.28 + this.rasp * 0.46) * Math.exp(-u * 5.2);
+          const portRing = Math.sin(v.t * v.ringHz * twoPi) * (0.28 + effRasp * 0.46) * Math.exp(-u * 5.2);
           const scavenge = -0.22 * Math.sin(u * Math.PI * 2.1) * decay;
           const sample = (blowdown * attack * decay + portRing + scavenge) * v.amp;
           if (v.bank === 0) bankA += sample;
@@ -385,7 +812,7 @@
         bankA *= this.cutGate;
         bankB *= this.cutGate;
 
-        // Dual-bank unequal header delay merge (creates iconic odd-fire hollow scream!)
+        // Dual-bank unequal header delay merge (creates iconic odd-fire hollow scream & boxer rumble!)
         this.bankBufA[this.bankIdx] = bankA;
         this.bankBufB[this.bankIdx] = bankB;
         let rA = this.bankIdx - this.bankDelaySampA;
@@ -399,30 +826,34 @@
         // Collector sum + subtle X-pipe cross-coupling
         const collector = (delA + delB) * 0.72 + (bankA + bankB) * 0.28;
 
-        // Fundamental firing order + half-order crank body + 2x upper F1 wail harmonic
+        // Fundamental firing order + half-order crank body + 2x upper scream + 3x VTEC cam bark
         const fireFreq = (rpm / 60) * (cylCount / (cycleDeg / 360));
         this.subPhase = (this.subPhase + fireFreq * invSr) % 1.0;
         this.halfPhase = (this.halfPhase + (fireFreq * 0.5) * invSr) % 1.0;
         this.midHarmPhase = (this.midHarmPhase + (fireFreq * 2.0) * invSr) % 1.0;
+        this.triHarmPhase = (this.triHarmPhase + (fireFreq * 3.0) * invSr) % 1.0;
 
         const wSub = Math.sin(this.subPhase * twoPi);
         const wHalf = Math.sin(this.halfPhase * twoPi);
-        // Screaming upper harmonic blooms sharply above 5,000 RPM under load
+        // Screaming upper harmonic blooms sharply under load & surges dramatically on VTEC crossover
         const hiBloom = Math.pow(rpmNorm, 1.55) * (0.28 + thr * 0.82) * this.cutGate;
-        const wScream = Math.sin(this.midHarmPhase * twoPi) * hiBloom * (0.24 + this.rasp * 0.42);
+        const wScream = Math.sin(this.midHarmPhase * twoPi) * hiBloom * (0.24 + effRasp * 0.42) * (1.0 + vtec * 0.95);
+        const wVtec = vtec > 0.001
+          ? Math.sin(this.triHarmPhase * twoPi) * vtec * (0.18 + thr * 0.42) * (0.45 + effRasp * 0.55) * this.cutGate
+          : 0;
         const subSig = (wSub * 0.55 + wHalf * 0.45) * this.subBody * (0.22 + thr * 0.34) * this.cutGate;
 
-        // Pulse-modulated exhaust gas turbulence & high-RPM air tearing (raspy texture!)
+        // Pulse-modulated exhaust gas turbulence & high-RPM air tearing (boosted on high-cam VTEC!)
         const rawN = this.rand();
-        this.noiseLp += (rawN - this.noiseLp) * (0.14 + rpmNorm * 0.36);
+        this.noiseLp += (rawN - this.noiseLp) * (0.14 + rpmNorm * 0.36 + vtec * 0.10);
         const bpN = this.noiseLp - this.noiseHp;
         this.noiseHp += (this.noiseLp - this.noiseHp) * 0.045;
         this.pulseEnv += (Math.min(2.5, envEnergy) - this.pulseEnv) * 0.04;
-        const turbGain = this.airRush * (0.06 + thr * 0.24 + Math.pow(rpmNorm, 1.4) * 0.42);
+        const turbGain = this.airRush * (0.06 + thr * 0.24 + Math.pow(rpmNorm, 1.4) * 0.42) * (1.0 + vtec * 0.42);
         const turbulence = bpN * turbGain * (0.35 + this.pulseEnv * 0.85);
 
-        // Combine core + harmonic scream + turbulence
-        const drySig = collector * 0.82 + subSig + wScream + turbulence;
+        // Combine core + harmonic scream + VTEC bark + turbulence
+        const drySig = collector * 0.82 + subSig + wScream + wVtec + turbulence;
 
         // Titanium thin-wall pipe standing-wave comb resonator (modulated slightly by RPM heat/pressure!)
         const heatShift = Math.round(rpmNorm * 5);
@@ -433,10 +864,10 @@
         let cR2 = this.combIdx - cS2;
         if (cR2 < 0) cR2 += maxDel;
 
-        const fb = Math.min(0.84, this.pipeRes * (0.58 + rpmNorm * 0.28 + thr * 0.08));
+        const fb = Math.min(0.84, this.pipeRes * (0.58 + rpmNorm * 0.28 + thr * 0.08 + vtec * 0.05));
         // Warm lowpass inside comb feedback removes digital harshness while keeping metallic titanium shimmer
-        this.combLp1 += (this.combBuf1[cR1] - this.combLp1) * (0.45 + this.rasp * 0.38);
-        this.combLp2 += (this.combBuf2[cR2] - this.combLp2) * (0.38 + this.rasp * 0.32);
+        this.combLp1 += (this.combBuf1[cR1] - this.combLp1) * (0.45 + effRasp * 0.38);
+        this.combLp2 += (this.combBuf2[cR2] - this.combLp2) * (0.38 + effRasp * 0.32);
 
         const cOut1 = drySig + this.combLp1 * fb;
         const cOut2 = drySig - this.combLp2 * (fb * 0.86);
@@ -448,8 +879,8 @@
         const mixed = drySig * (0.62 - this.pipeRes * 0.16) + (cOut1 * 0.56 + cOut2 * 0.44) * (0.38 + this.pipeRes * 0.38);
 
         // Asymmetric metallic exhaust saturation (even + odd harmonics for real rasp!)
-        const satAmt = 1.0 + this.drive * (1.5 + thr * 1.9 + rpmNorm * 1.3);
-        const bias = 0.12 * this.rasp * thr;
+        const satAmt = 1.0 + this.drive * (1.5 + thr * 1.9 + rpmNorm * 1.3) + vtec * 0.55;
+        const bias = 0.12 * effRasp * thr;
         const shaped = Math.tanh(mixed * satAmt + bias) - Math.tanh(bias);
 
         // DC blocker
@@ -537,7 +968,7 @@
     class ApexCombustionWorklet extends AudioWorkletProcessor {
       static get parameterDescriptors() {
         return [
-          { name: 'rpm', defaultValue: 920, minValue: 300, maxValue: 11000, automationRate: 'k-rate' },
+          { name: 'rpm', defaultValue: 920, minValue: 0, maxValue: 24000, automationRate: 'k-rate' },
           { name: 'throttle', defaultValue: 0.05, minValue: 0, maxValue: 1, automationRate: 'k-rate' },
           { name: 'cutGate', defaultValue: 1.0, minValue: 0, maxValue: 1, automationRate: 'k-rate' },
           { name: 'rasp', defaultValue: 0.74, minValue: 0, maxValue: 1, automationRate: 'k-rate' },

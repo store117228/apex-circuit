@@ -10,6 +10,7 @@
   <script src="./js/cars.js?v=1"></script>
   <script src="./js/cars-config.js?v=1"></script>
   <script src="./js/physics-config.js?v=1"></script>
+  <script src="./js/combustion-worklet.js?v=1"></script>
   <script src="./js/engine-sound-config.js?v=1"></script>
   <script src="./js/car-fascia-assets.js?v=1"></script>
   <script src="./js/renderer.js?v=1"></script>
@@ -407,6 +408,152 @@
     }
     #throttleBtn.pressed { background: linear-gradient(180deg, #ea580c, #c2410c); border-color: #fb923c; transform: scale(0.985); }
 
+    /* SOUND ENGINE 2.0 (DSP) UI */
+    #pane-sound.active.dsp2-mode { grid-template-columns: minmax(420px, 1.08fr) minmax(300px, 340px); }
+    #pane-sound .snd2-only { display: none; }
+    #pane-sound.dsp2-mode .snd2-only { display: flex; flex-direction: column; }
+    #pane-sound.dsp2-mode .snd1-only { display: none !important; }
+    .snd-ver-bar {
+      display: flex; flex-direction: column; gap: 6px; flex-shrink: 0;
+      background: linear-gradient(180deg, #11192a, #0b101b);
+      border: 1px solid #2b3a58; border-radius: 10px; padding: 8px 10px;
+    }
+    .snd-ver-bar.is-v2 {
+      border-color: rgba(249, 115, 22, 0.55);
+      background: linear-gradient(180deg, #1d1412, #0d111a);
+      box-shadow: 0 0 16px rgba(249, 115, 22, 0.14);
+    }
+    .snd-ver-toggle {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      background: #070b12; padding: 3px; border-radius: 8px; border: 1px solid #222f47;
+    }
+    .snd-ver-btn {
+      padding: 8px 8px; font-size: 11.5px; font-weight: 900; border: 1px solid transparent; border-radius: 6px;
+      background: transparent; color: #94a3b8; justify-content: center; white-space: nowrap;
+    }
+    .snd-ver-btn:hover { color: #f8fafc; background: rgba(255,255,255,0.05); }
+    .snd-ver-btn.active.v2 {
+      background: linear-gradient(90deg, #ea580c, #f97316); border-color: #fdba74; color: #fff;
+      box-shadow: 0 4px 12px rgba(249, 115, 22, 0.30);
+    }
+    .snd-ver-btn.active.v1 {
+      background: linear-gradient(90deg, #0f766e, #0ea5e9); border-color: #5eead4; color: #fff;
+      box-shadow: 0 4px 12px rgba(20, 184, 166, 0.25);
+    }
+    .snd-ver-info {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      font-size: 10.5px; color: #94a3b8;
+    }
+    .snd2-mode-pill {
+      font-size: 10px; font-weight: 800; font-family: monospace;
+      padding: 2px 8px; border-radius: 999px;
+      background: #141c2c; border: 1px solid #334155; color: #94a3b8;
+    }
+    .snd2-mode-pill.on {
+      background: rgba(16, 185, 129, 0.14); border-color: #34d399; color: #6ee7b7;
+    }
+    .snd2-mode-pill.ev {
+      background: rgba(56, 189, 248, 0.14); border-color: #38bdf8; color: #7dd3fc;
+    }
+    .snd2-wall-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      background: rgba(7, 11, 18, 0.65); border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 8px; padding: 7px 10px;
+    }
+    .snd2-wall-toggle {
+      display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
+      font-size: 11.5px; font-weight: 800; color: #e2e8f0; user-select: none;
+    }
+    .snd2-wall-toggle input { width: 15px; height: 15px; accent-color: #14b8a6; cursor: pointer; }
+    .snd2-ev-note {
+      display: none; font-size: 10.5px; font-weight: 700; color: #7dd3fc;
+      background: rgba(14, 165, 233, 0.12); border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 8px; padding: 6px 10px;
+    }
+    .snd2-ev-note.show { display: block; }
+    .snd2-spec-badge {
+      font-size: 10px; font-weight: 700; color: #94a3b8; font-family: monospace;
+    }
+    .snd2-slider-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .snd2-s-card {
+      background: rgba(7, 11, 18, 0.72); border: 1px solid rgba(255,255,255,0.065);
+      border-radius: 8px; padding: 7px 10px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .snd2-s-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .snd2-s-lbl { font-size: 11px; font-weight: 800; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .snd2-s-val {
+      font-size: 11px; font-weight: 900; font-family: monospace; color: #fdba74;
+      background: rgba(251,146,60,0.14); padding: 1px 6px; border-radius: 999px; flex-shrink: 0;
+    }
+    .snd2-s-card input[type="range"] { height: 16px; accent-color: #f97316; }
+    .snd2-cluster {
+      background: #080b12; border: 1px solid #1f2839; border-radius: 10px; padding: 9px;
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .snd2-tel-top { display: grid; grid-template-columns: 58px 1fr 94px; gap: 6px; }
+    .snd2-stat {
+      background: #0e1422; border: 1px solid #1f2c44; border-radius: 7px;
+      padding: 5px 6px; text-align: center; display: flex; flex-direction: column; justify-content: center;
+    }
+    .snd2-stat-lbl { font-size: 8.5px; font-weight: 800; color: #64748b; letter-spacing: 0.04em; }
+    .snd2-stat-val { font-size: 18px; font-weight: 900; font-family: monospace; line-height: 1.15; color: #fff; }
+    .snd2-stat-val.gear { color: #38bdf8; }
+    .snd2-stat-val.rpm { color: var(--teal); }
+    .snd2-stat-val.state { font-size: 11.5px; color: #64748b; }
+    #snd2SpecCanvas {
+      width: 100%; height: 92px; display: block; border-radius: 7px;
+      background: #05080f; border: 1px solid #1b2538;
+    }
+    .snd2-rev-btn {
+      min-height: 62px; border-radius: 10px; user-select: none; touch-action: none;
+      background: linear-gradient(180deg, #b91c1c, #7f1d1d); border: 1px solid #f87171; color: #fff;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      box-shadow: 0 6px 18px rgba(239, 68, 68, 0.22);
+    }
+    .snd2-rev-btn .big { font-size: 15px; font-weight: 900; }
+    .snd2-rev-btn .hint { font-size: 10px; opacity: 0.85; }
+    .snd2-rev-btn.pressed {
+      background: linear-gradient(180deg, #f97316, #ea580c); border-color: #fde68a;
+      transform: scale(0.985); box-shadow: 0 0 22px rgba(249, 115, 22, 0.45);
+    }
+    .snd2-act-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .snd2-act-btn {
+      padding: 8px 8px; font-size: 11.5px; font-weight: 800; border-radius: 8px;
+      background: #121a2b; border: 1px solid #283652; color: #e2e8f0; justify-content: center;
+    }
+    .snd2-act-btn:hover { background: #1c2842; border-color: #38bdf8; }
+    .snd2-act-btn.pull {
+      grid-column: span 2;
+      background: linear-gradient(90deg, #0c4a6e, #1d4ed8); border-color: #60a5fa; color: #fff;
+    }
+    .snd2-act-btn.pull.active {
+      background: linear-gradient(90deg, #c2410c, #dc2626); border-color: #fdba74;
+    }
+    .snd2-hold-box {
+      background: rgba(7, 11, 18, 0.72); border: 1px solid rgba(255,255,255,0.065);
+      border-radius: 9px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .snd2-hold-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-size: 11px; font-weight: 800; color: #cbd5e1;
+    }
+    .snd2-hold-top label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: #e2e8f0; }
+    .snd2-hold-top input { accent-color: #38bdf8; cursor: pointer; }
+    .snd2-hold-row { display: grid; grid-template-columns: 54px 1fr 56px; gap: 6px; align-items: center; }
+    .snd2-hold-row .s-lbl { font-size: 10.5px; color: #94a3b8; font-weight: 700; }
+    .snd2-hold-row .s-val { font-size: 11px; font-family: monospace; font-weight: 800; color: #38bdf8; text-align: right; }
+    .snd2-kbd-bar {
+      font-size: 10px; color: #64748b; line-height: 1.4; text-align: center;
+      background: rgba(7,11,18,0.5); border-radius: 7px; padding: 5px 7px;
+    }
+    .snd2-kbd-bar kbd {
+      background: #182235; border: 1px solid #334155; border-radius: 4px;
+      padding: 0 4px; font-family: monospace; font-size: 9.5px; color: #cbd5e1;
+    }
+    @media (max-width: 720px) {
+      .snd2-slider-grid { grid-template-columns: 1fr; }
+    }
+
     /* MODAL & TOAST */
     .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 999; align-items: center; justify-content: center; padding: 18px; }
     .modal-backdrop.open { display: flex; }
@@ -420,7 +567,7 @@
       .app { height: auto; min-height: 100vh; padding-bottom: 18px; }
     }
     @media (max-width: 1140px) {
-      .shell, #pane-vehicle.active, #pane-design.active, #pane-physics.active, #pane-sound.active { grid-template-columns: 1fr; }
+      .shell, #pane-vehicle.active, #pane-design.active, #pane-physics.active, #pane-sound.active, #pane-sound.active.dsp2-mode { grid-template-columns: 1fr; }
     }
     /* Mobile landscape responsive adjustments */
     @media (max-width: 960px) {
@@ -505,7 +652,7 @@
   <!-- CLEAN HEADER -->
   <header class="topbar">
     <div class="top-left">
-      <div class="brand">🛠️ APEX 스튜디오 <span data-build-ver="3.11v" title="현재 빌드 버전 (KST 업데이트 일시)" style="font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.45);color:#7dd3fc;margin-left:4px;white-space:nowrap;">3.11v · 26.12.31 00:50</span></div>
+      <div class="brand">🛠️ APEX 스튜디오 <span data-build-ver="4.0v" title="현재 빌드 버전 (KST 업데이트 일시)" style="font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.45);color:#7dd3fc;margin-left:4px;white-space:nowrap;">4.0v · 26.12.31 01:14</span></div>
       <div class="mode-tabs">
         <button class="mode-tab active vehicle" id="tabVehicle">🚗 차량 · 기어비</button>
         <button class="mode-tab design" id="tabDesign">🎨 차량 디자인</button>
@@ -1575,7 +1722,7 @@
     </main>
 
     <!-- ==================== TAB 3: EASY SOUND TUNER ==================== -->
-    <main class="tab-pane" id="pane-sound">
+    <main class="tab-pane dsp2-mode" id="pane-sound">
       <section class="col">
         <div class="panel scroll" style="height:100%;">
           <div class="car-banner">
@@ -1584,94 +1731,246 @@
               <div style="font-size:14px; font-weight:900; color:#fff;" id="sndCarName">MX-5</div>
               <div style="font-size:10.5px; color:#94a3b8;" id="sndCarMeta">i4_na · FR · MAX 7,800 RPM</div>
             </div>
-            <button id="btnSndReset" style="padding:5px 9px; font-size:11px;">↩️ 사운드 초기화</button>
+            <button id="btnSndReset" class="snd1-only" style="padding:5px 9px; font-size:11px;">↩️ 사운드 초기화</button>
           </div>
 
-          <div class="easy-box accent-teal">
-            <div class="sec-title">
-              <span style="color:#5eead4;">🟢 아이들링 (공회전 사운드)</span>
-              <div class="chip-row" id="donorBtns">
-                <button class="chip" data-donor="mx5">MX-5</button>
-                <button class="chip" data-donor="gt86">GT86</button>
-                <button class="chip" data-donor="s2k">S2K</button>
-                <button class="chip" id="btnRandIdle">🎲 10대 랜덤</button>
-              </div>
+          <div class="snd-ver-bar is-v2" id="sndVerBar">
+            <div class="snd-ver-toggle">
+              <button type="button" class="snd-ver-btn v2 active" id="btnSndVer2" data-ver="2.0">🚀 사운드 엔진 2.0 (DSP)</button>
+              <button type="button" class="snd-ver-btn v1" id="btnSndVer1" data-ver="1.0">🔊 기존 사운드 엔진 (1.0)</button>
             </div>
-            <div class="grid-2">
-              <div class="f-slider">
-                <div class="f-top"><span class="f-lbl">🔊 아이들 볼륨</span><span class="f-val" id="vIdleVol">115%</span></div>
-                <input type="range" id="sIdleVol" min="0.4" max="3.0" step="0.05">
-                <div class="f-ends"><span>조용하게</span><span>우렁차게</span></div>
-              </div>
-              <div class="f-slider">
-                <div class="f-top"><span class="f-lbl">🎵 아이들 음역</span><span class="f-val" id="vIdlePitch">0st</span></div>
-                <input type="range" id="sIdlePitch" min="-12" max="12" step="0.5">
-                <div class="f-ends"><span>낮고 중후함</span><span>높고 경쾌함</span></div>
-              </div>
+            <div class="snd-ver-info">
+              <span id="sndVerHint">차종별 실시간 물리 연소·배기 DSP · 기존 1.0 세팅은 안전하게 보존됩니다</span>
+              <span class="snd2-mode-pill" id="snd2EnginePill">DSP 대기</span>
             </div>
           </div>
 
-          <div class="easy-box accent-orange">
-            <div class="sec-title">
-              <span style="color:#fdba74;">🟠 레빙 &amp; 팝콘 배기음</span>
-              <div class="chip-row" id="popChips">
-                <button class="chip" data-pop="n_machinegun">아반트N</button>
-                <button class="chip" data-pop="rotary_gunshot">로터리 총성</button>
-                <button class="chip" data-pop="v8_thunder">V8 천둥</button>
-                <button class="chip" data-pop="rally_antilag">랠리</button>
-                <button class="chip" data-pop="turbo_crackle">터보</button>
-                <button class="chip" data-pop="exotic_bark">슈퍼카</button>
-                <button class="chip" data-pop="na_light">경쾌 NA</button>
-                <button class="chip" data-pop="none">없음 (EV)</button>
+          <!-- SOUND ENGINE 2.0 PANEL -->
+          <div class="snd2-only" id="snd2Panel" style="gap:10px;">
+            <div class="easy-box accent-teal">
+              <div class="sec-title">
+                <span style="color:#5eead4;">🏛️ 공간 반사 (터널 · 지하차도 · 개방 도로)</span>
+                <span style="font-size:10px; color:#94a3b8;">Convolver IR 실시간 합성</span>
+              </div>
+              <div class="chip-row" id="snd2SpaceRow">
+                <button type="button" class="chip on-teal" data-space="open">🛣️ 개방 도로</button>
+                <button type="button" class="chip" data-space="underpass">🅿️ 지하차도</button>
+                <button type="button" class="chip" data-space="tunnel">🚇 장대 터널</button>
+              </div>
+              <div class="snd2-wall-row">
+                <label class="snd2-wall-toggle">
+                  <input type="checkbox" id="chkSnd2WallAuto">
+                  <span>🧱 벽 근접 반사 자동 부스트</span>
+                </label>
+                <span style="font-size:10px; color:#94a3b8;">기본 OFF · ON 시 트랙 벽 근접 시 자동 반사 부스트</span>
               </div>
             </div>
-            <div class="grid-2">
-              <div class="f-slider">
-                <div class="f-top"><span class="f-lbl">🔊 레빙 볼륨</span><span class="f-val" id="vRevVol">100%</span></div>
-                <input type="range" id="sRevVol" min="0.4" max="2.2" step="0.05">
-                <div class="f-ends"><span>부드럽게</span><span>강렬하게</span></div>
+
+            <div class="easy-box accent-orange">
+              <div class="sec-title">
+                <span style="color:#fdba74;">🎛️ 실시간 배기 · 엔진 · 후적음 튜닝 (2.0 DSP)</span>
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <span class="snd2-spec-badge" id="snd2SpecTxt">DSP Preset</span>
+                  <button type="button" id="btnSnd2Reset" style="padding:4px 9px; font-size:11px;">↩️ 사운드 2.0 초기화</button>
+                </div>
               </div>
-              <div class="f-slider">
-                <div class="f-top"><span class="f-lbl">🎵 레빙 음역</span><span class="f-val" id="vRevPitch">0st</span></div>
-                <input type="range" id="sRevPitch" min="-12" max="12" step="0.5">
-                <div class="f-ends"><span>저음 배기</span><span>고회전 하이톤</span></div>
+              <div class="snd2-ev-note" id="snd2EvNote">
+                ⚡ EV 모드 (N Active Sound+) 활성화 — 듀얼 인버터·플라즈마 사운드와 가상 N e-Shift 펄스가 적용됩니다. (배기 후적음 빈도 0%)
               </div>
-              <div class="f-slider">
-                <div class="f-top"><span class="f-lbl">💥 팝콘 볼륨</span><span class="f-val" id="vPopVol">135%</span></div>
-                <input type="range" id="sPopVol" min="0" max="2.4" step="0.05">
-                <div class="f-ends"><span>끄기 (0%)</span><span>강한 배기 폭발</span></div>
-              </div>
-              <div class="f-slider">
-                <div class="f-top"><span class="f-lbl">💥 팝콘 빈도</span><span class="f-val" id="vPopFreq">60%</span></div>
-                <input type="range" id="sPopFreq" min="0" max="2.0" step="0.05">
-                <div class="f-ends"><span>가끔 한 발</span><span>기관총 연발</span></div>
+              <div class="snd2-slider-grid" id="snd2SliderGrid">
+                <div class="snd2-s-card">
+                  <div class="snd2-s-top"><span class="snd2-s-lbl">🔊 마스터 볼륨</span><span class="snd2-s-val" data-dsp-v="masterVol">95%</span></div>
+                  <input type="range" data-dsp-k="masterVol" min="0.10" max="1.20" step="0.02" value="0.95">
+                </div>
+                <div class="snd2-s-card">
+                  <div class="snd2-s-top"><span class="snd2-s-lbl">⚡ 티타늄 찢어짐 (Rasp)</span><span class="snd2-s-val" data-dsp-v="rasp">74%</span></div>
+                  <input type="range" data-dsp-k="rasp" min="0.00" max="1.00" step="0.02" value="0.74">
+                </div>
+                <div class="snd2-s-card">
+                  <div class="snd2-s-top"><span class="snd2-s-lbl">🔥 배기 압력 (Drive)</span><span class="snd2-s-val" data-dsp-v="drive">68%</span></div>
+                  <input type="range" data-dsp-k="drive" min="0.10" max="1.00" step="0.02" value="0.68">
+                </div>
+                <div class="snd2-s-card">
+                  <div class="snd2-s-top"><span class="snd2-s-lbl">⚙️ 부등간격 거칠기 (Grit)</span><span class="snd2-s-val" data-dsp-v="grit">58%</span></div>
+                  <input type="range" data-dsp-k="grit" min="0.00" max="1.00" step="0.02" value="0.58">
+                </div>
+                <div class="snd2-s-card">
+                  <div class="snd2-s-top"><span class="snd2-s-lbl">🎺 배기관 공명 (Resonance)</span><span class="snd2-s-val" data-dsp-v="pipeRes">64%</span></div>
+                  <input type="range" data-dsp-k="pipeRes" min="0.00" max="0.92" step="0.02" value="0.64">
+                </div>
+                <div class="snd2-s-card">
+                  <div class="snd2-s-top"><span class="snd2-s-lbl">🫧 저음 바디 (Sub/Body)</span><span class="snd2-s-val" data-dsp-v="subBody">66%</span></div>
+                  <input type="range" data-dsp-k="subBody" min="0.00" max="1.20" step="0.02" value="0.66">
+                </div>
+                <div class="snd2-s-card">
+                  <div class="snd2-s-top"><span class="snd2-s-lbl">💨 흡기·난류 (Intake/Air)</span><span class="snd2-s-val" data-dsp-v="airRush">62%</span></div>
+                  <input type="range" data-dsp-k="airRush" min="0.00" max="1.20" step="0.02" value="0.62">
+                </div>
+                <div class="snd2-s-card">
+                  <div class="snd2-s-top"><span class="snd2-s-lbl">🏛️ 공간 반사량 (Reverb)</span><span class="snd2-s-val" data-dsp-v="reverbWet">24%</span></div>
+                  <input type="range" data-dsp-k="reverbWet" min="0.00" max="1.00" step="0.02" value="0.24">
+                </div>
+                <div class="snd2-s-card">
+                  <div class="snd2-s-top"><span class="snd2-s-lbl">💥 후적음 강도 (Pops)</span><span class="snd2-s-val" data-dsp-v="popVol">95%</span></div>
+                  <input type="range" data-dsp-k="popVol" min="0.00" max="1.40" step="0.02" value="0.95">
+                </div>
+                <div class="snd2-s-card">
+                  <div class="snd2-s-top"><span class="snd2-s-lbl">🔫 후적음 빈도 (Crackle)</span><span class="snd2-s-val" data-dsp-v="popFreq">95%</span></div>
+                  <input type="range" data-dsp-k="popFreq" min="0.00" max="1.40" step="0.05" value="0.95">
+                </div>
+                <div class="snd2-s-card" style="grid-column: span 1;">
+                  <div class="snd2-s-top"><span class="snd2-s-lbl">⚡ 변속 컷 타격감 (BRAP)</span><span class="snd2-s-val" data-dsp-v="shiftCut">95%</span></div>
+                  <input type="range" data-dsp-k="shiftCut" min="0.00" max="1.30" step="0.05" value="0.95">
+                </div>
               </div>
             </div>
           </div>
 
-          <details class="expert">
-            <summary><span>⚙️ 고급 DSP 세부 믹서 (RPM · 톤 · 맥동 · 크로스페이드 · 5-레이어)</span><span style="font-size:10.5px;color:#64748b;">펼치기 ▾</span></summary>
-            <div class="grid-2">
-              <div class="c-row"><span class="c-lbl">아이들 RPM</span><input type="range" id="sIdleRpm" min="0" max="1250" step="10"><span class="c-val" id="vIdleRpm"></span></div>
-              <div class="c-row"><span class="c-lbl">아이들 톤(LPF)</span><input type="range" id="sIdleWarmth" min="110" max="500" step="5"><span class="c-val" id="vIdleWarmth"></span></div>
-              <div class="c-row"><span class="c-lbl">배기 두께</span><input type="range" id="sIdleBody" min="0.5" max="2.2" step="0.05"><span class="c-val" id="vIdleBody"></span></div>
-              <div class="c-row"><span class="c-lbl">맥동 깊이</span><input type="range" id="sIdleLope" min="0" max="1" step="0.01"><span class="c-val" id="vIdleLope"></span></div>
-              <div class="c-row"><span class="c-lbl">배음 거칠기</span><input type="range" id="sRevDrive" min="0.3" max="2.0" step="0.05"><span class="c-val" id="vRevDrive"></span></div>
-              <div class="c-row"><span class="c-lbl">흡기/과급</span><input type="range" id="sIndGain" min="0" max="2.2" step="0.05"><span class="c-val" id="vIndGain"></span></div>
-              <div class="c-row"><span class="c-lbl">전환 RPM 폭</span><input type="range" id="sXfSpan" min="150" max="1500" step="25"><span class="c-val" id="vXfSpan"></span></div>
-              <div class="c-row"><span class="c-lbl">고회전 개방</span><input type="range" id="sRevTone" min="0.5" max="1.6" step="0.05"><span class="c-val" id="vRevTone"></span></div>
-              <div class="c-row"><span class="c-lbl">연소 배음</span><input type="range" id="sMixCore" min="0" max="1.2" step="0.01"><span class="c-val" id="vMixCore"></span></div>
-              <div class="c-row"><span class="c-lbl">배기 공명</span><input type="range" id="sMixExh" min="0" max="1.2" step="0.01"><span class="c-val" id="vMixExh"></span></div>
-              <div class="c-row"><span class="c-lbl">흡기 노이즈</span><input type="range" id="sMixInt" min="0" max="1.2" step="0.01"><span class="c-val" id="vMixInt"></span></div>
-              <div class="c-row"><span class="c-lbl">공간 잔향</span><input type="range" id="sMixSpace" min="0" max="1.0" step="0.01"><span class="c-val" id="vMixSpace"></span></div>
+          <!-- LEGACY SOUND ENGINE 1.0 PANEL (100% preserved) -->
+          <div class="snd1-only" id="snd1Panel" style="display:flex; flex-direction:column; gap:10px;">
+            <div class="easy-box accent-teal">
+              <div class="sec-title">
+                <span style="color:#5eead4;">🟢 아이들링 (공회전 사운드)</span>
+                <div class="chip-row" id="donorBtns">
+                  <button class="chip" data-donor="mx5">MX-5</button>
+                  <button class="chip" data-donor="gt86">GT86</button>
+                  <button class="chip" data-donor="s2k">S2K</button>
+                  <button class="chip" id="btnRandIdle">🎲 10대 랜덤</button>
+                </div>
+              </div>
+              <div class="grid-2">
+                <div class="f-slider">
+                  <div class="f-top"><span class="f-lbl">🔊 아이들 볼륨</span><span class="f-val" id="vIdleVol">115%</span></div>
+                  <input type="range" id="sIdleVol" min="0.4" max="3.0" step="0.05">
+                  <div class="f-ends"><span>조용하게</span><span>우렁차게</span></div>
+                </div>
+                <div class="f-slider">
+                  <div class="f-top"><span class="f-lbl">🎵 아이들 음역</span><span class="f-val" id="vIdlePitch">0st</span></div>
+                  <input type="range" id="sIdlePitch" min="-12" max="12" step="0.5">
+                  <div class="f-ends"><span>낮고 중후함</span><span>높고 경쾌함</span></div>
+                </div>
+              </div>
             </div>
-          </details>
+
+            <div class="easy-box accent-orange">
+              <div class="sec-title">
+                <span style="color:#fdba74;">🟠 레빙 &amp; 팝콘 배기음</span>
+                <div class="chip-row" id="popChips">
+                  <button class="chip" data-pop="n_machinegun">아반트N</button>
+                  <button class="chip" data-pop="rotary_gunshot">로터리 총성</button>
+                  <button class="chip" data-pop="v8_thunder">V8 천둥</button>
+                  <button class="chip" data-pop="rally_antilag">랠리</button>
+                  <button class="chip" data-pop="turbo_crackle">터보</button>
+                  <button class="chip" data-pop="exotic_bark">슈퍼카</button>
+                  <button class="chip" data-pop="na_light">경쾌 NA</button>
+                  <button class="chip" data-pop="none">없음 (EV)</button>
+                </div>
+              </div>
+              <div class="grid-2">
+                <div class="f-slider">
+                  <div class="f-top"><span class="f-lbl">🔊 레빙 볼륨</span><span class="f-val" id="vRevVol">100%</span></div>
+                  <input type="range" id="sRevVol" min="0.4" max="2.2" step="0.05">
+                  <div class="f-ends"><span>부드럽게</span><span>강렬하게</span></div>
+                </div>
+                <div class="f-slider">
+                  <div class="f-top"><span class="f-lbl">🎵 레빙 음역</span><span class="f-val" id="vRevPitch">0st</span></div>
+                  <input type="range" id="sRevPitch" min="-12" max="12" step="0.5">
+                  <div class="f-ends"><span>저음 배기</span><span>고회전 하이톤</span></div>
+                </div>
+                <div class="f-slider">
+                  <div class="f-top"><span class="f-lbl">💥 팝콘 볼륨</span><span class="f-val" id="vPopVol">135%</span></div>
+                  <input type="range" id="sPopVol" min="0" max="2.4" step="0.05">
+                  <div class="f-ends"><span>끄기 (0%)</span><span>강한 배기 폭발</span></div>
+                </div>
+                <div class="f-slider">
+                  <div class="f-top"><span class="f-lbl">💥 팝콘 빈도</span><span class="f-val" id="vPopFreq">60%</span></div>
+                  <input type="range" id="sPopFreq" min="0" max="2.0" step="0.05">
+                  <div class="f-ends"><span>가끔 한 발</span><span>기관총 연발</span></div>
+                </div>
+              </div>
+            </div>
+
+            <details class="expert">
+              <summary><span>⚙️ 고급 DSP 세부 믹서 (RPM · 톤 · 맥동 · 크로스페이드 · 5-레이어)</span><span style="font-size:10.5px;color:#64748b;">펼치기 ▾</span></summary>
+              <div class="grid-2">
+                <div class="c-row"><span class="c-lbl">아이들 RPM</span><input type="range" id="sIdleRpm" min="0" max="1250" step="10"><span class="c-val" id="vIdleRpm"></span></div>
+                <div class="c-row"><span class="c-lbl">아이들 톤(LPF)</span><input type="range" id="sIdleWarmth" min="110" max="500" step="5"><span class="c-val" id="vIdleWarmth"></span></div>
+                <div class="c-row"><span class="c-lbl">배기 두께</span><input type="range" id="sIdleBody" min="0.5" max="2.2" step="0.05"><span class="c-val" id="vIdleBody"></span></div>
+                <div class="c-row"><span class="c-lbl">맥동 깊이</span><input type="range" id="sIdleLope" min="0" max="1" step="0.01"><span class="c-val" id="vIdleLope"></span></div>
+                <div class="c-row"><span class="c-lbl">배음 거칠기</span><input type="range" id="sRevDrive" min="0.3" max="2.0" step="0.05"><span class="c-val" id="vRevDrive"></span></div>
+                <div class="c-row"><span class="c-lbl">흡기/과급</span><input type="range" id="sIndGain" min="0" max="2.2" step="0.05"><span class="c-val" id="vIndGain"></span></div>
+                <div class="c-row"><span class="c-lbl">전환 RPM 폭</span><input type="range" id="sXfSpan" min="150" max="1500" step="25"><span class="c-val" id="vXfSpan"></span></div>
+                <div class="c-row"><span class="c-lbl">고회전 개방</span><input type="range" id="sRevTone" min="0.5" max="1.6" step="0.05"><span class="c-val" id="vRevTone"></span></div>
+                <div class="c-row"><span class="c-lbl">연소 배음</span><input type="range" id="sMixCore" min="0" max="1.2" step="0.01"><span class="c-val" id="vMixCore"></span></div>
+                <div class="c-row"><span class="c-lbl">배기 공명</span><input type="range" id="sMixExh" min="0" max="1.2" step="0.01"><span class="c-val" id="vMixExh"></span></div>
+                <div class="c-row"><span class="c-lbl">흡기 노이즈</span><input type="range" id="sMixInt" min="0" max="1.2" step="0.01"><span class="c-val" id="vMixInt"></span></div>
+                <div class="c-row"><span class="c-lbl">공간 잔향</span><input type="range" id="sMixSpace" min="0" max="1.0" step="0.01"><span class="c-val" id="vMixSpace"></span></div>
+              </div>
+            </details>
+          </div>
         </div>
       </section>
 
       <!-- Right: Clean Sound Live Test Deck -->
       <section class="col">
-        <div class="panel" style="height:100%; justify-content:space-between;">
+        <!-- 2.0 DSP Live Test Deck -->
+        <div class="panel snd2-only" id="snd2Deck" style="height:100%; justify-content:space-between; gap:9px;">
+          <div class="sec-title">
+            <span style="color:#fb923c;">🚀 2.0 DSP 테스트 데크</span>
+            <button type="button" id="btnSnd2Power" style="padding:4px 9px; font-size:11px; color:#34d399; border-color:#34d399;">🔊 ON</button>
+          </div>
+
+          <div class="snd2-cluster">
+            <div class="snd2-tel-top">
+              <div class="snd2-stat">
+                <div class="snd2-stat-lbl">GEAR</div>
+                <div class="snd2-stat-val gear" id="snd2ValGear">-</div>
+              </div>
+              <div class="snd2-stat">
+                <div class="snd2-stat-lbl">RPM</div>
+                <div class="snd2-stat-val rpm" id="snd2ValRpm">0</div>
+              </div>
+              <div class="snd2-stat">
+                <div class="snd2-stat-lbl">STATE</div>
+                <div class="snd2-stat-val state" id="snd2ValState">OFF</div>
+              </div>
+            </div>
+            <div class="bar-bg"><div class="bar-fill" id="snd2RpmBar"></div></div>
+            <canvas id="snd2SpecCanvas" width="320" height="92"></canvas>
+          </div>
+
+          <button type="button" class="snd2-rev-btn" id="btnSnd2Rev">
+            <span class="big">🔥 레빙 (HOLD)</span>
+            <span class="hint">누르고 있으면 풀악셀 · 떼면 후적음 폭격</span>
+          </button>
+
+          <div class="snd2-act-grid">
+            <button type="button" class="snd2-act-btn pull" id="btnSnd2AutoPull">🏁 1→4단 풀가속 시퀀스 (P)</button>
+            <button type="button" class="snd2-act-btn" id="btnSnd2Blip">⚡ 블립 (B)</button>
+            <button type="button" class="snd2-act-btn" id="btnSnd2Pop">💥 후적음 (F)</button>
+            <button type="button" class="snd2-act-btn" id="btnSnd2ShiftUp">▲ 업시프트 (E)</button>
+            <button type="button" class="snd2-act-btn" id="btnSnd2ShiftDown">▼ 다운시프트 (Q)</button>
+          </div>
+
+          <div class="snd2-hold-box">
+            <div class="snd2-hold-top">
+              <span>🎚️ 정속 RPM 홀드</span>
+              <label><input type="checkbox" id="chkSnd2HoldRpm"> 활성화</label>
+            </div>
+            <div class="snd2-hold-row">
+              <span class="s-lbl">고정 RPM</span>
+              <input type="range" id="slSnd2HoldRpm" min="800" max="8700" step="50" value="4800" style="accent-color:#38bdf8;">
+              <span class="s-val" id="vSnd2HoldRpm">4800</span>
+            </div>
+          </div>
+
+          <div class="snd2-kbd-bar">
+            <kbd>Space</kbd>/<kbd>W</kbd> 레빙 · <kbd>P</kbd> 1→4단 · <kbd>B</kbd> 블립 · <kbd>F</kbd> 후적음 · <kbd>E</kbd>/<kbd>Q</kbd> 업·다운
+          </div>
+        </div>
+
+        <!-- Legacy 1.0 Live Test Deck (100% preserved) -->
+        <div class="panel snd1-only" id="snd1Deck" style="height:100%; justify-content:space-between;">
           <div class="sec-title">
             <span style="color:#38bdf8;">🎛️ 사운드 테스트 데크</span>
             <button id="btnSoundPower" style="padding:4px 9px; font-size:11px; color:#34d399; border-color:#34d399;">🔊 ON</button>
@@ -1977,14 +2276,71 @@
   const curveToNum = (m) => (typeof m === 'number' ? m : m === 'idle_hold' ? 0 : m === 'early_rev' ? 2 : 1);
   const numToCurve = (n) => (n === 0 ? 'idle_hold' : n === 2 ? 'early_rev' : 'equal_power');
 
+  const DSP2_RANGES = {
+    masterVol: [0.10, 1.20],
+    rasp: [0.00, 1.00],
+    drive: [0.10, 1.00],
+    grit: [0.00, 1.00],
+    pipeRes: [0.00, 0.92],
+    subBody: [0.00, 1.20],
+    airRush: [0.00, 1.20],
+    reverbWet: [0.00, 1.00],
+    popVol: [0.00, 1.40],
+    popFreq: [0.00, 1.40],
+    shiftCut: [0.00, 1.30],
+    dspGain: [0.10, 0.85]
+  };
+  const DSP2_SPACES = ['open', 'underpass', 'tunnel'];
+  const DSP2_FALLBACK_DEFAULTS = {
+    masterVol: 0.95, rasp: 0.74, drive: 0.70, grit: 0.58,
+    pipeRes: 0.64, subBody: 0.72, airRush: 0.62, reverbWet: 0.24,
+    popVol: 0.95, popFreq: 0.85, shiftCut: 0.95,
+    spaceMode: 'open', wallReflectAuto: false, dspGain: 0.38
+  };
+
+  function getDsp2Defaults(carId) {
+    const car = getCarDef(carId);
+    const dsp = window.ApexCombustionDSP;
+    const presetDefs = dsp && dsp.PRESETS && dsp.PRESETS[carId] && dsp.PRESETS[carId].defaults;
+    const base = Object.assign({}, DSP2_FALLBACK_DEFAULTS);
+    if (car && car.induction === 'electric') {
+      base.popFreq = 0.0;
+      base.popVol = 0.45;
+      base.airRush = 1.05;
+      base.subBody = 0.95;
+      base.pipeRes = 0.80;
+      base.shiftCut = 0.95;
+    }
+    return presetDefs ? Object.assign(base, presetDefs) : base;
+  }
+
+  function sanitizeDsp2(carId, baseDsp2, srcDsp2) {
+    const def = getDsp2Defaults(carId);
+    const merged = Object.assign({}, def, baseDsp2 && typeof baseDsp2 === 'object' ? baseDsp2 : {}, srcDsp2 && typeof srcDsp2 === 'object' ? srcDsp2 : {});
+    const out = {};
+    Object.keys(DSP2_RANGES).forEach((k) => {
+      const [lo, hi] = DSP2_RANGES[k];
+      const raw = Number(merged[k]);
+      const v = Number.isFinite(raw) ? clamp(raw, lo, hi) : clamp(Number(def[k]), lo, hi);
+      out[k] = Number(v.toFixed(3));
+    });
+    out.spaceMode = DSP2_SPACES.includes(merged.spaceMode) ? merged.spaceMode : 'open';
+    out.wallReflectAuto = !!merged.wallReflectAuto;
+    return out;
+  }
+
   function normalizeSoundEntry(carId, raw) {
     const car = getCarDef(carId), base = bundledSoundDefaults[carId] || {}, src = raw || base;
     const idleSt = src.idleSoundType || base.idleSoundType || car.soundType;
     const tpl = SOUND_TEMPLATES[idleSt] || SOUND_TEMPLATES.i4_na;
+    const rawVer = (src && src.engineVersion !== undefined) ? String(src.engineVersion) : (base && base.engineVersion !== undefined ? String(base.engineVersion) : '2.0');
+    const engineVersion = rawVer === '1.0' ? '1.0' : '2.0';
     return {
       id: car.id, name: car.name, soundType: car.soundType,
       idleDonor: src.idleDonor || base.idleDonor || car.id,
       idleSoundType: idleSt, induction: car.induction, redline: car.redline,
+      engineVersion,
+      dsp2: sanitizeDsp2(carId, base.dsp2, src.dsp2),
       idle: Object.assign({ targetRpm: car.idleRpm, volume: 1.25, body: 1.0, pitchSemis: 0, warmthHz: tpl.idleWarmth, lopeDepth: tpl.idleLope, lopeIntervalMs: tpl.idleInterval }, base.idle || {}, src.idle || {}),
       rev: Object.assign({ volume: 1.15, pitchSemis: 0, drive: 1.0, toneOpen: 1.0, tipIn: 1.0, inductionGain: 1.0, popcornStyle: car.popcornStyle, crackleVolume: 1.2, crackleFreq: 0.8 }, base.rev || {}, src.rev || {}, {
         mix: Object.assign({ core: 0.9, exhaust: 0.92, intake: 0.75, mech: 0.5, space: 0.36 }, (base.rev && base.rev.mix) || {}, (src.rev && src.rev.mix) || {})
@@ -2041,6 +2397,8 @@
         id: car.id, name: car.name, soundType: car.soundType,
         idleDonor: p.idleDonor, idleSoundType: p.idleSoundType,
         induction: car.induction, redline: car.redline,
+        engineVersion: p.engineVersion === '1.0' ? '1.0' : '2.0',
+        dsp2: sanitizeDsp2(car.id, null, p.dsp2),
         idle: Object.assign({}, p.idle, { pitchMult: Number(Math.pow(2, p.idle.pitchSemis / 12).toFixed(4)) }),
         rev: Object.assign({}, p.rev, { pitchMult: Number(Math.pow(2, p.rev.pitchSemis / 12).toFixed(4)) }),
         crossfade: { spanRpm: p.crossfade.spanRpm, curveMode: numToCurve(p.crossfade.curveMode), throttleAssist: p.crossfade.throttleAssist }
@@ -4008,26 +4366,825 @@
     }
   }
 
+  // ==================== SOUND ENGINE 2.0 (DSP) LIVE AUDITION ENGINE ====================
+  class StudioDsp2Engine {
+    constructor() {
+      this.ctx = null;
+      this.graphBuilt = false;
+      this.workletLoading = false;
+      this.workletFailed = false;
+      this.workletNode = null;
+      this.fallbackNode = null;
+      this.fallbackKernel = null;
+      this.noiseBuf = null;
+      this.irBuffers = {};
+      this.formantFilters = [];
+      this.comp = null;
+      this.masterGain = null;
+      this.analyser = null;
+      this.freqData = null;
+      this.dryBus = null;
+      this.revSend = null;
+      this.convolver = null;
+      this.revHp = null;
+      this.revLp = null;
+      this.engineIn = null;
+      this.directTap = null;
+      this.engineMix = null;
+      this.fxBus = null;
+      this.fxRevSend = null;
+
+      this.running = false;
+      this.modeLabel = 'DSP 대기';
+      this.carId = activeCarId || 'mx5';
+      this.params = sanitizeDsp2(this.carId, null, null);
+      this.spaceMode = this.params.spaceMode || 'open';
+
+      this.rpm = 800;
+      this.throttle = 0;
+      this.prevThrottle = 0;
+      this.cutGate = 1.0;
+      this.cutTimer = 0;
+      this.gear = 0; // 0 = N
+      this.revPressed = false;
+      this.blipTimer = 0;
+      this.overrunTimer = 0;
+      this.nextPopCd = 0;
+      this.limiterPhase = 0;
+      this.popFlashTimer = 0;
+      this.shiftFlashTimer = 0;
+      this.autoPullActive = false;
+      this.autoPullStage = 0;
+      this.autoPullTimer = 0;
+      this.holdRpmEnabled = false;
+      this.holdRpmTarget = 4800;
+    }
+
+    getPreset(carId) {
+      const id = carId || this.carId || 'mx5';
+      const car = getCarDef(id) || {};
+      const dsp = window.ApexCombustionDSP;
+      const p = (dsp && dsp.PRESETS && dsp.PRESETS[id]) || {};
+      const isEv = !!p.evMode || car.induction === 'electric';
+      const redline = Number(car.redline || p.redline || 7800);
+      const idleRpm = p.idleRpm !== undefined ? Number(p.idleRpm) : (isEv ? 0 : Number(car.idleRpm || 800));
+      const rawGears = Array.isArray(p.gears) && p.gears.length >= 2
+        ? p.gears
+        : (ApexGP.Cars && ApexGP.Cars.getGearRatios ? ApexGP.Cars.getGearRatios(car) : DEFAULT_GEARS);
+      return {
+        id,
+        name: p.name || car.name || id,
+        spec: p.spec || `${car.soundType || 'ice'} · MAX ${redline.toLocaleString()} RPM`,
+        cycleDeg: p.cycleDeg || 720,
+        idleRpm,
+        redline,
+        evMode: isEv,
+        vtecRpm: Number(p.vtecRpm || (id === 's2k' ? 6000 : 0)),
+        firingAngles: Array.isArray(p.firingAngles) && p.firingAngles.length ? p.firingAngles : [0, 180, 360, 540],
+        firingBanks: Array.isArray(p.firingBanks) && p.firingBanks.length ? p.firingBanks : [0, 0, 1, 1],
+        bankDelayMs: Array.isArray(p.bankDelayMs) && p.bankDelayMs.length >= 2 ? p.bankDelayMs : [1.05, 1.48],
+        combMs: Array.isArray(p.combMs) && p.combMs.length >= 2 ? p.combMs : [1.22, 2.38],
+        formants: Array.isArray(p.formants) && p.formants.length >= 3 ? p.formants : [165, 860, 2150],
+        formantQ: Array.isArray(p.formantQ) && p.formantQ.length >= 3 ? p.formantQ : [1.9, 2.6, 2.5],
+        formantGain: Array.isArray(p.formantGain) && p.formantGain.length >= 3 ? p.formantGain : [1.05, 1.25, 1.15],
+        gears: rawGears,
+        revSpeedUp: Number(p.revSpeedUp || (isEv ? 14500 : 5400)),
+        revSpeedDown: Number(p.revSpeedDown || (isEv ? 9200 : 3800)),
+        defaults: getDsp2Defaults(id)
+      };
+    }
+
+    createNoiseBuffer(ctx, durSec) {
+      const len = Math.max(1, Math.floor(ctx.sampleRate * (durSec || 2.0)));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      return buf;
+    }
+
+    ensureIr(mode) {
+      if (!this.ctx) return null;
+      const m = DSP2_SPACES.includes(mode) ? mode : 'open';
+      if (this.irBuffers[m]) return this.irBuffers[m];
+      const dsp = window.ApexCombustionDSP;
+      if (dsp && typeof dsp.buildImpulseResponse === 'function') {
+        const buf = dsp.buildImpulseResponse(this.ctx, m);
+        if (buf) { this.irBuffers[m] = buf; return buf; }
+      }
+      return null;
+    }
+
+    buildGraphIfNeeded() {
+      if (this.graphBuilt || !this.ctx) return;
+      const ctx = this.ctx;
+      this.noiseBuf = this.createNoiseBuffer(ctx, 2.0);
+      this.ensureIr('open');
+      this.ensureIr('underpass');
+
+      this.comp = ctx.createDynamicsCompressor();
+      this.comp.threshold.value = -10;
+      this.comp.knee.value = 12;
+      this.comp.ratio.value = 6.5;
+      this.comp.attack.value = 0.003;
+      this.comp.release.value = 0.095;
+
+      this.masterGain = ctx.createGain();
+      this.masterGain.gain.value = 0;
+
+      this.analyser = ctx.createAnalyser();
+      this.analyser.fftSize = 256;
+      this.analyser.smoothingTimeConstant = 0.78;
+      this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
+
+      this.comp.connect(this.masterGain);
+      this.masterGain.connect(this.analyser);
+      this.analyser.connect(ctx.destination);
+
+      this.dryBus = ctx.createGain();
+      this.dryBus.gain.value = 0.96;
+      this.dryBus.connect(this.comp);
+
+      this.revSend = ctx.createGain();
+      this.revSend.gain.value = this.params.reverbWet;
+      this.convolver = ctx.createConvolver();
+      const initIr = this.ensureIr(this.spaceMode);
+      if (initIr) this.convolver.buffer = initIr;
+
+      this.revHp = ctx.createBiquadFilter();
+      this.revHp.type = 'highpass';
+      this.revHp.frequency.value = 115;
+      this.revLp = ctx.createBiquadFilter();
+      this.revLp.type = 'lowpass';
+      this.revLp.frequency.value = 5400;
+
+      this.revSend.connect(this.convolver);
+      this.convolver.connect(this.revHp);
+      this.revHp.connect(this.revLp);
+      this.revLp.connect(this.comp);
+
+      this.engineIn = ctx.createGain();
+      this.engineIn.gain.value = 1.0;
+
+      this.engineMix = ctx.createGain();
+      this.engineMix.gain.value = this.computeEngineMix();
+      this.engineMix.connect(this.dryBus);
+      this.engineMix.connect(this.revSend);
+
+      this.directTap = ctx.createGain();
+      this.directTap.gain.value = 0.42;
+      this.engineIn.connect(this.directTap);
+      this.directTap.connect(this.engineMix);
+
+      this.formantFilters = [];
+      const p = this.getPreset(this.carId);
+      for (let i = 0; i < 3; i++) {
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = p.formants[i];
+        bp.Q.value = p.formantQ[i];
+        const g = ctx.createGain();
+        g.gain.value = p.formantGain[i];
+        this.engineIn.connect(bp);
+        bp.connect(g);
+        g.connect(this.engineMix);
+        this.formantFilters.push({ bp, g });
+      }
+
+      this.fxBus = ctx.createGain();
+      this.fxBus.gain.value = 1.0;
+      this.fxBus.connect(this.dryBus);
+      this.fxRevSend = ctx.createGain();
+      this.fxRevSend.gain.value = Math.min(1.2, this.params.reverbWet * 1.45);
+      this.fxBus.connect(this.fxRevSend);
+      this.fxRevSend.connect(this.convolver);
+
+      this.graphBuilt = true;
+      this.initSourceNode();
+    }
+
+    computeEngineMix() {
+      const g = Number(this.params.dspGain);
+      const safeG = Number.isFinite(g) ? g : 0.38;
+      return clamp(safeG * 2.3, 0.45, 1.25);
+    }
+
+    initFallbackNode() {
+      if (this.fallbackNode || !this.ctx || !this.engineIn) return;
+      const dsp = window.ApexCombustionDSP;
+      if (!dsp || typeof dsp.CombustionEngineKernel !== 'function') {
+        this.modeLabel = 'DSP 모듈 누락';
+        return;
+      }
+      try {
+        this.fallbackKernel = new dsp.CombustionEngineKernel(this.ctx.sampleRate);
+        const sp = this.ctx.createScriptProcessor(1024, 0, 2);
+        sp.onaudioprocess = (ev) => {
+          const outL = ev.outputBuffer.getChannelData(0);
+          const outR = ev.outputBuffer.numberOfChannels > 1 ? ev.outputBuffer.getChannelData(1) : outL;
+          if (!this.running || !this.fallbackKernel) {
+            outL.fill(0);
+            if (outR !== outL) outR.fill(0);
+            return;
+          }
+          this.fallbackKernel.processBlock(outL, outR, {
+            rpm: this.rpm,
+            throttle: this.throttle,
+            cutGate: this.cutGate,
+            rasp: this.params.rasp,
+            drive: this.params.drive,
+            grit: this.params.grit,
+            pipeRes: this.params.pipeRes,
+            subBody: this.params.subBody,
+            airRush: this.params.airRush
+          });
+        };
+        sp.connect(this.engineIn);
+        this.fallbackNode = sp;
+        this.modeLabel = 'DSP Direct';
+        this.sendKernelConfig();
+      } catch (err) {
+        this.modeLabel = 'DSP 오류';
+      }
+    }
+
+    async initSourceNode() {
+      if (this.workletNode || this.workletLoading || !this.ctx) return;
+      const canWorklet = !this.workletFailed && this.ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined' && typeof this.ctx.audioWorklet.addModule === 'function';
+      if (!canWorklet) {
+        this.initFallbackNode();
+        return;
+      }
+      this.workletLoading = true;
+      try {
+        await this.ctx.audioWorklet.addModule('./js/combustion-worklet.js?v=1');
+        if (!this.ctx || !this.engineIn) { this.workletLoading = false; return; }
+        this.workletNode = new AudioWorkletNode(this.ctx, 'apex-combustion-v10', {
+          numberOfInputs: 0,
+          numberOfOutputs: 1,
+          outputChannelCount: [2]
+        });
+        this.workletNode.connect(this.engineIn);
+        if (this.fallbackNode) {
+          try { this.fallbackNode.disconnect(); } catch (e) {}
+          this.fallbackNode = null;
+          this.fallbackKernel = null;
+        }
+        this.modeLabel = 'AudioWorklet DSP';
+        this.sendKernelConfig();
+      } catch (err) {
+        this.workletFailed = true;
+        this.initFallbackNode();
+      } finally {
+        this.workletLoading = false;
+      }
+    }
+
+    sendKernelConfig() {
+      const p = this.getPreset(this.carId);
+      const cfg = {
+        cycleDeg: p.cycleDeg,
+        redline: p.redline,
+        firingAngles: p.firingAngles,
+        firingBanks: p.firingBanks,
+        bankDelayMs: p.bankDelayMs,
+        combMs: p.combMs,
+        evMode: !!p.evMode,
+        vtecRpm: p.vtecRpm || 0
+      };
+      if (this.workletNode) {
+        try { this.workletNode.port.postMessage({ type: 'config', cfg }); } catch (e) {}
+      }
+      if (this.fallbackKernel) {
+        try { this.fallbackKernel.configure(cfg); } catch (e) {}
+      }
+      if (this.formantFilters.length === 3 && this.ctx) {
+        const now = this.ctx.currentTime;
+        for (let i = 0; i < 3; i++) {
+          this.formantFilters[i].bp.frequency.setTargetAtTime(p.formants[i], now, 0.03);
+          this.formantFilters[i].bp.Q.setTargetAtTime(p.formantQ[i], now, 0.03);
+          this.formantFilters[i].g.gain.setTargetAtTime(p.formantGain[i], now, 0.03);
+        }
+      }
+    }
+
+    async start(carId, dsp2Params) {
+      if (carId) this.carId = carId;
+      if (dsp2Params) this.params = sanitizeDsp2(this.carId, null, dsp2Params);
+      this.spaceMode = this.params.spaceMode || 'open';
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { this.modeLabel = '오디오 미지원'; return; }
+      if (!this.ctx) this.ctx = new AC();
+      if (this.ctx.state === 'suspended') {
+        try { await this.ctx.resume(); } catch (e) {}
+      }
+      this.buildGraphIfNeeded();
+      if (!this.workletNode && !this.fallbackNode && !this.workletLoading) {
+        this.initSourceNode();
+      }
+      this.setSpaceMode(this.spaceMode);
+      this.sendKernelConfig();
+      const p = this.getPreset(this.carId);
+      this.rpm = clamp(this.rpm, p.idleRpm, p.redline);
+      if (this.rpm < p.idleRpm) this.rpm = p.idleRpm;
+      this.running = true;
+      if (this.masterGain && this.ctx) {
+        this.masterGain.gain.setTargetAtTime(this.params.masterVol, this.ctx.currentTime, 0.035);
+      }
+      if (this.engineMix && this.ctx) {
+        this.engineMix.gain.setTargetAtTime(this.computeEngineMix(), this.ctx.currentTime, 0.035);
+      }
+    }
+
+    stop() {
+      this.running = false;
+      this.revPressed = false;
+      this.autoPullActive = false;
+      this.throttle = 0;
+      this.prevThrottle = 0;
+      this.blipTimer = 0;
+      this.overrunTimer = 0;
+      this.cutTimer = 0;
+      this.cutGate = 1.0;
+      if (this.masterGain && this.ctx) {
+        try { this.masterGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.025); } catch (e) {}
+      }
+    }
+
+    applyCar(carId, dsp2Params) {
+      const changedCar = carId && carId !== this.carId;
+      this.carId = carId || this.carId;
+      this.params = sanitizeDsp2(this.carId, null, dsp2Params);
+      const p = this.getPreset(this.carId);
+      if (changedCar) {
+        this.autoPullActive = false;
+        this.overrunTimer = 0;
+        this.blipTimer = 0;
+        this.gear = 0;
+        this.rpm = p.evMode ? Math.max(0, p.idleRpm) : p.idleRpm;
+        this.holdRpmTarget = clamp(this.holdRpmTarget, p.idleRpm, p.redline);
+        if (this.holdRpmTarget > p.redline || this.holdRpmTarget < p.idleRpm) {
+          this.holdRpmTarget = Math.round(p.redline * 0.65);
+        }
+      } else {
+        this.rpm = clamp(this.rpm, p.idleRpm, p.redline);
+      }
+      this.setSpaceMode(this.params.spaceMode || 'open');
+      this.sendKernelConfig();
+      if (this.engineMix && this.ctx) {
+        this.engineMix.gain.setTargetAtTime(this.computeEngineMix(), this.ctx.currentTime, 0.03);
+      }
+    }
+
+    syncParams(dsp2Params) {
+      this.params = sanitizeDsp2(this.carId, null, dsp2Params);
+      if (this.params.spaceMode !== this.spaceMode) this.setSpaceMode(this.params.spaceMode);
+      if (this.engineMix && this.ctx) {
+        this.engineMix.gain.setTargetAtTime(this.computeEngineMix(), this.ctx.currentTime, 0.03);
+      }
+    }
+
+    setSpaceMode(mode) {
+      const m = DSP2_SPACES.includes(mode) ? mode : 'open';
+      this.spaceMode = m;
+      if (this.convolver && this.ctx) {
+        const ir = this.ensureIr(m);
+        if (ir) this.convolver.buffer = ir;
+      }
+    }
+
+    triggerShiftCut(intensity) {
+      if (!this.running || !this.ctx || !this.fxBus) return;
+      const cutAmt = this.params.shiftCut;
+      if (cutAmt <= 0.02) return;
+      const ctx = this.ctx, now = ctx.currentTime;
+      const p = this.getPreset(this.carId);
+      const amp = Math.min(1.25, (intensity || 0.9) * cutAmt);
+
+      this.cutTimer = 0.044;
+      this.shiftFlashTimer = 0.16;
+
+      if (p.evMode) {
+        // Virtual N e-Shift pulse (crisp futuristic thump + tight click)
+        const body = ctx.createOscillator();
+        body.type = 'sine';
+        body.frequency.setValueAtTime(160 + amp * 40, now);
+        body.frequency.exponentialRampToValueAtTime(46, now + 0.065);
+        const bg = ctx.createGain();
+        bg.gain.setValueAtTime(0.001, now);
+        bg.gain.linearRampToValueAtTime(0.46 * amp, now + 0.003);
+        bg.gain.exponentialRampToValueAtTime(0.001, now + 0.078);
+        body.connect(bg); bg.connect(this.fxBus);
+        body.start(now); body.stop(now + 0.085);
+
+        const src = ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(2400, now);
+        bp.frequency.exponentialRampToValueAtTime(920, now + 0.045);
+        bp.Q.value = 3.2;
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.001, now);
+        ng.gain.linearRampToValueAtTime(0.32 * amp, now + 0.002);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.052);
+        src.connect(bp); bp.connect(ng); ng.connect(this.fxBus);
+        src.start(now, Math.random() * 1.4, 0.06);
+        return;
+      }
+
+      const body = ctx.createOscillator();
+      body.type = 'triangle';
+      body.frequency.setValueAtTime(118 + amp * 26, now);
+      body.frequency.exponentialRampToValueAtTime(38, now + 0.075);
+      const bGain = ctx.createGain();
+      bGain.gain.setValueAtTime(0.001, now);
+      bGain.gain.linearRampToValueAtTime(0.58 * amp, now + 0.004);
+      bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.088);
+      body.connect(bGain); bGain.connect(this.fxBus);
+      body.start(now); body.stop(now + 0.095);
+
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1350 + this.params.rasp * 950, now);
+      bp.frequency.exponentialRampToValueAtTime(420, now + 0.075);
+      bp.Q.value = 1.9;
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.001, now);
+      nGain.gain.linearRampToValueAtTime(0.75 * amp, now + 0.003);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.082);
+      src.connect(bp); bp.connect(nGain); nGain.connect(this.fxBus);
+      src.start(now, Math.random() * 1.4, 0.095);
+    }
+
+    triggerExhaustPop(heavy, delaySec) {
+      if (!this.running || !this.ctx || !this.fxBus) return;
+      const p = this.getPreset(this.carId);
+      if (p.evMode) return;
+      const vol = this.params.popVol;
+      if (vol <= 0.02) return;
+      const ctx = this.ctx;
+      const t0 = ctx.currentTime + (delaySec || 0);
+      const isBang = !!heavy;
+      const amp = Math.min(1.35, (isBang ? 0.92 : 0.44 + Math.random() * 0.28) * vol);
+      this.popFlashTimer = Math.max(this.popFlashTimer, isBang ? 0.20 : 0.10);
+
+      const thump = ctx.createOscillator();
+      thump.type = 'sine';
+      const fStart = (isBang ? 155 : 190) + Math.random() * 45;
+      thump.frequency.setValueAtTime(fStart, t0);
+      thump.frequency.exponentialRampToValueAtTime(isBang ? 32 : 48, t0 + (isBang ? 0.10 : 0.055));
+      const tGain = ctx.createGain();
+      tGain.gain.setValueAtTime(0.001, t0);
+      tGain.gain.linearRampToValueAtTime(amp * (isBang ? 0.72 : 0.36), t0 + 0.0025);
+      tGain.gain.exponentialRampToValueAtTime(0.001, t0 + (isBang ? 0.115 : 0.062));
+      thump.connect(tGain); tGain.connect(this.fxBus);
+      thump.start(t0); thump.stop(t0 + (isBang ? 0.125 : 0.07));
+
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      const crackHz = (isBang ? 1450 : 2100) + Math.random() * 900 + this.params.rasp * 600;
+      bp.frequency.setValueAtTime(crackHz, t0);
+      bp.frequency.exponentialRampToValueAtTime(isBang ? 380 : 720, t0 + (isBang ? 0.085 : 0.038));
+      bp.Q.value = isBang ? 1.35 : 2.4;
+      const cGain = ctx.createGain();
+      cGain.gain.setValueAtTime(0.001, t0);
+      cGain.gain.linearRampToValueAtTime(amp * (isBang ? 0.95 : 0.62), t0 + 0.0018);
+      cGain.gain.exponentialRampToValueAtTime(0.001, t0 + (isBang ? 0.095 : 0.044));
+      src.connect(bp); bp.connect(cGain); cGain.connect(this.fxBus);
+      src.start(t0, Math.random() * 1.4, isBang ? 0.11 : 0.055);
+    }
+
+    triggerPopCluster() {
+      if (!this.running) return;
+      const p = this.getPreset(this.carId);
+      if (p.evMode) {
+        this.triggerShiftCut(0.95);
+        showToast('⚡ EV 모드는 배기 후적음 대신 N e-Shift 펄스가 적용됩니다');
+        return;
+      }
+      this.triggerExhaustPop(true, 0);
+      this.triggerExhaustPop(false, 0.065 + Math.random() * 0.03);
+      this.triggerExhaustPop(true, 0.145 + Math.random() * 0.04);
+      this.triggerExhaustPop(false, 0.24 + Math.random() * 0.05);
+    }
+
+    shiftUp() {
+      if (!this.running) return;
+      const p = this.getPreset(this.carId);
+      const maxG = Math.max(1, p.gears.length - 1);
+      if (this.gear === 0) {
+        this.gear = 1;
+        this.rpm = Math.max(this.rpm, p.idleRpm + (p.evMode ? 2200 : 600));
+        return;
+      }
+      if (this.gear >= maxG) return;
+      const oldRatio = p.gears[this.gear] || 2.5;
+      this.gear += 1;
+      const newRatio = p.gears[this.gear] || 2.0;
+      if (this.rpm > p.redline * 0.42) {
+        this.triggerShiftCut(0.75 + (this.rpm / p.redline) * 0.35);
+      }
+      this.rpm = Math.max(p.idleRpm + 300, this.rpm * (newRatio / oldRatio));
+    }
+
+    shiftDown() {
+      if (!this.running) return;
+      const p = this.getPreset(this.carId);
+      if (this.gear <= 1) {
+        this.gear = 0;
+        return;
+      }
+      const oldRatio = p.gears[this.gear] || 2.0;
+      this.gear -= 1;
+      const newRatio = p.gears[this.gear] || 2.5;
+      this.rpm = Math.min(p.redline * 0.94, this.rpm * (newRatio / oldRatio) + (p.evMode ? 900 : 450));
+      this.blipTimer = 0.13;
+      if (p.evMode) {
+        this.triggerShiftCut(0.65);
+      } else {
+        this.overrunTimer = Math.max(this.overrunTimer, 0.65);
+        this.nextPopCd = 0.09;
+        this.triggerExhaustPop(false, 0.06);
+      }
+    }
+
+    toggleAutoPull() {
+      if (!this.running) return;
+      this.autoPullActive = !this.autoPullActive;
+      if (this.autoPullActive) {
+        const p = this.getPreset(this.carId);
+        this.holdRpmEnabled = false;
+        const chk = document.getElementById('chkSnd2HoldRpm');
+        if (chk) chk.checked = false;
+        this.gear = 1;
+        this.rpm = p.idleRpm + (p.evMode ? 2400 : 900);
+        this.autoPullStage = 1;
+        this.autoPullTimer = 0;
+      }
+    }
+
+    step(dt) {
+      if (!this.running || !this.ctx) return;
+      const p = this.getPreset(this.carId);
+      if (this.popFlashTimer > 0) this.popFlashTimer = Math.max(0, this.popFlashTimer - dt);
+      if (this.shiftFlashTimer > 0) this.shiftFlashTimer = Math.max(0, this.shiftFlashTimer - dt);
+
+      if (this.cutTimer > 0) {
+        this.cutTimer = Math.max(0, this.cutTimer - dt);
+        this.cutGate = 0.06;
+      } else {
+        this.cutGate = 1.0;
+      }
+
+      let tgtThr = 0.0;
+      if (this.autoPullActive) {
+        this.autoPullTimer += dt;
+        const maxPullGear = Math.min(4, Math.max(1, p.gears.length - 1));
+        if (this.autoPullStage <= maxPullGear) {
+          tgtThr = 1.0;
+          const shiftRpm = p.redline * (this.autoPullStage === 1 ? 0.96 : 0.975);
+          if (this.rpm >= shiftRpm) {
+            if (this.autoPullStage < maxPullGear) {
+              this.shiftUp();
+              this.autoPullStage++;
+            } else {
+              this.autoPullStage = maxPullGear + 1;
+              this.autoPullTimer = 0;
+              if (!p.evMode) {
+                this.overrunTimer = 2.1;
+                this.nextPopCd = 0.06;
+                this.triggerExhaustPop(true, 0.04);
+              }
+            }
+          }
+        } else {
+          tgtThr = 0.0;
+          if (this.autoPullTimer > 0.72 && this.gear > 2) {
+            this.shiftDown();
+            this.autoPullTimer = 0.15;
+          }
+          if (this.rpm < p.idleRpm + (p.evMode ? 2200 : 750) && this.gear <= 2) {
+            this.autoPullActive = false;
+            this.gear = 0;
+          }
+        }
+      } else if (this.revPressed) {
+        tgtThr = 1.0;
+      } else if (this.blipTimer > 0) {
+        this.blipTimer = Math.max(0, this.blipTimer - dt);
+        tgtThr = 0.95;
+      }
+
+      if (!p.evMode && this.prevThrottle > 0.45 && tgtThr < 0.12 && this.rpm > p.idleRpm + 2100) {
+        const hiFrac = clamp((this.rpm - p.idleRpm) / Math.max(1000, p.redline - p.idleRpm), 0, 1);
+        this.overrunTimer = 0.55 + hiFrac * 1.45;
+        this.nextPopCd = 0.045;
+        if (hiFrac > 0.52) this.triggerExhaustPop(true, 0.02);
+      }
+      this.prevThrottle = tgtThr;
+
+      const thrRate = tgtThr > this.throttle ? 24 : 16;
+      this.throttle += (tgtThr - this.throttle) * Math.min(1, dt * thrRate);
+
+      if (this.holdRpmEnabled && !this.autoPullActive && !this.revPressed) {
+        const targetH = clamp(this.holdRpmTarget, p.idleRpm, p.redline);
+        this.rpm += (targetH - this.rpm) * Math.min(1, dt * 10);
+        const hFrac = (targetH - p.idleRpm) / Math.max(1000, p.redline - p.idleRpm);
+        this.throttle = Math.max(this.throttle, 0.28 + hFrac * 0.62);
+      } else {
+        const gearLoad = this.gear === 0 ? 1.0 : ([1.0, 0.72, 0.54, 0.40, 0.31, 0.25, 0.20, 0.16, 0.14][this.gear] || 0.35);
+        if (this.throttle > 0.08 && this.cutTimer <= 0) {
+          this.rpm += p.revSpeedUp * gearLoad * (0.45 + 0.55 * this.throttle) * dt;
+        } else {
+          this.rpm -= p.revSpeedDown * (this.gear === 0 ? 1.0 : 0.62) * (0.45 + 0.55 * (this.rpm / Math.max(1000, p.redline))) * dt;
+        }
+        if (this.rpm >= p.redline) {
+          this.limiterPhase += dt * 15.5;
+          const cutOn = Math.sin(this.limiterPhase * Math.PI * 2) > 0.05;
+          this.cutGate = cutOn ? 0.05 : 1.0;
+          this.rpm = p.redline - (cutOn ? (p.evMode ? 320 : 185) : 35);
+          if (!p.evMode && cutOn && Math.random() < dt * 14) this.triggerExhaustPop(false, 0);
+        }
+        if (this.rpm < p.idleRpm) {
+          this.rpm = p.evMode ? p.idleRpm : (p.idleRpm + Math.sin(this.ctx.currentTime * 11) * (16 + this.params.grit * 24));
+        }
+      }
+
+      if (!p.evMode && this.overrunTimer > 0 && this.throttle < 0.15 && this.rpm > p.idleRpm + 750) {
+        this.overrunTimer = Math.max(0, this.overrunTimer - dt);
+        this.nextPopCd -= dt;
+        const freqScale = this.params.popFreq;
+        if (this.nextPopCd <= 0 && freqScale > 0.05) {
+          const hiBias = Math.max(0, (this.rpm - 3200) / Math.max(1000, p.redline - 3200));
+          const isHeavy = Math.random() < (0.28 + hiBias * 0.42);
+          this.triggerExhaustPop(isHeavy, 0);
+          if (Math.random() < 0.42 * freqScale) this.triggerExhaustPop(false, 0.052 + Math.random() * 0.03);
+          this.nextPopCd = (0.095 + Math.random() * 0.16) / Math.max(0.25, freqScale);
+        }
+      }
+
+      const now = this.ctx.currentTime;
+      const rpmNorm = clamp((this.rpm - p.idleRpm) / Math.max(1000, p.redline - p.idleRpm), 0, 1);
+
+      if (this.workletNode && this.workletNode.parameters) {
+        const pm = this.workletNode.parameters;
+        const setP = (name, val) => {
+          const ap = pm.get(name);
+          if (!ap) return;
+          const lo = Number.isFinite(ap.minValue) ? ap.minValue : -1e9;
+          const hi = Number.isFinite(ap.maxValue) ? ap.maxValue : 1e9;
+          ap.setValueAtTime(clamp(val, lo, hi), now);
+        };
+        setP('rpm', this.rpm);
+        setP('throttle', this.throttle);
+        setP('cutGate', this.cutGate);
+        setP('rasp', this.params.rasp);
+        setP('drive', this.params.drive);
+        setP('grit', this.params.grit);
+        setP('pipeRes', this.params.pipeRes);
+        setP('subBody', this.params.subBody);
+        setP('airRush', this.params.airRush);
+      }
+
+      if (this.formantFilters.length === 3) {
+        const openScale = 0.86 + rpmNorm * 0.34 + this.throttle * 0.14;
+        this.formantFilters[0].bp.frequency.setTargetAtTime(p.formants[0] * (0.92 + rpmNorm * 0.22), now, 0.025);
+        this.formantFilters[1].bp.frequency.setTargetAtTime(p.formants[1] * openScale, now, 0.025);
+        this.formantFilters[2].bp.frequency.setTargetAtTime(p.formants[2] * (0.88 + rpmNorm * 0.36 + this.params.rasp * 0.16), now, 0.025);
+        this.formantFilters[2].g.gain.setTargetAtTime(p.formantGain[2] * (0.55 + Math.pow(rpmNorm, 1.3) * 0.85 + this.params.rasp * 0.55), now, 0.03);
+      }
+
+      if (this.masterGain) this.masterGain.gain.setTargetAtTime(this.params.masterVol, now, 0.03);
+      if (this.engineMix) this.engineMix.gain.setTargetAtTime(this.computeEngineMix(), now, 0.035);
+      if (this.revSend) this.revSend.gain.setTargetAtTime(this.params.reverbWet, now, 0.04);
+      if (this.fxRevSend) this.fxRevSend.gain.setTargetAtTime(Math.min(1.3, this.params.reverbWet * 1.45), now, 0.04);
+    }
+  }
+
   const synth = new StudioAudioEngine(), trans = new StudioTransSim(synth);
+  const dsp2Engine = new StudioDsp2Engine();
+  const isDsp2Active = () => (soundMap[activeCarId] && soundMap[activeCarId].engineVersion !== '1.0');
   let keyThrottle = 0, sliderThrottle = 0;
 
   function syncSoundPowerBtn() {
-    const b = document.getElementById('btnSoundPower'); if (!b) return;
-    const on = !soundMutedByUser && synth.isRunning;
-    b.textContent = on ? '🔊 ON' : '🔇 OFF';
-    b.style.color = on ? '#34d399' : '#94a3b8'; b.style.borderColor = on ? '#34d399' : '#334155';
+    const v2 = isDsp2Active();
+    const on = !soundMutedByUser && (v2 ? dsp2Engine.running : synth.isRunning);
+    ['btnSoundPower', 'btnSnd2Power'].forEach((id) => {
+      const b = document.getElementById(id); if (!b) return;
+      b.textContent = on ? '🔊 ON' : '🔇 OFF';
+      b.style.color = on ? '#34d399' : '#94a3b8';
+      b.style.borderColor = on ? '#34d399' : '#334155';
+    });
+    const pill = document.getElementById('snd2EnginePill');
+    if (pill) {
+      const p = dsp2Engine.getPreset(activeCarId);
+      if (!v2) {
+        pill.textContent = '1.0 LEGACY';
+        pill.className = 'snd2-mode-pill';
+      } else if (!dsp2Engine.running) {
+        pill.textContent = p.evMode ? 'EV DSP 대기' : '2.0 DSP 대기';
+        pill.className = 'snd2-mode-pill';
+      } else {
+        pill.textContent = p.evMode ? `${dsp2Engine.modeLabel} · EV` : dsp2Engine.modeLabel;
+        pill.className = p.evMode ? 'snd2-mode-pill ev' : 'snd2-mode-pill on';
+      }
+    }
   }
-  document.getElementById('btnSoundPower').onclick = () => {
-    if (synth.isRunning) { soundMutedByUser = true; synth.stop(); }
-    else { soundMutedByUser = false; if (activeTab === 'sound') synth.start(activeCarId, soundMap[activeCarId]); }
+
+  const toggleSoundPower = async () => {
+    const v2 = isDsp2Active();
+    const isOn = v2 ? dsp2Engine.running : synth.isRunning;
+    if (isOn) {
+      soundMutedByUser = true;
+      synth.stop();
+      dsp2Engine.stop();
+    } else {
+      soundMutedByUser = false;
+      if (activeTab === 'sound') {
+        if (v2) { synth.stop(); await dsp2Engine.start(activeCarId, soundMap[activeCarId].dsp2); }
+        else { dsp2Engine.stop(); synth.start(activeCarId, soundMap[activeCarId]); }
+      }
+    }
     syncSoundPowerBtn();
   };
+  document.getElementById('btnSoundPower').onclick = toggleSoundPower;
+  const btnSnd2Power = document.getElementById('btnSnd2Power');
+  if (btnSnd2Power) btnSnd2Power.onclick = toggleSoundPower;
+
+  function syncDsp2UI() {
+    const p = soundMap[activeCarId];
+    if (!p) return;
+    if (!p.dsp2) p.dsp2 = sanitizeDsp2(activeCarId, null, null);
+    const d = p.dsp2;
+    const preset = dsp2Engine.getPreset(activeCarId);
+
+    document.querySelectorAll('input[data-dsp-k]').forEach((inp) => {
+      const k = inp.dataset.dspK;
+      if (d[k] !== undefined) {
+        inp.value = d[k];
+        const lbl = document.querySelector(`[data-dsp-v="${k}"]`);
+        if (lbl) lbl.textContent = Math.round(Number(d[k]) * 100) + '%';
+      }
+    });
+    document.querySelectorAll('#snd2SpaceRow .chip').forEach((b) => {
+      b.classList.toggle('on-teal', b.dataset.space === (d.spaceMode || 'open'));
+    });
+    const chkWall = document.getElementById('chkSnd2WallAuto');
+    if (chkWall) chkWall.checked = !!d.wallReflectAuto;
+
+    const specTxt = document.getElementById('snd2SpecTxt');
+    if (specTxt) specTxt.textContent = preset.spec;
+    const evNote = document.getElementById('snd2EvNote');
+    if (evNote) evNote.classList.toggle('show', !!preset.evMode);
+
+    const slHold = document.getElementById('slSnd2HoldRpm');
+    const vHold = document.getElementById('vSnd2HoldRpm');
+    const chkHold = document.getElementById('chkSnd2HoldRpm');
+    if (slHold) {
+      slHold.min = preset.idleRpm;
+      slHold.max = preset.redline;
+      slHold.step = preset.redline > 12000 ? 100 : 50;
+      const curTarget = clamp(dsp2Engine.holdRpmTarget || Math.round(preset.redline * 0.65), preset.idleRpm, preset.redline);
+      dsp2Engine.holdRpmTarget = curTarget;
+      slHold.value = curTarget;
+      if (vHold) vHold.textContent = curTarget.toLocaleString();
+    }
+    if (chkHold) chkHold.checked = !!dsp2Engine.holdRpmEnabled;
+  }
 
   function syncSoundUI() {
     const car = getCarDef(activeCarId), p = soundMap[activeCarId];
+    const v2 = p.engineVersion !== '1.0';
+    const pane = document.getElementById('pane-sound');
+    if (pane) pane.classList.toggle('dsp2-mode', v2);
+    const verBar = document.getElementById('sndVerBar');
+    if (verBar) verBar.classList.toggle('is-v2', v2);
+    const bV2 = document.getElementById('btnSndVer2');
+    const bV1 = document.getElementById('btnSndVer1');
+    if (bV2) bV2.classList.toggle('active', v2);
+    if (bV1) bV1.classList.toggle('active', !v2);
+    const hint = document.getElementById('sndVerHint');
+    if (hint) {
+      hint.textContent = v2
+        ? (car.induction === 'electric'
+          ? '⚡ 2.0 DSP EV 모드 (N Active Sound+ · 가상 N e-Shift)'
+          : '🚀 실시간 물리 연소·배기 DSP · 기존 1.0 세팅은 안전하게 보존됩니다')
+        : '🔊 기존 1.0 아이들/레빙/팝콘 튜너 활성화 (2.0 DSP 설정은 보존됩니다)';
+    }
+
     document.getElementById('sndCarSvg').innerHTML = buildCarThumbSVG(car, car.defaultColor);
     document.getElementById('sndCarName').textContent = car.name;
     document.getElementById('sndCarMeta').textContent = `${car.soundType} · ${car.drivetrain} · ${car.baseHP}HP · MAX ${car.redline.toLocaleString()} RPM`;
+
+    // Sync Sound Engine 2.0 controls
+    syncDsp2UI();
+    dsp2Engine.applyCar(activeCarId, p.dsp2);
+
+    // Sync Legacy 1.0 controls (100% preserved)
     document.querySelectorAll('#donorBtns [data-donor]').forEach((b) => b.classList.toggle('on-teal', b.dataset.donor === p.idleDonor));
     document.querySelectorAll('#popChips [data-pop]').forEach((b) => b.classList.toggle('on-orange', b.dataset.pop === p.rev.popcornStyle));
 
@@ -4042,6 +5199,7 @@
     setS('sXfSpan', 'vXfSpan', p.crossfade.spanRpm, (v) => '+' + v); setS('sRevTone', 'vRevTone', p.rev.toneOpen, pct);
     setS('sMixCore', 'vMixCore', p.rev.mix.core, pct); setS('sMixExh', 'vMixExh', p.rev.mix.exhaust, pct);
     setS('sMixInt', 'vMixInt', p.rev.mix.intake, pct); setS('sMixSpace', 'vMixSpace', p.rev.mix.space, pct);
+    syncSoundPowerBtn();
   }
 
   const STUDIO_AUTH_KEY = 'apex_studio_unlocked_v1';
@@ -4049,7 +5207,203 @@
   let studioUnlocked = false;
   try { studioUnlocked = sessionStorage.getItem(STUDIO_AUTH_KEY) === '1'; } catch (e) {}
 
-  function ensureSound() { if (studioUnlocked && activeTab === 'sound' && !soundMutedByUser && !synth.isRunning) synth.start(activeCarId, soundMap[activeCarId]); }
+  function ensureSound() {
+    if (!studioUnlocked || activeTab !== 'sound' || soundMutedByUser) return;
+    if (isDsp2Active()) {
+      synth.stop();
+      if (!dsp2Engine.running) dsp2Engine.start(activeCarId, soundMap[activeCarId].dsp2);
+    } else {
+      dsp2Engine.stop();
+      if (!synth.isRunning) synth.start(activeCarId, soundMap[activeCarId]);
+    }
+  }
+  async function ensureDsp2Running() {
+    if (!studioUnlocked || activeTab !== 'sound' || !isDsp2Active()) return;
+    soundMutedByUser = false;
+    synth.stop();
+    if (!dsp2Engine.running) await dsp2Engine.start(activeCarId, soundMap[activeCarId].dsp2);
+    syncSoundPowerBtn();
+  }
+
+  // Per-car Engine Version selector (2.0 DSP <-> 1.0 Legacy)
+  const setCarEngineVersion = async (ver) => {
+    const nextVer = ver === '1.0' ? '1.0' : '2.0';
+    const entry = soundMap[activeCarId];
+    if (!entry) return;
+    entry.engineVersion = nextVer;
+    modifiedCars.add(activeCarId);
+    if (nextVer === '2.0') {
+      synth.stop();
+      keyThrottle = 0;
+      if (throttleBtn) throttleBtn.classList.remove('pressed');
+      if (activeTab === 'sound' && !soundMutedByUser && studioUnlocked) {
+        await dsp2Engine.start(activeCarId, entry.dsp2);
+      }
+    } else {
+      dsp2Engine.stop();
+      if (activeTab === 'sound' && !soundMutedByUser && studioUnlocked) {
+        synth.start(activeCarId, entry);
+      }
+    }
+    syncSoundUI();
+    renderGarage();
+    scheduleAutoSync('sound', false);
+    showToast(nextVer === '2.0'
+      ? `🚀 [${getCarDef(activeCarId).name}] 사운드 엔진 2.0 (DSP) 적용`
+      : `🔊 [${getCarDef(activeCarId).name}] 기존 사운드 엔진 (1.0) 적용`);
+  };
+  const elBtnVer2 = document.getElementById('btnSndVer2');
+  const elBtnVer1 = document.getElementById('btnSndVer1');
+  if (elBtnVer2) elBtnVer2.onclick = () => setCarEngineVersion('2.0');
+  if (elBtnVer1) elBtnVer1.onclick = () => setCarEngineVersion('1.0');
+
+  // Sound Engine 2.0: 11 sliders
+  document.querySelectorAll('input[data-dsp-k]').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      const k = inp.dataset.dspK;
+      const v = parseFloat(inp.value);
+      const entry = soundMap[activeCarId];
+      if (!entry) return;
+      if (!entry.dsp2) entry.dsp2 = sanitizeDsp2(activeCarId, null, null);
+      entry.dsp2[k] = v;
+      entry.dsp2 = sanitizeDsp2(activeCarId, null, entry.dsp2);
+      const lbl = document.querySelector(`[data-dsp-v="${k}"]`);
+      if (lbl) lbl.textContent = Math.round(entry.dsp2[k] * 100) + '%';
+      dsp2Engine.syncParams(entry.dsp2);
+      if (studioUnlocked && activeTab === 'sound' && !soundMutedByUser && isDsp2Active() && !dsp2Engine.running) {
+        dsp2Engine.start(activeCarId, entry.dsp2);
+      }
+      modifiedCars.add(activeCarId);
+      renderGarage();
+      scheduleAutoSync('sound', false);
+    });
+  });
+
+  // Sound Engine 2.0: Space acoustics chips
+  document.querySelectorAll('#snd2SpaceRow .chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = DSP2_SPACES.includes(btn.dataset.space) ? btn.dataset.space : 'open';
+      const entry = soundMap[activeCarId];
+      if (!entry) return;
+      if (!entry.dsp2) entry.dsp2 = sanitizeDsp2(activeCarId, null, null);
+      entry.dsp2.spaceMode = mode;
+      dsp2Engine.setSpaceMode(mode);
+      dsp2Engine.syncParams(entry.dsp2);
+      syncDsp2UI();
+      modifiedCars.add(activeCarId);
+      scheduleAutoSync('sound', false);
+      showToast(`🏛️ 공간 반사 모드: ${btn.textContent.trim()}`);
+    });
+  });
+
+  // Sound Engine 2.0: Wall proximity reflection auto-boost toggle (default OFF)
+  const elChkWallAuto = document.getElementById('chkSnd2WallAuto');
+  if (elChkWallAuto) {
+    elChkWallAuto.addEventListener('change', () => {
+      const entry = soundMap[activeCarId];
+      if (!entry) return;
+      if (!entry.dsp2) entry.dsp2 = sanitizeDsp2(activeCarId, null, null);
+      entry.dsp2.wallReflectAuto = !!elChkWallAuto.checked;
+      dsp2Engine.syncParams(entry.dsp2);
+      modifiedCars.add(activeCarId);
+      scheduleAutoSync('sound', false);
+      showToast(entry.dsp2.wallReflectAuto
+        ? '🧱 벽 근접 반사 자동 부스트 ON'
+        : '🛣️ 벽 근접 반사 자동 부스트 OFF (선택한 공간 모드 고정)');
+    });
+  }
+
+  // Sound Engine 2.0: Reset ONLY 2.0 DSP params (preserves 1.0 idle/rev!)
+  const elBtnSnd2Reset = document.getElementById('btnSnd2Reset');
+  if (elBtnSnd2Reset) {
+    elBtnSnd2Reset.addEventListener('click', () => {
+      const entry = soundMap[activeCarId];
+      if (!entry) return;
+      entry.dsp2 = sanitizeDsp2(activeCarId, getDsp2Defaults(activeCarId), null);
+      dsp2Engine.applyCar(activeCarId, entry.dsp2);
+      syncDsp2UI();
+      modifiedCars.add(activeCarId);
+      scheduleAutoSync('sound', false);
+      showToast(`↩️ [${getCarDef(activeCarId).name}] 사운드 2.0 기본값 복원 (1.0 설정 유지됨)`);
+    });
+  }
+
+  // Sound Engine 2.0: Live Test Deck buttons
+  const elBtnSnd2Rev = document.getElementById('btnSnd2Rev');
+  const setDsp2Rev = async (on) => {
+    if (on) await ensureDsp2Running();
+    dsp2Engine.revPressed = on;
+    if (elBtnSnd2Rev) elBtnSnd2Rev.classList.toggle('pressed', on);
+  };
+  if (elBtnSnd2Rev) {
+    elBtnSnd2Rev.addEventListener('pointerdown', (e) => { e.preventDefault(); setDsp2Rev(true); });
+    elBtnSnd2Rev.addEventListener('pointercancel', () => setDsp2Rev(false));
+  }
+  window.addEventListener('pointerup', () => { if (dsp2Engine.revPressed) setDsp2Rev(false); });
+
+  const elBtnSnd2AutoPull = document.getElementById('btnSnd2AutoPull');
+  const elBtnSnd2Blip = document.getElementById('btnSnd2Blip');
+  const elBtnSnd2Pop = document.getElementById('btnSnd2Pop');
+  const elBtnSnd2Up = document.getElementById('btnSnd2ShiftUp');
+  const elBtnSnd2Down = document.getElementById('btnSnd2ShiftDown');
+  if (elBtnSnd2AutoPull) elBtnSnd2AutoPull.addEventListener('click', async () => { await ensureDsp2Running(); dsp2Engine.toggleAutoPull(); });
+  if (elBtnSnd2Blip) elBtnSnd2Blip.addEventListener('click', async () => { await ensureDsp2Running(); dsp2Engine.blipTimer = 0.19; });
+  if (elBtnSnd2Pop) elBtnSnd2Pop.addEventListener('click', async () => { await ensureDsp2Running(); dsp2Engine.triggerPopCluster(); });
+  if (elBtnSnd2Up) elBtnSnd2Up.addEventListener('click', async () => { await ensureDsp2Running(); dsp2Engine.shiftUp(); });
+  if (elBtnSnd2Down) elBtnSnd2Down.addEventListener('click', async () => { await ensureDsp2Running(); dsp2Engine.shiftDown(); });
+
+  const elChkHold2 = document.getElementById('chkSnd2HoldRpm');
+  const elSlHold2 = document.getElementById('slSnd2HoldRpm');
+  const elVHold2 = document.getElementById('vSnd2HoldRpm');
+  if (elChkHold2) {
+    elChkHold2.addEventListener('change', async () => {
+      if (elChkHold2.checked) await ensureDsp2Running();
+      dsp2Engine.holdRpmEnabled = elChkHold2.checked;
+    });
+  }
+  if (elSlHold2) {
+    elSlHold2.addEventListener('input', () => {
+      const val = Number(elSlHold2.value);
+      dsp2Engine.holdRpmTarget = val;
+      if (elVHold2) elVHold2.textContent = val.toLocaleString();
+      if (elChkHold2 && !elChkHold2.checked) {
+        elChkHold2.checked = true;
+        dsp2Engine.holdRpmEnabled = true;
+        ensureDsp2Running();
+      }
+    });
+  }
+
+  function drawDsp2Spectrum() {
+    const canvas = document.getElementById('snd2SpecCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    if (!dsp2Engine.analyser || !dsp2Engine.running || !dsp2Engine.freqData) {
+      ctx.fillStyle = '#475569';
+      ctx.font = '700 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('레빙 또는 버튼 클릭 시 실시간 스펙트럼 표시', w * 0.5, h * 0.54);
+      return;
+    }
+    dsp2Engine.analyser.getByteFrequencyData(dsp2Engine.freqData);
+    const bars = 48;
+    const bw = w / bars;
+    for (let i = 0; i < bars; i++) {
+      const v = dsp2Engine.freqData[i] / 255;
+      const bh = Math.max(2, v * (h - 8));
+      const hue = 205 - v * 175;
+      ctx.fillStyle = dsp2Engine.popFlashTimer > 0.02
+        ? `rgba(249, 115, 22, ${0.45 + v * 0.55})`
+        : dsp2Engine.shiftFlashTimer > 0.02
+          ? `rgba(56, 189, 248, ${0.45 + v * 0.55})`
+          : `hsl(${hue}, 92%, ${46 + v * 20}%)`;
+      ctx.fillRect(i * bw + 1, h - bh, bw - 2, bh);
+    }
+  }
+
   const wireS = (id, fn) => {
     const el = document.getElementById(id); if (!el) return;
     el.oninput = (e) => { ensureSound(); fn(parseFloat(e.target.value)); modifiedCars.add(activeCarId); syncSoundUI(); renderGarage(); scheduleAutoSync('sound', false); };
@@ -4090,7 +5444,16 @@
     let idx = 0; APEX_CARS.forEach((c) => { if (donors.includes(c.id)) return; const d = pool[idx++]; soundMap[c.id].idleDonor = d; soundMap[c.id].idleSoundType = getCarDef(d).soundType; soundMap[c.id].idle = clone(soundMap[d].idle); modifiedCars.add(c.id); });
     if (synth.isRunning) synth.start(activeCarId, soundMap[activeCarId]); syncSoundUI(); renderGarage(); scheduleAutoSync('sound', false); showToast('🎲 3종 아이들 10대 랜덤 배치 완료!');
   };
-  document.getElementById('btnSndReset').onclick = () => { soundMap[activeCarId] = normalizeSoundEntry(activeCarId, bundledSoundDefaults[activeCarId]); if (synth.isRunning) synth.start(activeCarId, soundMap[activeCarId]); syncSoundUI(); scheduleAutoSync('sound', false); };
+  document.getElementById('btnSndReset').onclick = () => {
+    const prevVer = soundMap[activeCarId].engineVersion;
+    const prevDsp2 = clone(soundMap[activeCarId].dsp2);
+    soundMap[activeCarId] = normalizeSoundEntry(activeCarId, bundledSoundDefaults[activeCarId]);
+    soundMap[activeCarId].engineVersion = prevVer;
+    soundMap[activeCarId].dsp2 = prevDsp2;
+    if (synth.isRunning) synth.start(activeCarId, soundMap[activeCarId]);
+    syncSoundUI();
+    scheduleAutoSync('sound', false);
+  };
 
   const setMode = (m) => {
     trans.setMode(m); ['btnNeutral', 'btnAuto', 'btnManual'].forEach((id) => document.getElementById(id).classList.remove('active'));
@@ -4125,10 +5488,14 @@
   function selectCar(carId, startAudio, fromGame) {
     activeCarId = carId;
     synth.carDef = getCarDef(carId); synth.profile = soundMap[carId];
-    if (startAudio && activeTab === 'sound' && !soundMutedByUser) synth.start(carId, soundMap[carId]);
     trans.reset(soundMap[carId].idle.targetRpm);
     editTireId = ApexGP.Cars.getTuning(carId).tire || 'drift';
     rebuild3DCar(carId); syncVehicleUI(); syncDesignUI(); syncPhysUI(); syncSoundUI();
+    if (startAudio && activeTab === 'sound' && !soundMutedByUser) {
+      if (isDsp2Active()) { synth.stop(); dsp2Engine.start(carId, soundMap[carId].dsp2); }
+      else { dsp2Engine.stop(); synth.start(carId, soundMap[carId]); }
+    }
+    syncSoundPowerBtn();
     if (!fromGame && autoSync) broadcastCarSelection(carId);
   }
 
@@ -4152,8 +5519,16 @@
       vpTargetLookX = 0; vpTargetLookY = 0.50; vpTargetLookZ = 0; vpTargetDist = 5.9; vpAutoSpin = true;
       render3DViewport(0.0001);
     }
-    if (tab !== 'sound') { keyThrottle = 0; throttleBtn.classList.remove('pressed'); if (synth.isRunning) synth.stop(); }
-    else if (!soundMutedByUser && !synth.isRunning) synth.start(activeCarId, soundMap[activeCarId]);
+    if (tab !== 'sound') {
+      keyThrottle = 0;
+      throttleBtn.classList.remove('pressed');
+      if (elBtnSnd2Rev) elBtnSnd2Rev.classList.remove('pressed');
+      if (synth.isRunning) synth.stop();
+      if (dsp2Engine.running) dsp2Engine.stop();
+    } else if (!soundMutedByUser) {
+      if (isDsp2Active()) { synth.stop(); if (!dsp2Engine.running) dsp2Engine.start(activeCarId, soundMap[activeCarId].dsp2); }
+      else { dsp2Engine.stop(); if (!synth.isRunning) synth.start(activeCarId, soundMap[activeCarId]); }
+    }
     syncSoundPowerBtn();
     if (tab === 'vehicle') { drawGearChart(); drawDynoChart(); }
   };
@@ -4201,7 +5576,7 @@
     ApexGP.PhysicsConfig = physConfig;
     if (ApexGP.invalidatePhysicsCache) ApexGP.invalidatePhysicsCache();
     document.querySelectorAll('#carPresetBtns .preset-card').forEach((x) => x.classList.toggle('active-red', x.dataset.cpreset === 'stock'));
-    selectCar(activeCarId, synth.isRunning, true); showToast('↩️ 로컬 수정분을 버리고 서버 기준값으로 복원했습니다');
+    selectCar(activeCarId, synth.isRunning || dsp2Engine.running, true); showToast('↩️ 로컬 수정분을 버리고 서버 기준값으로 복원했습니다');
   };
 
   function renderExport() {
@@ -4245,7 +5620,7 @@
         } else if (p.globalVehicle || p.steering || p.drift || p.drivetrain || p.tires) { physConfig = ApexGP.mergePhysicsConfig(bundledPhysicsDefaults, p); ApexGP.PhysicsConfig = physConfig; }
         else if (p[APEX_CARS[0].id] && p[APEX_CARS[0].id].gearRatios) { ApexGP.applyCarSpecs(p); carSpecsMap = ApexGP.exportAllCurrentSpecs(); }
         else APEX_CARS.forEach((c) => { if (p[c.id]) soundMap[c.id] = normalizeSoundEntry(c.id, p[c.id]); });
-        selectCar(activeCarId, synth.isRunning, false); pushLiveToGame('all', false, false); renderExport();
+        selectCar(activeCarId, synth.isRunning || dsp2Engine.running, false); pushLiveToGame('all', false, false); renderExport();
         showToast('⬆️ 설정 불러오기 및 게임 반영 완료!');
       } catch (err) { alert('유효한 JSON 또는 스튜디오 JS 파일이 아닙니다.'); }
     };
@@ -4296,6 +5671,8 @@
         id: car.id, name: car.name, soundType: car.soundType,
         idleDonor: p.idleDonor, idleSoundType: p.idleSoundType,
         induction: car.induction, redline: car.redline,
+        engineVersion: p.engineVersion === '1.0' ? '1.0' : '2.0',
+        dsp2: sanitizeDsp2(car.id, null, p.dsp2),
         idle: Object.assign({}, p.idle, { pitchMult: Number(Math.pow(2, p.idle.pitchSemis / 12).toFixed(4)) }),
         rev: Object.assign({}, p.rev, { pitchMult: Number(Math.pow(2, p.rev.pitchSemis / 12).toFixed(4)) }),
         crossfade: { spanRpm: p.crossfade.spanRpm, curveMode: numToCurve(p.crossfade.curveMode), throttleAssist: p.crossfade.throttleAssist }
@@ -4373,7 +5750,7 @@
     APEX_CARS.forEach((c) => {
       soundMap[c.id] = normalizeSoundEntry(c.id, localSound && localSound[c.id]);
     });
-    selectCar(activeCarId, synth.isRunning, true);
+    selectCar(activeCarId, synth.isRunning || dsp2Engine.running, true);
   }
 
   const btnPublishCloud = document.getElementById('btnPublishCloud');
@@ -4558,15 +5935,31 @@
     if (!studioUnlocked) return;
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
     if (activeTab === 'sound') {
-      if (e.code === 'Space') { e.preventDefault(); setKeyThr(1); }
-      if (e.code === 'KeyD') trans.shiftUp(false);
-      if (e.code === 'KeyA') trans.shiftDown(false);
-      if (e.code === 'KeyR') document.getElementById('btnStarter').click();
+      if (isDsp2Active()) {
+        if (e.repeat) return;
+        if (e.code === 'Space' || e.code === 'KeyW') { e.preventDefault(); setDsp2Rev(true); }
+        else if (e.code === 'KeyB') { ensureDsp2Running().then(() => { dsp2Engine.blipTimer = 0.19; }); }
+        else if (e.code === 'KeyF') { ensureDsp2Running().then(() => { dsp2Engine.triggerPopCluster(); }); }
+        else if (e.code === 'KeyE') { ensureDsp2Running().then(() => { dsp2Engine.shiftUp(); }); }
+        else if (e.code === 'KeyQ') { ensureDsp2Running().then(() => { dsp2Engine.shiftDown(); }); }
+        else if (e.code === 'KeyP') { ensureDsp2Running().then(() => { dsp2Engine.toggleAutoPull(); }); }
+      } else {
+        if (e.code === 'Space') { e.preventDefault(); setKeyThr(1); }
+        if (e.code === 'KeyD') trans.shiftUp(false);
+        if (e.code === 'KeyA') trans.shiftDown(false);
+        if (e.code === 'KeyR') document.getElementById('btnStarter').click();
+      }
     }
   });
   window.addEventListener('keyup', (e) => {
     if (!studioUnlocked) return;
-    if (activeTab === 'sound' && e.code === 'Space') setKeyThr(0);
+    if (activeTab === 'sound') {
+      if (isDsp2Active()) {
+        if (e.code === 'Space' || e.code === 'KeyW') setDsp2Rev(false);
+      } else if (e.code === 'Space') {
+        setKeyThr(0);
+      }
+    }
   });
 
   // BOOT
@@ -4644,11 +6037,46 @@
       render3DViewport(dt);
     } else if (activeTab === 'sound') {
       syncSoundPowerBtn();
-      trans.update(dt, Math.max(keyThrottle, sliderThrottle));
-      document.getElementById('rpmText').textContent = Math.round(trans.rpm);
-      document.getElementById('sndSpeedTxt').textContent = `${Math.round(trans.speedKmh)} km/h`;
-      document.getElementById('gearText').textContent = trans.mode === 'neutral' ? 'N' : trans.gear;
-      document.getElementById('rpmBar').style.width = `${Math.min(100, (trans.rpm / synth.carDef.redline) * 100)}%`;
+      if (isDsp2Active()) {
+        dsp2Engine.step(dt);
+        const p = dsp2Engine.getPreset(activeCarId);
+        const elG = document.getElementById('snd2ValGear');
+        const elR = document.getElementById('snd2ValRpm');
+        const elS = document.getElementById('snd2ValState');
+        const elBar = document.getElementById('snd2RpmBar');
+        if (elG) elG.textContent = dsp2Engine.running ? (dsp2Engine.gear === 0 ? 'N' : String(dsp2Engine.gear)) : '-';
+        if (elR) elR.textContent = dsp2Engine.running ? Math.round(dsp2Engine.rpm).toLocaleString() : '0';
+        if (elBar) elBar.style.width = dsp2Engine.running ? `${Math.min(100, (dsp2Engine.rpm / Math.max(1000, p.redline)) * 100)}%` : '0%';
+        if (elBtnSnd2AutoPull) {
+          elBtnSnd2AutoPull.classList.toggle('active', dsp2Engine.autoPullActive);
+          elBtnSnd2AutoPull.textContent = dsp2Engine.autoPullActive ? '⏹️ 풀가속 시퀀스 정지 (P)' : '🏁 1→4단 풀가속 시퀀스 (P)';
+        }
+        if (elS) {
+          if (!dsp2Engine.running) {
+            elS.textContent = 'OFF';
+            elS.style.color = '#64748b';
+          } else if (dsp2Engine.shiftFlashTimer > 0.01) {
+            elS.textContent = p.evMode ? 'e-SHIFT' : 'SHIFT CUT';
+            elS.style.color = '#38bdf8';
+          } else if (dsp2Engine.popFlashTimer > 0.01) {
+            elS.textContent = '💥 POP!';
+            elS.style.color = '#f97316';
+          } else if (dsp2Engine.throttle > 0.6) {
+            elS.textContent = p.evMode ? 'EV BOOST' : 'WOT SCREAM';
+            elS.style.color = p.evMode ? '#38bdf8' : '#ef4444';
+          } else {
+            elS.textContent = p.evMode ? 'READY / REGEN' : 'IDLE / DECEL';
+            elS.style.color = '#86efac';
+          }
+        }
+        drawDsp2Spectrum();
+      } else {
+        trans.update(dt, Math.max(keyThrottle, sliderThrottle));
+        document.getElementById('rpmText').textContent = Math.round(trans.rpm);
+        document.getElementById('sndSpeedTxt').textContent = `${Math.round(trans.speedKmh)} km/h`;
+        document.getElementById('gearText').textContent = trans.mode === 'neutral' ? 'N' : trans.gear;
+        document.getElementById('rpmBar').style.width = `${Math.min(100, (trans.rpm / synth.carDef.redline) * 100)}%`;
+      }
     }
     requestAnimationFrame(loop);
   }
