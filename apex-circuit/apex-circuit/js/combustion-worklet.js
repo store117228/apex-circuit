@@ -327,23 +327,23 @@
       idleRpm: 920,
       redline: 8700,
       exoticV10: true,
-      exoticScream: 0.36,
-      stereoWidth: 0.24,
+      exoticScream: 0.28,
+      stereoWidth: 0.20,
       // Authentic 5.2 FSI odd-fire 54° / 90° alternating bank firing
       firingAngles: [0, 54, 144, 198, 288, 342, 432, 486, 576, 630],
       firingBanks:  [0,  1,   0,   1,   0,   1,   0,   1,   0,   1],
-      bankDelayMs:  [1.26, 1.94],
-      // Lush, deep titanium twin-pipe comb (majestic brassy V10 roar without thin mosquito ring)
-      combMs:       [1.34, 2.62],
-      formants:     [175, 840, 2120],
-      formantQ:     [1.7, 2.3, 2.1],
-      formantGain:  [1.32, 1.48, 0.98],
+      bankDelayMs:  [1.22, 1.84],
+      // Deep, silky brassy pipe resonance (smooth broad Q, zero hollow phaser/mosquito ring)
+      combMs:       [1.42, 2.74],
+      formants:     [165, 720, 1880],
+      formantQ:     [1.4, 1.8, 1.7],
+      formantGain:  [1.26, 1.44, 0.96],
       gears:        [0, 3.13, 2.48, 1.92, 1.52, 1.23, 0.99, 0.81],
       revSpeedUp:   7400,
       revSpeedDown: 4300,
       defaults: {
-        masterVol: 1.04, rasp: 0.72, drive: 0.76, grit: 0.56,
-        pipeRes: 0.76, subBody: 0.88, airRush: 0.58, reverbWet: 0.34,
+        masterVol: 1.04, rasp: 0.68, drive: 0.72, grit: 0.34,
+        pipeRes: 0.64, subBody: 0.92, airRush: 0.48, reverbWet: 0.34,
         idleGain: 1.15, popVol: 1.16, popFreq: 0.94, shiftCut: 1.18,
         spaceMode: 'open', wallReflectAuto: false, dspGain: 0.40
       }
@@ -441,9 +441,9 @@
       this.cylJitterDeg = [0.2, -0.4, 0.5, -0.2, 0.3, -0.5, 0.4, -0.3, 0.1, -0.4];
       this.cylCount = 10;
 
-      // Active per-bank combustion envelopes (supports overlapping pulses at 9,200 RPM)
+      // Active per-bank combustion envelopes (24 voices prevents dropping pulses on V10 at 8,700+ RPM)
       this.voices = [];
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 24; i++) {
         this.voices.push({ active: false, t: 0, dur: 0.006, amp: 0, bank: 0, sharp: 1, ringHz: 420 });
       }
       this.vCursor = 0;
@@ -616,27 +616,39 @@
       }
     }
 
+    readDelayFrac(buf, writeIdx, delaySamp, maxDel) {
+      let r = writeIdx - delaySamp;
+      while (r < 0) r += maxDel;
+      const i0 = Math.floor(r);
+      const frac = r - i0;
+      const i1 = i0 + 1 >= maxDel ? 0 : i0 + 1;
+      const s0 = buf[i0];
+      return s0 + (buf[i1] - s0) * frac;
+    }
+
     triggerCylinder(cylIdx, rpmNorm, thr, idleBoost) {
       const v = this.voices[this.vCursor];
       this.vCursor = (this.vCursor + 1) % this.voices.length;
-      const gVar = this.cylGains[cylIdx] || 1.0;
-      const randCycle = 1.0 + this.rand() * (0.035 + this.grit * 0.12);
-      // Base pulse duration compresses naturally as RPM rises
+      const gVar = this.exoticV10 ? (0.98 + ((this.cylGains[cylIdx] || 1.0) - 1.0) * 0.25) : (this.cylGains[cylIdx] || 1.0);
+      const randAmt = this.exoticV10 ? (0.012 + this.grit * 0.025) : (0.035 + this.grit * 0.12);
+      const randCycle = 1.0 + this.rand() * randAmt;
+      // Base pulse duration compresses naturally as RPM rises (0.55ms floor keeps 54° odd-fire V10 crisp at 8,700 RPM!)
       const fireHz = Math.max(15, (this.rpm / 60) * (this.cylCount / (this.cycleDeg / 360)));
       const period = 1.0 / fireHz;
       const vtecBoost = this.vtecEnv;
       const idleLift = 1.0 + (idleBoost || 0) * 0.72;
       v.active = true;
       v.t = 0;
-      v.dur = clamp(period * (1.28 - thr * 0.34), 0.0014, 0.016);
+      v.dur = clamp(period * (1.28 - thr * 0.34), 0.00055, 0.016);
       v.amp = (0.34 + thr * 0.72 + rpmNorm * 0.24 + vtecBoost * 0.16) * idleLift * gVar * randCycle;
       v.bank = this.firingBanks[cylIdx] || 0;
       v.sharp = 1.0 + thr * 1.55 + rpmNorm * 1.45 + this.rasp * 1.05 + vtecBoost * 1.40;
-      // Exhaust valve port ring frequency rises with load, RPM & high-cam VTEC crossover
-      v.ringHz = 280 + rpmNorm * 1020 + thr * 340 + vtecBoost * 260 + (this.exoticV10 ? 180 * rpmNorm : 0) + this.rand() * 42;
+      // Smooth deterministic port resonance (minimal random beat on V10 so tone stays silky & pure)
+      const ringRand = this.exoticV10 ? this.rand() * 8 : this.rand() * 42;
+      v.ringHz = 280 + rpmNorm * 980 + thr * 320 + vtecBoost * 260 + ringRand;
     }
 
-    processEvBlock(outL, destR, monoSameBuf, targetRpm, targetThr, targetCut) {
+    processEvBlock(outL, destR, monoSameBuf, targetRpm, targetThr, targetCut, rpmArr, thrArr) {
       const n = outL.length;
       const sr = this.sr;
       const invSr = 1.0 / sr;
@@ -645,10 +657,14 @@
       const nyqCap = sr * 0.36;
       const redline = Math.max(4000, this.redline);
       const idleGain = this.idleGain;
+      const rpmAlpha = rpmArr ? 0.22 : 0.0028;
+      const thrAlpha = thrArr ? 0.22 : 0.004;
 
       for (let i = 0; i < n; i++) {
-        this.rpm += (targetRpm - this.rpm) * 0.005;
-        this.throttle += (targetThr - this.throttle) * 0.006;
+        const sRpm = rpmArr ? clamp(finiteOr(rpmArr[i], targetRpm), 0, 24000) : targetRpm;
+        const sThr = thrArr ? clamp(finiteOr(thrArr[i], targetThr), 0, 1) : targetThr;
+        this.rpm += (sRpm - this.rpm) * rpmAlpha;
+        this.throttle += (sThr - this.throttle) * thrAlpha;
         this.cutGate += (targetCut - this.cutGate) * 0.05;
 
         const rpm = clamp(this.rpm, 0, 24000);
@@ -710,17 +726,15 @@
 
         const drySig = chordSig * 0.68 + plasmaWhoosh + shiftPulse;
 
-        // Resonant metallic sci-fi comb shimmer
-        const cS1 = Math.max(8, this.combSamp1 - Math.round(rpmNorm * 8));
-        const cS2 = Math.max(10, this.combSamp2 - Math.round(rpmNorm * 10));
-        let cR1 = this.combIdx - cS1;
-        if (cR1 < 0) cR1 += maxDel;
-        let cR2 = this.combIdx - cS2;
-        if (cR2 < 0) cR2 += maxDel;
+        // Resonant metallic sci-fi comb shimmer (fractional delay — zero integer stair-steps!)
+        const cS1 = Math.max(8, this.combSamp1 - rpmNorm * 8.0);
+        const cS2 = Math.max(10, this.combSamp2 - rpmNorm * 10.0);
+        const cb1 = this.readDelayFrac(this.combBuf1, this.combIdx, cS1, maxDel);
+        const cb2 = this.readDelayFrac(this.combBuf2, this.combIdx, cS2, maxDel);
 
         const fb = Math.min(0.74, this.pipeRes * (0.42 + rpmNorm * 0.22));
-        this.combLp1 += (this.combBuf1[cR1] - this.combLp1) * (0.52 + this.rasp * 0.32);
-        this.combLp2 += (this.combBuf2[cR2] - this.combLp2) * (0.44 + this.rasp * 0.28);
+        this.combLp1 += (cb1 - this.combLp1) * (0.52 + this.rasp * 0.32);
+        this.combLp2 += (cb2 - this.combLp2) * (0.44 + this.rasp * 0.28);
         const cOut1 = drySig + this.combLp1 * fb;
         const cOut2 = drySig - this.combLp2 * (fb * 0.82);
         this.combBuf1[this.combIdx] = Math.tanh(cOut1 * 0.88);
@@ -792,7 +806,9 @@
       if (!Number.isFinite(this.vtecEnv)) this.vtecEnv = 0;
 
       if (this.evMode) {
-        this.processEvBlock(outL, destR, monoSameBuf, targetRpm, targetThr, targetCut);
+        const rpmArr = p.rpmArr && p.rpmArr.length > 1 ? p.rpmArr : null;
+        const thrArr = p.thrArr && p.thrArr.length > 1 ? p.thrArr : null;
+        this.processEvBlock(outL, destR, monoSameBuf, targetRpm, targetThr, targetCut, rpmArr, thrArr);
         return;
       }
 
@@ -812,11 +828,19 @@
       // High-band air-tearing turbulence coefficients (~2.2–5.5 kHz bandpass at 48 kHz)
       const tearLpCoef = clamp((5500 * twoPi) * invSr, 0.08, 0.72);
       const tearHpCoef = clamp((2200 * twoPi) * invSr, 0.03, 0.45);
+      const rpmArr = p.rpmArr && p.rpmArr.length > 1 ? p.rpmArr : null;
+      const thrArr = p.thrArr && p.thrArr.length > 1 ? p.thrArr : null;
+      const rpmAlpha = rpmArr ? 0.20 : 0.0022;
+      const thrAlpha = thrArr ? 0.20 : 0.004;
+      const voiceLen = this.voices.length;
+      const jitterScale = exoticV10 ? 0.22 : 1.0;
 
       for (let i = 0; i < n; i++) {
-        // Smooth per-sample RPM & throttle to prevent zipper noise
-        this.rpm += (targetRpm - this.rpm) * 0.004;
-        this.throttle += (targetThr - this.throttle) * 0.005;
+        const sTargetRpm = rpmArr ? clamp(finiteOr(rpmArr[i], targetRpm), minRpm, 24000) : targetRpm;
+        const sTargetThr = thrArr ? clamp(finiteOr(thrArr[i], targetThr), 0, 1) : targetThr;
+        // Continuous silky RPM & throttle tracking (zero stair-steps on both Worklet a-rate and ScriptProcessor!)
+        this.rpm += (sTargetRpm - this.rpm) * rpmAlpha;
+        this.throttle += (sTargetThr - this.throttle) * thrAlpha;
         this.cutGate += (targetCut - this.cutGate) * 0.035;
 
         const rpm = this.rpm;
@@ -851,7 +875,7 @@
         // Check cylinder firing events in this sample step
         if (this.cutGate > 0.15 && cylCount > 0) {
           for (let c = 0; c < cylCount; c++) {
-            let fireA = angles[c] + (jitters[c] || 0) * (0.4 + this.grit * 1.25);
+            let fireA = angles[c] + (jitters[c] || 0) * (0.4 + this.grit * 1.25) * jitterScale;
             while (fireA < 0) fireA += cycleDeg;
             while (fireA >= cycleDeg) fireA -= cycleDeg;
             const crossed = wrapped
@@ -867,7 +891,7 @@
         let bankA = 0;
         let bankB = 0;
         let envEnergy = 0;
-        for (let vi = 0; vi < 12; vi++) {
+        for (let vi = 0; vi < voiceLen; vi++) {
           const v = this.voices[vi];
           if (!v.active) continue;
           const u = v.t / v.dur;
@@ -922,8 +946,6 @@
         const g15 = nyquistGain(fireFreq * 1.5, sr);
         const g20 = nyquistGain(fireFreq * 2.0, sr);
         const g30 = nyquistGain(fireFreq * 3.0, sr);
-        const g40 = nyquistGain(fireFreq * 4.0, sr);
-        const g50 = nyquistGain(fireFreq * 5.0, sr);
 
         // Organic chesty idle body (55–180 Hz cam chop + subtle 180–420 Hz valve-train warmth)
         let idleBody = 0;
@@ -934,11 +956,11 @@
           idleBody = (chest + warmth + collector * 0.36) * idleBoost * this.cutGate;
         }
 
-        // Standard sub body + screaming 2x harmonic (toned down on V10 to avoid double-stacked 2x buzz)
+        // Standard sub body + screaming 2x harmonic
         const subSig = (wSub * 0.58 + wHalf * 0.42) * this.subBody * (0.24 + thr * 0.34) * this.cutGate;
-        const hiBloom = Math.pow(rpmNorm, 1.50) * (0.28 + thr * 0.82) * this.cutGate;
+        const hiBloom = Math.pow(rpmNorm, 1.45) * (0.28 + thr * 0.82) * this.cutGate;
         const wScream = exoticV10
-          ? Math.sin(this.midHarmPhase * twoPi) * hiBloom * (0.10 + effRasp * 0.14) * g20
+          ? 0
           : Math.sin(this.midHarmPhase * twoPi) * hiBloom * (0.24 + effRasp * 0.42) * (1.0 + vtec * 0.90) * g20;
 
         // Smooth exotic upper harmonics (1.5x + 3.0x) scaled by exoticScream
@@ -955,19 +977,17 @@
           ? Math.sin(this.triHarmPhase * twoPi) * vtec * (0.18 + thr * 0.42) * (0.45 + effRasp * 0.55) * this.cutGate * g30
           : 0;
 
-        // Majestic orchestral Huracán 5.2L V10 odd-fire horn roar (thick 1.0x + singing 1.5x fifth + smooth 2.0x + delicate 3.0x; NO shrill 4x/5x mosquito buzz!)
+        // Cohesive, continuous 5.2L V10 symphony (always smoothly blended from idle -> 8,700 RPM, zero abrupt entry threshold!)
         let wV10Tear = 0;
         let v10Soar = 0;
         if (exoticV10) {
-          v10Soar = clamp((rpmNorm - 0.22) / 0.68, 0, 1) * (0.38 + thr * 0.62) * this.cutGate;
-          if (v10Soar > 0.001) {
-            const xMod = Math.sin(this.halfPhase * twoPi) * (0.08 + effRasp * 0.08) * v10Soar;
-            const t10 = Math.sin(this.subPhase * twoPi) * 0.34;
-            const t15 = Math.sin(this.harm15Phase * twoPi + xMod * 0.35) * 0.28 * g15;
-            const t20 = Math.sin(this.midHarmPhase * twoPi + xMod * 0.22) * 0.18 * g20;
-            const t30 = Math.sin(this.triHarmPhase * twoPi) * 0.075 * g30;
-            wV10Tear = (t10 + t15 + t20 + t30) * v10Soar * (0.64 + effRasp * 0.32);
-          }
+          v10Soar = (0.18 + Math.pow(rpmNorm, 1.05) * 0.82) * (0.42 + thr * 0.58) * this.cutGate;
+          const t05 = wHalf * 0.22;
+          const t10 = wSub * 0.42;
+          const t15 = Math.sin(this.harm15Phase * twoPi) * (0.16 + rpmNorm * 0.18) * g15;
+          const t20 = Math.sin(this.midHarmPhase * twoPi) * (0.08 + rpmNorm * 0.14) * g20;
+          const t30 = Math.sin(this.triHarmPhase * twoPi) * (0.02 + rpmNorm * 0.05) * g30;
+          wV10Tear = (t05 + t10 + t15 + t20 + t30) * v10Soar * (0.72 + effRasp * 0.24);
         }
 
         // Pulse-modulated exhaust gas turbulence & high-RPM air tearing
@@ -976,38 +996,37 @@
         const bpN = this.noiseLp - this.noiseHp;
         this.noiseHp += (this.noiseLp - this.noiseHp) * 0.045;
         this.pulseEnv += (Math.min(2.5, envEnergy) - this.pulseEnv) * 0.04;
-        const turbGain = this.airRush * (0.06 + thr * 0.22 + Math.pow(rpmNorm, 1.38) * 0.36) * (1.0 + vtec * 0.40);
+        const turbGain = this.airRush * (0.06 + thr * 0.22 + Math.pow(rpmNorm, 1.38) * 0.34) * (1.0 + vtec * 0.40);
         const turbulence = bpN * turbGain * (0.35 + this.pulseEnv * 0.85);
 
-        // Subtle velvet exhaust rush for V10 / high-scream exotics (no shrill mosquito hiss!)
+        // Subtle velvet exhaust rush for V10 / high-scream exotics
         let tearNoise = 0;
         if (exoticV10 || exoticScream > 0.35) {
           this.tearLp += (rawN - this.tearLp) * tearLpCoef;
           const tBp = this.tearLp - this.tearHp;
           this.tearHp += (this.tearLp - this.tearHp) * tearHpCoef;
           const tearAmt = exoticV10
-            ? (0.02 + v10Soar * 0.14) * this.airRush * this.cutGate
+            ? (0.015 + rpmNorm * 0.09) * this.airRush * (0.35 + thr * 0.65) * this.cutGate
             : Math.pow(rpmNorm, 1.45) * exoticScream * 0.16 * this.airRush * this.cutGate;
           tearNoise = tBp * tearAmt * (0.40 + this.pulseEnv * 0.60);
         }
 
         // Combine core + organic idle body + harmonic scream + turbulence
-        const drySig = collector * 0.84 + idleBody + subSig + wScream + wExotic + wVtec + wV10Tear + turbulence + tearNoise;
+        const collScale = exoticV10 ? 0.48 : 0.84;
+        const drySig = collector * collScale + idleBody + subSig + wScream + wExotic + wVtec + wV10Tear + turbulence + tearNoise;
 
-        // Titanium thin-wall pipe standing-wave comb resonator (modulated slightly by RPM heat/pressure!)
-        const heatShift = Math.round(rpmNorm * 5);
+        // Titanium thin-wall pipe standing-wave comb resonator (FRACTIONAL delay — 100% butter-smooth pitch glide!)
+        const heatShift = rpmNorm * 5.0;
         const cS1 = Math.max(8, this.combSamp1 - heatShift);
         const cS2 = Math.max(10, this.combSamp2 - heatShift);
-        let cR1 = this.combIdx - cS1;
-        if (cR1 < 0) cR1 += maxDel;
-        let cR2 = this.combIdx - cS2;
-        if (cR2 < 0) cR2 += maxDel;
+        const cb1 = this.readDelayFrac(this.combBuf1, this.combIdx, cS1, maxDel);
+        const cb2 = this.readDelayFrac(this.combBuf2, this.combIdx, cS2, maxDel);
 
-        const fb = Math.min(0.84, this.pipeRes * (0.56 + rpmNorm * 0.26 + thr * 0.08 + vtec * 0.04));
-        // Warm lowpass inside comb feedback gives lush brassy titanium body without buzzing high fizz
+        const fbCap = exoticV10 ? 0.62 : 0.84;
+        const fb = Math.min(fbCap, this.pipeRes * (0.52 + rpmNorm * 0.24 + thr * 0.08 + vtec * 0.04));
         const lpShift = exoticV10 ? 0.34 : 0.45;
-        this.combLp1 += (this.combBuf1[cR1] - this.combLp1) * (lpShift + effRasp * (exoticV10 ? 0.20 : 0.34));
-        this.combLp2 += (this.combBuf2[cR2] - this.combLp2) * ((lpShift - 0.06) + effRasp * (exoticV10 ? 0.18 : 0.30));
+        this.combLp1 += (cb1 - this.combLp1) * (lpShift + effRasp * (exoticV10 ? 0.18 : 0.34));
+        this.combLp2 += (cb2 - this.combLp2) * ((lpShift - 0.06) + effRasp * (exoticV10 ? 0.16 : 0.30));
 
         const cOut1 = drySig + this.combLp1 * fb;
         const cOut2 = drySig - this.combLp2 * (fb * 0.86);
@@ -1016,10 +1035,10 @@
         this.combIdx = (this.combIdx + 1) % maxDel;
 
         // Blend dry + dual titanium pipe resonances
-        const mixed = drySig * (0.64 - this.pipeRes * 0.16) + (cOut1 * 0.56 + cOut2 * 0.44) * (0.36 + this.pipeRes * 0.38);
+        const mixed = drySig * (0.66 - this.pipeRes * 0.14) + (cOut1 * 0.56 + cOut2 * 0.44) * (0.34 + this.pipeRes * 0.36);
 
-        // Cleaner, glossy asymmetric metallic saturation (preserves upper scream clarity without buzzy clipping!)
-        const satAmt = 1.0 + this.drive * (0.95 + thr * 1.15 + rpmNorm * 0.85) + vtec * 0.35;
+        // Cleaner, glossy asymmetric metallic saturation
+        const satAmt = 1.0 + this.drive * (0.90 + thr * 1.10 + rpmNorm * 0.80) + vtec * 0.35;
         const bias = 0.095 * effRasp * thr;
         const shaped = Math.tanh(mixed * satAmt + bias) - Math.tanh(bias);
 
@@ -1109,8 +1128,8 @@
     class ApexCombustionWorklet extends AudioWorkletProcessor {
       static get parameterDescriptors() {
         return [
-          { name: 'rpm', defaultValue: 920, minValue: 0, maxValue: 24000, automationRate: 'k-rate' },
-          { name: 'throttle', defaultValue: 0.05, minValue: 0, maxValue: 1, automationRate: 'k-rate' },
+          { name: 'rpm', defaultValue: 920, minValue: 0, maxValue: 24000, automationRate: 'a-rate' },
+          { name: 'throttle', defaultValue: 0.05, minValue: 0, maxValue: 1, automationRate: 'a-rate' },
           { name: 'cutGate', defaultValue: 1.0, minValue: 0, maxValue: 1, automationRate: 'k-rate' },
           { name: 'rasp', defaultValue: 0.74, minValue: 0, maxValue: 1, automationRate: 'k-rate' },
           { name: 'drive', defaultValue: 0.68, minValue: 0, maxValue: 1, automationRate: 'k-rate' },
@@ -1141,7 +1160,9 @@
         const pr = parameters || {};
         this.kernel.processBlock(outL, outR, {
           rpm: pr.rpm && pr.rpm[0],
+          rpmArr: pr.rpm && pr.rpm.length > 1 ? pr.rpm : null,
           throttle: pr.throttle && pr.throttle[0],
+          thrArr: pr.throttle && pr.throttle.length > 1 ? pr.throttle : null,
           cutGate: pr.cutGate && pr.cutGate[0],
           rasp: pr.rasp && pr.rasp[0],
           drive: pr.drive && pr.drive[0],

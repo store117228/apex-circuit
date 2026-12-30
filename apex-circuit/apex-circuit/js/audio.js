@@ -1960,20 +1960,25 @@
 
       if (this.dspWorkletNode && this.dspWorkletNode.parameters && typeof this.dspWorkletNode.parameters.get === 'function') {
         const pm = this.dspWorkletNode.parameters;
-        const setP = (name, val) => {
+        const setP = (name, val, tc) => {
           const ap = pm.get(name);
-          if (ap && typeof ap.setValueAtTime === 'function') ap.setValueAtTime(val, now);
+          if (!ap) return;
+          if (typeof ap.setTargetAtTime === 'function' && tc > 0) {
+            ap.setTargetAtTime(val, now, tc);
+          } else if (typeof ap.setValueAtTime === 'function') {
+            ap.setValueAtTime(val, now);
+          }
         };
-        setP('rpm', prm.rpm);
-        setP('throttle', prm.throttle);
-        setP('cutGate', prm.cutGate);
-        setP('rasp', prm.rasp);
-        setP('drive', prm.drive);
-        setP('grit', prm.grit);
-        setP('pipeRes', prm.pipeRes);
-        setP('subBody', prm.subBody);
-        setP('airRush', prm.airRush);
-        setP('idleGain', prm.idleGain);
+        setP('rpm', prm.rpm, 0.012);
+        setP('throttle', prm.throttle, 0.016);
+        setP('cutGate', prm.cutGate, 0);
+        setP('rasp', prm.rasp, 0.025);
+        setP('drive', prm.drive, 0.025);
+        setP('grit', prm.grit, 0.025);
+        setP('pipeRes', prm.pipeRes, 0.025);
+        setP('subBody', prm.subBody, 0.025);
+        setP('airRush', prm.airRush, 0.025);
+        setP('idleGain', prm.idleGain, 0.025);
       }
 
       // Dynamic 3-Band Formant Tracking: opens metallic upper band with RPM & throttle
