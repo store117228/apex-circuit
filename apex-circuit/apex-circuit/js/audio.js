@@ -1714,12 +1714,13 @@
       this._dspParams.airRush = d2.airRush;
       this._dspParams.idleGain = d2.idleGain;
 
-      // Exotic high-end airiness: raise HPF/LPF gently for V10/GT3/S2K/RX7 so tearing scream sparkles without boom
+      // Reverb passband: majestic deep concert-hall body for V10, clean airy sparkle for other exotics
       if (this.ctx && this.dspRevHp && this.dspRevLp) {
         const now = this.ctx.currentTime;
-        const isExoticAir = (p.exoticScream || 0) > 0.4;
-        this.dspRevHp.frequency.setTargetAtTime(isExoticAir ? 160 : 120, now, 0.04);
-        this.dspRevLp.frequency.setTargetAtTime(isExoticAir ? 6200 : 5200, now, 0.04);
+        const isV10 = !!p.exoticV10;
+        const isExoticAir = !isV10 && (p.exoticScream || 0) > 0.4;
+        this.dspRevHp.frequency.setTargetAtTime(isV10 ? 105 : isExoticAir ? 145 : 120, now, 0.04);
+        this.dspRevLp.frequency.setTargetAtTime(isV10 ? 4600 : isExoticAir ? 5400 : 5200, now, 0.04);
       }
 
       this._setDspConvolverSpace(d2.spaceMode);

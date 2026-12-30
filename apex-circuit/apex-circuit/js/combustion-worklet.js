@@ -327,24 +327,24 @@
       idleRpm: 920,
       redline: 8700,
       exoticV10: true,
-      exoticScream: 1.0,
-      stereoWidth: 0.28,
+      exoticScream: 0.36,
+      stereoWidth: 0.24,
       // Authentic 5.2 FSI odd-fire 54° / 90° alternating bank firing
       firingAngles: [0, 54, 144, 198, 288, 342, 432, 486, 576, 630],
       firingBanks:  [0,  1,   0,   1,   0,   1,   0,   1,   0,   1],
-      bankDelayMs:  [1.15, 1.72],
-      // Brighter titanium twin-pipe comb (clean F1-like tearing ring without hollow boxiness)
-      combMs:       [0.96, 1.92],
-      formants:     [195, 1180, 3250],
-      formantQ:     [1.7, 3.0, 2.8],
-      formantGain:  [0.88, 1.38, 1.58],
+      bankDelayMs:  [1.26, 1.94],
+      // Lush, deep titanium twin-pipe comb (majestic brassy V10 roar without thin mosquito ring)
+      combMs:       [1.34, 2.62],
+      formants:     [175, 840, 2120],
+      formantQ:     [1.7, 2.3, 2.1],
+      formantGain:  [1.32, 1.48, 0.98],
       gears:        [0, 3.13, 2.48, 1.92, 1.52, 1.23, 0.99, 0.81],
       revSpeedUp:   7400,
       revSpeedDown: 4300,
       defaults: {
-        masterVol: 1.04, rasp: 0.94, drive: 0.72, grit: 0.48,
-        pipeRes: 0.84, subBody: 0.54, airRush: 0.96, reverbWet: 0.32,
-        idleGain: 1.12, popVol: 1.12, popFreq: 0.92, shiftCut: 1.15,
+        masterVol: 1.04, rasp: 0.72, drive: 0.76, grit: 0.56,
+        pipeRes: 0.76, subBody: 0.88, airRush: 0.58, reverbWet: 0.34,
+        idleGain: 1.15, popVol: 1.16, popFreq: 0.94, shiftCut: 1.18,
         spaceMode: 'open', wallReflectAuto: false, dspGain: 0.40
       }
     },
@@ -934,10 +934,12 @@
           idleBody = (chest + warmth + collector * 0.36) * idleBoost * this.cutGate;
         }
 
-        // Standard sub body + screaming 2x harmonic
-        const subSig = (wSub * 0.55 + wHalf * 0.45) * this.subBody * (0.22 + thr * 0.32) * this.cutGate;
+        // Standard sub body + screaming 2x harmonic (toned down on V10 to avoid double-stacked 2x buzz)
+        const subSig = (wSub * 0.58 + wHalf * 0.42) * this.subBody * (0.24 + thr * 0.34) * this.cutGate;
         const hiBloom = Math.pow(rpmNorm, 1.50) * (0.28 + thr * 0.82) * this.cutGate;
-        const wScream = Math.sin(this.midHarmPhase * twoPi) * hiBloom * (0.24 + effRasp * 0.42) * (1.0 + vtec * 0.90) * g20;
+        const wScream = exoticV10
+          ? Math.sin(this.midHarmPhase * twoPi) * hiBloom * (0.10 + effRasp * 0.14) * g20
+          : Math.sin(this.midHarmPhase * twoPi) * hiBloom * (0.24 + effRasp * 0.42) * (1.0 + vtec * 0.90) * g20;
 
         // Smooth exotic upper harmonics (1.5x + 3.0x) scaled by exoticScream
         let wExotic = 0;
@@ -953,45 +955,44 @@
           ? Math.sin(this.triHarmPhase * twoPi) * vtec * (0.18 + thr * 0.42) * (0.45 + effRasp * 0.55) * this.cutGate * g30
           : 0;
 
-        // Bespoke Huracán V10 odd-fire tearing titanium howl (coupled 1.5x, 2x, 3x, 4x, 5x above ~3,800 RPM)
+        // Majestic orchestral Huracán 5.2L V10 odd-fire horn roar (thick 1.0x + singing 1.5x fifth + smooth 2.0x + delicate 3.0x; NO shrill 4x/5x mosquito buzz!)
         let wV10Tear = 0;
         let v10Soar = 0;
         if (exoticV10) {
-          v10Soar = clamp((rpmNorm - 0.34) / 0.58, 0, 1) * (0.34 + thr * 0.66) * this.cutGate;
+          v10Soar = clamp((rpmNorm - 0.22) / 0.68, 0, 1) * (0.38 + thr * 0.62) * this.cutGate;
           if (v10Soar > 0.001) {
-            const xMod = Math.sin(this.harm15Phase * twoPi) * (0.22 + effRasp * 0.24) * v10Soar;
-            const t15 = Math.sin(this.harm15Phase * twoPi) * 0.22 * g15;
-            const t20 = Math.sin(this.midHarmPhase * twoPi + xMod * 0.45) * 0.26 * g20;
-            const t30 = Math.sin(this.triHarmPhase * twoPi + xMod * 0.72) * 0.32 * g30;
-            const t40 = Math.sin(this.quadHarmPhase * twoPi + xMod * 0.58) * 0.20 * g40;
-            const t50 = Math.sin(this.quintHarmPhase * twoPi) * 0.14 * g50;
-            wV10Tear = (t15 + t20 + t30 + t40 + t50) * v10Soar * (0.55 + effRasp * 0.65);
+            const xMod = Math.sin(this.halfPhase * twoPi) * (0.08 + effRasp * 0.08) * v10Soar;
+            const t10 = Math.sin(this.subPhase * twoPi) * 0.34;
+            const t15 = Math.sin(this.harm15Phase * twoPi + xMod * 0.35) * 0.28 * g15;
+            const t20 = Math.sin(this.midHarmPhase * twoPi + xMod * 0.22) * 0.18 * g20;
+            const t30 = Math.sin(this.triHarmPhase * twoPi) * 0.075 * g30;
+            wV10Tear = (t10 + t15 + t20 + t30) * v10Soar * (0.64 + effRasp * 0.32);
           }
         }
 
         // Pulse-modulated exhaust gas turbulence & high-RPM air tearing
         const rawN = this.rand();
-        this.noiseLp += (rawN - this.noiseLp) * (0.14 + rpmNorm * 0.36 + vtec * 0.10);
+        this.noiseLp += (rawN - this.noiseLp) * (0.14 + rpmNorm * 0.32 + vtec * 0.10);
         const bpN = this.noiseLp - this.noiseHp;
         this.noiseHp += (this.noiseLp - this.noiseHp) * 0.045;
         this.pulseEnv += (Math.min(2.5, envEnergy) - this.pulseEnv) * 0.04;
-        const turbGain = this.airRush * (0.06 + thr * 0.22 + Math.pow(rpmNorm, 1.38) * 0.38) * (1.0 + vtec * 0.40);
+        const turbGain = this.airRush * (0.06 + thr * 0.22 + Math.pow(rpmNorm, 1.38) * 0.36) * (1.0 + vtec * 0.40);
         const turbulence = bpN * turbGain * (0.35 + this.pulseEnv * 0.85);
 
-        // Fine 2.2–5.5 kHz air-tearing hiss for V10 / high-scream exotics
+        // Subtle velvet exhaust rush for V10 / high-scream exotics (no shrill mosquito hiss!)
         let tearNoise = 0;
         if (exoticV10 || exoticScream > 0.35) {
           this.tearLp += (rawN - this.tearLp) * tearLpCoef;
           const tBp = this.tearLp - this.tearHp;
           this.tearHp += (this.tearLp - this.tearHp) * tearHpCoef;
           const tearAmt = exoticV10
-            ? (0.14 + v10Soar * 0.56) * this.airRush * this.cutGate
-            : Math.pow(rpmNorm, 1.45) * exoticScream * 0.20 * this.airRush * this.cutGate;
-          tearNoise = tBp * tearAmt * (0.40 + this.pulseEnv * 0.65);
+            ? (0.02 + v10Soar * 0.14) * this.airRush * this.cutGate
+            : Math.pow(rpmNorm, 1.45) * exoticScream * 0.16 * this.airRush * this.cutGate;
+          tearNoise = tBp * tearAmt * (0.40 + this.pulseEnv * 0.60);
         }
 
         // Combine core + organic idle body + harmonic scream + turbulence
-        const drySig = collector * 0.82 + idleBody + subSig + wScream + wExotic + wVtec + wV10Tear + turbulence + tearNoise;
+        const drySig = collector * 0.84 + idleBody + subSig + wScream + wExotic + wVtec + wV10Tear + turbulence + tearNoise;
 
         // Titanium thin-wall pipe standing-wave comb resonator (modulated slightly by RPM heat/pressure!)
         const heatShift = Math.round(rpmNorm * 5);
@@ -1003,10 +1004,10 @@
         if (cR2 < 0) cR2 += maxDel;
 
         const fb = Math.min(0.84, this.pipeRes * (0.56 + rpmNorm * 0.26 + thr * 0.08 + vtec * 0.04));
-        // Warm lowpass inside comb feedback keeps metallic titanium shimmer glossy instead of harsh
-        const lpShift = exoticV10 ? 0.54 : 0.45;
-        this.combLp1 += (this.combBuf1[cR1] - this.combLp1) * (lpShift + effRasp * 0.34);
-        this.combLp2 += (this.combBuf2[cR2] - this.combLp2) * ((lpShift - 0.07) + effRasp * 0.30);
+        // Warm lowpass inside comb feedback gives lush brassy titanium body without buzzing high fizz
+        const lpShift = exoticV10 ? 0.34 : 0.45;
+        this.combLp1 += (this.combBuf1[cR1] - this.combLp1) * (lpShift + effRasp * (exoticV10 ? 0.20 : 0.34));
+        this.combLp2 += (this.combBuf2[cR2] - this.combLp2) * ((lpShift - 0.06) + effRasp * (exoticV10 ? 0.18 : 0.30));
 
         const cOut1 = drySig + this.combLp1 * fb;
         const cOut2 = drySig - this.combLp2 * (fb * 0.86);
@@ -1027,7 +1028,7 @@
         this.dcX = shaped;
         this.dcY = y;
 
-        // Dual-bank stereo tearing image (wider on Huracán V10 / GT3 / RX-7) + hard safety clamp
+        // Dual-bank stereo image (grand warm bank separation on Huracán V10, minimal HF hiss fizz) + hard safety clamp
         if (monoSameBuf) {
           if (Number.isFinite(y)) {
             outL[i] = clamp(y, -1.8, 1.8);
@@ -1036,7 +1037,7 @@
             outL[i] = 0;
           }
         } else {
-          const tearStereo = exoticV10 ? (wV10Tear * 0.16 + tearNoise * 0.24) * v10Soar : tearNoise * 0.12;
+          const tearStereo = exoticV10 ? (wV10Tear * 0.06 + tearNoise * 0.05) * v10Soar : tearNoise * 0.08;
           const stereoDiff = (delA - delB) * stereoWidth + tearStereo;
           const rawL = y + stereoDiff;
           const rawR = y - stereoDiff;
