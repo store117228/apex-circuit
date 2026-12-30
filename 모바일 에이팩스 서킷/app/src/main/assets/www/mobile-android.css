@@ -89,7 +89,14 @@ html.apex-mobile .title-topbar {
   box-sizing: border-box !important;
 }
 html.apex-mobile .title-topbar .version-pill {
-  display: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  font-size: 9px !important;
+  line-height: 1.2 !important;
+  padding: 2px 6px !important;
+  letter-spacing: 0 !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
 }
 html.apex-mobile .title-topbar .title-top-left {
   gap: 4px !important;
@@ -326,6 +333,19 @@ html.apex-mobile .title-footer {
   padding: 1px 4px !important;
   font-size: 9px !important;
 }
+html.apex-mobile .title-footer-ver {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  font-size: 9.5px !important;
+  line-height: 1.25 !important;
+  color: rgba(226, 232, 240, 0.92) !important;
+  white-space: nowrap !important;
+}
+html.apex-mobile .title-footer-ver strong {
+  color: #7dd3fc !important;
+  font-weight: 800 !important;
+}
 
 /* Title Map Panel — fixed top/bottom with NO env(safe-area-inset-top/bottom) and clear of FPS badge */
 html.apex-mobile .title-map-panel {
@@ -383,11 +403,11 @@ html.apex-mobile #garage-overlay {
   gap: 4px !important;
 }
 html.apex-mobile .garage-topbar {
-  padding: 4px 8px !important;
+  padding: 4px 6px !important;
   margin-right: 112px !important; /* clean dedicated top-right slot for 60 FPS · 2316×1080 */
   width: calc(100% - 112px) !important;
   flex-wrap: nowrap !important;
-  gap: 5px !important;
+  gap: 4px !important;
   overflow-x: auto !important;
 }
 html.apex-mobile .garage-topbar .title-top-name,
@@ -396,20 +416,33 @@ html.apex-mobile .garage-topbar .brand-title {
   white-space: nowrap !important;
 }
 html.apex-mobile .garage-topbar .topbar-actions {
-  gap: 4px !important;
+  gap: 3px !important;
   flex-wrap: nowrap !important;
   align-items: center !important;
   flex-shrink: 0 !important;
 }
-html.apex-mobile .garage-topbar .version-pill,
+html.apex-mobile .garage-topbar .topbar-brand {
+  gap: 4px !important;
+  flex-shrink: 0 !important;
+}
 html.apex-mobile .garage-topbar .brand-badge {
   display: none !important;
+}
+html.apex-mobile .garage-topbar .version-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  font-size: 9px !important;
+  line-height: 1.2 !important;
+  padding: 2px 6px !important;
+  letter-spacing: 0 !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
 }
 html.apex-mobile .garage-topbar .records-link-btn,
 html.apex-mobile .garage-topbar .lowspec-quick-btn,
 html.apex-mobile .garage-topbar .options-quick-btn,
 html.apex-mobile .garage-topbar .vol-trigger-btn {
-  padding: 4px 7px !important;
+  padding: 4px 6px !important;
   font-size: 10.5px !important;
   white-space: nowrap !important;
   flex-shrink: 0 !important;

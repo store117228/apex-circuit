@@ -17,6 +17,7 @@ const CORE_FILES = [
   'js/car-fascia-assets.js',
   'js/cars-config.js',
   'js/cars.js',
+  'js/combustion-worklet.js',
   'js/engine-sound-config.js',
   'js/hud.js',
   'js/leaderboard-client.js',

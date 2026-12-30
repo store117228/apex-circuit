@@ -290,6 +290,18 @@
       /Android|iPhone|iPad|iPod/i.test((typeof navigator !== 'undefined' && navigator.userAgent) || '')
     );
 
+  // Hybrid DSP pilot (3.11v): strictly Extreme ICE cars only; EV ioniq6n excluded
+  function getDspModule() {
+    return (typeof window !== 'undefined' && window.ApexCombustionDSP) ? window.ApexCombustionDSP : null;
+  }
+
+  function isDspCarId(carId) {
+    if (!carId || carId === 'ioniq6n') return false;
+    const dsp = getDspModule();
+    if (!dsp || !Array.isArray(dsp.DSP_CAR_IDS) || !dsp.PRESETS) return false;
+    return dsp.DSP_CAR_IDS.indexOf(carId) !== -1 && !!dsp.PRESETS[carId];
+  }
+
   const SOUND_TEMPLATES = {
     i4_na: {
       fireOrder: 2.0, idleWarmth: 235, idleLope: 0.0, idleInterval: 320, distortion: 24, intakeFreq: 720, mechRatio: 7.4,
@@ -559,6 +571,49 @@
       this.bovFlutterCooldown = 0;
       this.tipInCooldown = 0;
 
+      // Hybrid Extreme ICE DSP engine state (player vehicle only; EV & remote cars stay on legacy oscillators)
+      this.dspGraphBuilt = false;
+      this.dspInitStarted = false;
+      this.dspReady = false;
+      this.dspMode = 'off'; // 'off' | 'worklet' | 'fallback'
+      this.dspPresetId = null;
+      this._dspWantActive = false;
+      this._dspActiveNow = false;
+      this.dspWorkletNode = null;
+      this.dspFallbackNode = null;
+      this.dspFallbackKernel = null;
+      this.dspIrBuffers = { open: null, underpass: null };
+      this.dspSpaceMode = 'open';
+      this.dspEngineIn = null;
+      this.dspDirectTap = null;
+      this.dspFormantFilters = [];
+      this.dspEngineMix = null;
+      this.dspDryBus = null;
+      this.dspRevSend = null;
+      this.dspConvolver = null;
+      this.dspRevHp = null;
+      this.dspRevLp = null;
+      this.dspFxBus = null;
+      this.dspFxRevSend = null;
+      this.dspComp = null;
+      this.dspOutTrim = null;
+      this.dspCutTimer = 0;
+      this._dspCutEndTime = 0;
+      this.dspCutGate = 1.0;
+      this._dspPrevGear = 0;
+      this._dspShiftCutCooldown = 0;
+      this._dspParams = {
+        rpm: 900,
+        throttle: 0,
+        cutGate: 1.0,
+        rasp: 0.5,
+        drive: 0.5,
+        grit: 0.3,
+        pipeRes: 0.5,
+        subBody: 0.5,
+        airRush: 0.3
+      };
+
       // Non-engine sample flags & telemetry
       this.skidSamplesReady = false;
       this.skidSamplesLoading = false;
@@ -584,7 +639,9 @@
         popSamplesReady: true,
         popStyle: 'na_light',
         popCount: 0,
-        lastPopAmp: 0
+        lastPopAmp: 0,
+        dspActive: false,
+        dspMode: 'off'
       };
       this.tireTelemetry = {
         slideAmt: 0,
@@ -1041,6 +1098,10 @@
 
         this.initialized = true;
         this._buildDualEngineNodes(this.activeCarDef || { id: this.activeCarId, soundType: this.soundType });
+        if (isDspCarId(this.activeCarId)) {
+          this._dspWantActive = true;
+          this._ensureDspGraph();
+        }
         this.loadSkidSamples();
         this.loadDirtSample();
       } catch (e) {
@@ -1328,6 +1389,497 @@
       }
     }
 
+    // ==================== EXTREME ICE HYBRID DSP ENGINE (3.11v) ====================
+
+    _isDspActiveNow() {
+      return !!(
+        this.dspReady &&
+        this._dspWantActive &&
+        isDspCarId(this.activeCarId) &&
+        (this.dspMode === 'worklet' || this.dspMode === 'fallback')
+      );
+    }
+
+    _ensureDspGraph() {
+      const dsp = getDspModule();
+      if (!dsp || !this.ctx || !this.exhaustGain) return false;
+      if (this.dspGraphBuilt) {
+        this._initDspSourceOnce();
+        return true;
+      }
+      const ctx = this.ctx;
+      const isMob = !!this.isMobileAudio;
+      try {
+        // Lazy lean IR buffers for mobile: build 'open' and 'underpass' only (skip 'tunnel')
+        if (typeof ctx.createConvolver === 'function' && typeof dsp.buildImpulseResponse === 'function') {
+          try {
+            this.dspIrBuffers.open = dsp.buildImpulseResponse(ctx, 'open');
+            this.dspIrBuffers.underpass = dsp.buildImpulseResponse(ctx, 'underpass');
+          } catch (irErr) {
+            this.dspIrBuffers.open = null;
+            this.dspIrBuffers.underpass = null;
+          }
+        }
+
+        // Conservative LUFS-matched output trim -> exhaustGain (keeps Android HPF & safety limiter active!)
+        // Note: preset.defaults.dspGain is already pre-calibrated (0.36-0.42) in combustion-worklet.js
+        this.dspOutTrim = ctx.createGain();
+        this.dspOutTrim.gain.value = isMob ? 0.78 : 0.90;
+        this.dspOutTrim.connect(this.exhaustGain);
+
+        this.dspComp = ctx.createDynamicsCompressor();
+        this.dspComp.threshold.value = isMob ? -11 : -10;
+        this.dspComp.knee.value = isMob ? 14 : 12;
+        this.dspComp.ratio.value = isMob ? 5.0 : 6.0;
+        this.dspComp.attack.value = 0.003;
+        this.dspComp.release.value = 0.10;
+        this.dspComp.connect(this.dspOutTrim);
+
+        // Dry bus
+        this.dspDryBus = ctx.createGain();
+        this.dspDryBus.gain.value = 0.92;
+        this.dspDryBus.connect(this.dspComp);
+
+        // Pure-code IR Convolver reverb bus (HPF 120Hz / LPF 5200Hz to prevent mud or clipping)
+        this.dspRevSend = ctx.createGain();
+        this.dspRevSend.gain.value = 0.18;
+        this.dspConvolver = null;
+        this.dspRevHp = null;
+        this.dspRevLp = null;
+        if (this.dspIrBuffers.open && typeof ctx.createConvolver === 'function') {
+          try {
+            this.dspConvolver = ctx.createConvolver();
+            this.dspConvolver.buffer = this.dspIrBuffers.open;
+            this.dspSpaceMode = 'open';
+            this.dspRevHp = ctx.createBiquadFilter();
+            this.dspRevHp.type = 'highpass';
+            this.dspRevHp.frequency.value = 120;
+            this.dspRevHp.Q.value = 0.707;
+            this.dspRevLp = ctx.createBiquadFilter();
+            this.dspRevLp.type = 'lowpass';
+            this.dspRevLp.frequency.value = 5200;
+            this.dspRevLp.Q.value = 0.707;
+            this.dspRevSend.connect(this.dspConvolver);
+            this.dspConvolver.connect(this.dspRevHp);
+            this.dspRevHp.connect(this.dspRevLp);
+            this.dspRevLp.connect(this.dspComp);
+          } catch (convErr) {
+            this.dspConvolver = null;
+          }
+        }
+
+        // Engine input -> direct tap + 3-band dynamic formant bank -> dspEngineMix -> dry + reverb
+        this.dspEngineIn = ctx.createGain();
+        this.dspEngineIn.gain.value = 1.0;
+
+        this.dspEngineMix = ctx.createGain();
+        this.dspEngineMix.gain.value = 0.0; // starts muted until DSP source ready & active car matches
+        this.dspEngineMix.connect(this.dspDryBus);
+        if (this.dspConvolver) {
+          this.dspEngineMix.connect(this.dspRevSend);
+        }
+
+        this.dspDirectTap = ctx.createGain();
+        this.dspDirectTap.gain.value = 0.38;
+        this.dspEngineIn.connect(this.dspDirectTap);
+        this.dspDirectTap.connect(this.dspEngineMix);
+
+        this.dspFormantFilters = [];
+        const initFreqs = [185, 1080, 2480];
+        const initQs = [1.8, 2.8, 2.6];
+        const initGains = [1.05, 1.35, 1.25];
+        for (let i = 0; i < 3; i++) {
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.value = initFreqs[i];
+          bp.Q.value = initQs[i];
+          const g = ctx.createGain();
+          g.gain.value = initGains[i];
+          this.dspEngineIn.connect(bp);
+          bp.connect(g);
+          g.connect(this.dspEngineMix);
+          this.dspFormantFilters.push({ bp, g });
+        }
+
+        // Dedicated FX bus for DCT shift-cut & enhanced overrun pops (extra wall reflection send)
+        this.dspFxBus = ctx.createGain();
+        this.dspFxBus.gain.value = 1.0;
+        this.dspFxBus.connect(this.dspDryBus);
+        this.dspFxRevSend = ctx.createGain();
+        this.dspFxRevSend.gain.value = 0.26;
+        if (this.dspConvolver) {
+          this.dspFxBus.connect(this.dspFxRevSend);
+          this.dspFxRevSend.connect(this.dspConvolver);
+        }
+
+        this.dspGraphBuilt = true;
+      } catch (e) {
+        this.dspGraphBuilt = false;
+        return false;
+      }
+
+      this._initDspSourceOnce();
+      return true;
+    }
+
+    _initDspSourceOnce() {
+      if (this.dspInitStarted || !this.dspGraphBuilt || !this.ctx || !this.dspEngineIn) return;
+      this.dspInitStarted = true;
+      const ctx = this.ctx;
+
+      if (ctx.audioWorklet && typeof ctx.audioWorklet.addModule === 'function' && typeof AudioWorkletNode !== 'undefined') {
+        let p;
+        try {
+          p = ctx.audioWorklet.addModule('./js/combustion-worklet.js');
+        } catch (syncErr) {
+          this._initDspFallback();
+          return;
+        }
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            if (!this.ctx || this.ctx !== ctx || !this.dspEngineIn || this.dspReady) return;
+            try {
+              const node = new AudioWorkletNode(ctx, 'apex-combustion-v10', {
+                numberOfInputs: 0,
+                numberOfOutputs: 1,
+                outputChannelCount: [2]
+              });
+              node.connect(this.dspEngineIn);
+              this.dspWorkletNode = node;
+              this.dspMode = 'worklet';
+              this.dspReady = true;
+              if (this.engineTelemetry) {
+                this.engineTelemetry.dspMode = 'worklet';
+                this.engineTelemetry.dspActive = this._isDspActiveNow();
+              }
+              if (isDspCarId(this.activeCarId)) {
+                this._applyDspPresetConfig(this.activeCarId);
+              }
+            } catch (nodeErr) {
+              this._initDspFallback();
+            }
+          }).catch(() => {
+            this._initDspFallback();
+          });
+          return;
+        }
+      }
+
+      this._initDspFallback();
+    }
+
+    _initDspFallback() {
+      if (this.dspReady || this.dspFallbackNode || !this.ctx || !this.dspEngineIn) return;
+      const dsp = getDspModule();
+      if (!dsp || typeof dsp.CombustionEngineKernel !== 'function' || typeof this.ctx.createScriptProcessor !== 'function') {
+        return;
+      }
+      try {
+        this.dspFallbackKernel = new dsp.CombustionEngineKernel(this.ctx.sampleRate);
+        const sp = this.ctx.createScriptProcessor(1024, 0, 2);
+        sp.onaudioprocess = (ev) => {
+          try {
+            const outL = ev.outputBuffer.getChannelData(0);
+            const outR = ev.outputBuffer.getChannelData(1);
+            if (!this._isDspActiveNow() || this.muted || this.exhaustMuted) {
+              outL.fill(0);
+              outR.fill(0);
+              return;
+            }
+            this.dspFallbackKernel.processBlock(outL, outR, this._dspParams);
+          } catch (procErr) {}
+        };
+        sp.connect(this.dspEngineIn);
+        this.dspFallbackNode = sp;
+        this.dspMode = 'fallback';
+        this.dspReady = true;
+        if (this.engineTelemetry) {
+          this.engineTelemetry.dspMode = 'fallback';
+          this.engineTelemetry.dspActive = this._isDspActiveNow();
+        }
+        if (isDspCarId(this.activeCarId)) {
+          this._applyDspPresetConfig(this.activeCarId);
+        }
+      } catch (e) {
+        this.dspMode = 'off';
+        this.dspReady = false;
+      }
+    }
+
+    _applyDspPresetConfig(carId) {
+      const dsp = getDspModule();
+      if (!dsp || !dsp.PRESETS || !isDspCarId(carId)) return;
+      const p = dsp.PRESETS[carId];
+      if (!p) return;
+      this.dspPresetId = carId;
+      const cfg = {
+        cycleDeg: p.cycleDeg,
+        redline: p.redline,
+        firingAngles: p.firingAngles,
+        firingBanks: p.firingBanks,
+        bankDelayMs: p.bankDelayMs,
+        combMs: p.combMs
+      };
+      if (this.dspWorkletNode && this.dspWorkletNode.port && typeof this.dspWorkletNode.port.postMessage === 'function') {
+        try { this.dspWorkletNode.port.postMessage({ type: 'config', cfg }); } catch (e) {}
+      }
+      if (this.dspFallbackKernel && typeof this.dspFallbackKernel.configure === 'function') {
+        try { this.dspFallbackKernel.configure(cfg); } catch (e) {}
+      }
+      const defs = p.defaults || {};
+      this._dspParams.rasp = typeof defs.rasp === 'number' ? defs.rasp : 0.5;
+      this._dspParams.drive = typeof defs.drive === 'number' ? defs.drive : 0.5;
+      this._dspParams.grit = typeof defs.grit === 'number' ? defs.grit : 0.3;
+      this._dspParams.pipeRes = typeof defs.pipeRes === 'number' ? defs.pipeRes : 0.5;
+      this._dspParams.subBody = typeof defs.subBody === 'number' ? defs.subBody : 0.5;
+      this._dspParams.airRush = typeof defs.airRush === 'number' ? defs.airRush : 0.3;
+
+      if (this.dspFormantFilters.length === 3 && this.ctx && Array.isArray(p.formants)) {
+        const now = this.ctx.currentTime;
+        const qs = Array.isArray(p.formantQ) ? p.formantQ : [1.8, 2.8, 2.6];
+        const gs = Array.isArray(p.formantGain) ? p.formantGain : [1.0, 1.2, 1.1];
+        for (let i = 0; i < 3; i++) {
+          this.dspFormantFilters[i].bp.frequency.setTargetAtTime(p.formants[i] || 500, now, 0.03);
+          this.dspFormantFilters[i].bp.Q.setTargetAtTime(qs[i] || 2.0, now, 0.03);
+          this.dspFormantFilters[i].g.gain.setTargetAtTime(gs[i] || 1.0, now, 0.03);
+        }
+      }
+    }
+
+    triggerDspShiftCut(intensity) {
+      if (!this._isDspActiveNow() || !this.ctx || !this.dspFxBus || this.muted || this.exhaustMuted) return;
+      if (this.ctx.state !== 'running') return;
+      const dsp = getDspModule();
+      const p = dsp && dsp.PRESETS && dsp.PRESETS[this.activeCarId];
+      const defs = (p && p.defaults) || {};
+      const cutAmt = typeof defs.shiftCut === 'number' ? defs.shiftCut : 0.9;
+      if (cutAmt <= 0.02) return;
+
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      if (now < this._dspShiftCutCooldown) return;
+      this._dspShiftCutCooldown = now + 0.12;
+
+      const mobScale = this.isMobileAudio ? 0.56 : 0.72;
+      const amp = Math.min(1.1, (intensity || 0.9) * cutAmt) * mobScale;
+
+      // Crisp 44ms DCT ignition-cut gate pulse
+      this.dspCutTimer = 0.044;
+      this._dspCutEndTime = now + 0.044;
+      this.dspCutGate = 0.06;
+      this._dspParams.cutGate = 0.06;
+
+      if (this.dspWorkletNode && this.dspWorkletNode.parameters && typeof this.dspWorkletNode.parameters.get === 'function') {
+        const cutParam = this.dspWorkletNode.parameters.get('cutGate');
+        if (cutParam && typeof cutParam.setValueAtTime === 'function') {
+          cutParam.setValueAtTime(0.06, now);
+          cutParam.setValueAtTime(1.0, now + 0.044);
+        }
+      }
+
+      try {
+        // 1. Hollow chest-punch exhaust pressure dump
+        const body = ctx.createOscillator();
+        body.type = 'triangle';
+        body.frequency.setValueAtTime(118 + amp * 26, now);
+        body.frequency.exponentialRampToValueAtTime(38, now + 0.075);
+        const bGain = ctx.createGain();
+        bGain.gain.setValueAtTime(0.001, now);
+        bGain.gain.linearRampToValueAtTime(Math.max(0.002, 0.54 * amp), now + 0.004);
+        bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.088);
+        body.connect(bGain);
+        bGain.connect(this.dspFxBus);
+        autoDisconnect(body, [bGain]);
+        body.start(now);
+        body.stop(now + 0.095);
+
+        // 2. Titanium metallic bark snap
+        const noiseBuf = this.whiteNoiseBuf || this.noiseBuf;
+        if (noiseBuf) {
+          const src = ctx.createBufferSource();
+          src.buffer = noiseBuf;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime(1350 + (this._dspParams.rasp || 0.5) * 950, now);
+          bp.frequency.exponentialRampToValueAtTime(420, now + 0.075);
+          bp.Q.value = 1.9;
+          const nGain = ctx.createGain();
+          nGain.gain.setValueAtTime(0.001, now);
+          nGain.gain.linearRampToValueAtTime(Math.max(0.002, 0.68 * amp), now + 0.003);
+          nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.082);
+          src.connect(bp);
+          bp.connect(nGain);
+          nGain.connect(this.dspFxBus);
+          autoDisconnect(src, [bp, nGain]);
+          src.start(now, Math.random() * 1.4, 0.095);
+        }
+      } catch (e) {}
+    }
+
+    _triggerDspPopLayer(amp, isBurble, t0) {
+      if (!this.ctx || !this.dspFxBus || this.muted || this.exhaustMuted) return;
+      const ctx = this.ctx;
+      const isBang = !isBurble;
+      const mobScale = this.isMobileAudio ? 0.58 : 0.72;
+      const scaledAmp = Math.min(1.2, (amp || 0.85) * mobScale);
+      const rasp = this._dspParams.rasp || 0.5;
+
+      // 1. Deeper exhaust pipe backpressure sub thump
+      const thump = ctx.createOscillator();
+      thump.type = 'sine';
+      const fStart = (isBang ? 155 : 190) + Math.random() * 45;
+      thump.frequency.setValueAtTime(fStart, t0);
+      thump.frequency.exponentialRampToValueAtTime(isBang ? 32 : 48, t0 + (isBang ? 0.10 : 0.055));
+      const tGain = ctx.createGain();
+      tGain.gain.setValueAtTime(0.001, t0);
+      tGain.gain.linearRampToValueAtTime(Math.max(0.002, scaledAmp * (isBang ? 0.66 : 0.32)), t0 + 0.0025);
+      tGain.gain.exponentialRampToValueAtTime(0.001, t0 + (isBang ? 0.115 : 0.062));
+      thump.connect(tGain);
+      tGain.connect(this.dspFxBus);
+      autoDisconnect(thump, [tGain]);
+      thump.start(t0);
+      thump.stop(t0 + (isBang ? 0.125 : 0.07));
+
+      // 2. Sharp titanium unburned-fuel crackle/bang burst
+      const noiseBuf = this.whiteNoiseBuf || this.noiseBuf;
+      if (noiseBuf) {
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        const crackHz = (isBang ? 1450 : 2100) + Math.random() * 900 + rasp * 600;
+        bp.frequency.setValueAtTime(crackHz, t0);
+        bp.frequency.exponentialRampToValueAtTime(isBang ? 380 : 720, t0 + (isBang ? 0.085 : 0.038));
+        bp.Q.value = isBang ? 1.35 : 2.4;
+        const cGain = ctx.createGain();
+        cGain.gain.setValueAtTime(0.001, t0);
+        cGain.gain.linearRampToValueAtTime(Math.max(0.002, scaledAmp * (isBang ? 0.86 : 0.50)), t0 + 0.0018);
+        cGain.gain.exponentialRampToValueAtTime(0.001, t0 + (isBang ? 0.095 : 0.044));
+        src.connect(bp);
+        bp.connect(cGain);
+        cGain.connect(this.dspFxBus);
+        autoDisconnect(src, [bp, cGain]);
+        src.start(t0, Math.random() * 1.4, isBang ? 0.11 : 0.055);
+      }
+    }
+
+    _updateDsp(carPhys, def, effRpm, rpmRatio, effThrottle, isShifting, now, audioDt) {
+      const dsp = getDspModule();
+      const p = dsp && dsp.PRESETS && dsp.PRESETS[this.activeCarId];
+      if (!p) return;
+
+      if (this.dspPresetId !== this.activeCarId) {
+        this._applyDspPresetConfig(this.activeCarId);
+      }
+
+      // Forward upshift detection -> DCT 44ms ignition-cut punch
+      const curGear = typeof carPhys.gear === 'number' ? carPhys.gear : 0;
+      const speedKmhNow = typeof carPhys.getSpeedKmh === 'function' ? carPhys.getSpeedKmh() : 0;
+      if (this._dspPrevGear >= 1 && curGear > this._dspPrevGear && speedKmhNow > 2 && !carPhys.garageRevving && rpmRatio > 0.40) {
+        this.triggerDspShiftCut(0.75 + rpmRatio * 0.35);
+      }
+      this._dspPrevGear = curGear;
+
+      // Update ignition-cut gate (exact 44ms duration via wall clock, plus fuel-cut / launch / TCS bounce)
+      if (this.dspCutTimer > 0) {
+        this.dspCutTimer = Math.max(0, this.dspCutTimer - audioDt);
+      }
+      let cutGate = (now < this._dspCutEndTime || this.dspCutTimer > 0) ? 0.06 : 1.0;
+      if (carPhys.fuelCutActive && carPhys.fuelCutPulse) {
+        cutGate = Math.min(cutGate, 0.08);
+      } else if (carPhys.launchControlArmed && carPhys.launchPulse) {
+        cutGate = Math.min(cutGate, 0.14);
+      } else if (carPhys.tcsActive && effThrottle > 0.20 && !isShifting) {
+        const tcsWave = Math.sin(carPhys.tcsPhase || 0);
+        const tcsDrop = 1.0 - Math.min(0.32, (carPhys.tcsIntensity || 0) * 0.30) * (tcsWave > 0.05 ? 1.0 : 0.18);
+        cutGate = Math.min(cutGate, tcsDrop);
+      }
+      this.dspCutGate = cutGate;
+
+      // Map physics RPM into preset's RPM envelope
+      const idleRpm = p.idleRpm || def.idleRpm || 850;
+      const redline = p.redline || def.redline || 8000;
+      const dspRpm = Math.max(idleRpm * 0.85, Math.min(redline * 1.02, idleRpm + rpmRatio * (redline - idleRpm)));
+      const rpmNorm = Math.max(0, Math.min(1, (dspRpm - idleRpm) / Math.max(1000, redline - idleRpm)));
+
+      const defs = p.defaults || {};
+      const prm = this._dspParams;
+      prm.rpm = dspRpm;
+      prm.throttle = effThrottle;
+      prm.cutGate = cutGate;
+      prm.rasp = typeof defs.rasp === 'number' ? defs.rasp : 0.5;
+      prm.drive = typeof defs.drive === 'number' ? defs.drive : 0.5;
+      prm.grit = typeof defs.grit === 'number' ? defs.grit : 0.3;
+      prm.pipeRes = typeof defs.pipeRes === 'number' ? defs.pipeRes : 0.5;
+      prm.subBody = typeof defs.subBody === 'number' ? defs.subBody : 0.5;
+      prm.airRush = typeof defs.airRush === 'number' ? defs.airRush : 0.3;
+
+      if (this.dspWorkletNode && this.dspWorkletNode.parameters && typeof this.dspWorkletNode.parameters.get === 'function') {
+        const pm = this.dspWorkletNode.parameters;
+        const setP = (name, val) => {
+          const ap = pm.get(name);
+          if (ap && typeof ap.setValueAtTime === 'function') ap.setValueAtTime(val, now);
+        };
+        setP('rpm', prm.rpm);
+        setP('throttle', prm.throttle);
+        setP('cutGate', prm.cutGate);
+        setP('rasp', prm.rasp);
+        setP('drive', prm.drive);
+        setP('grit', prm.grit);
+        setP('pipeRes', prm.pipeRes);
+        setP('subBody', prm.subBody);
+        setP('airRush', prm.airRush);
+      }
+
+      // Dynamic 3-Band Formant Tracking: opens metallic upper exhaust band with RPM & throttle
+      if (this.dspFormantFilters.length === 3 && Array.isArray(p.formants)) {
+        const fGain = Array.isArray(p.formantGain) ? p.formantGain : [1.0, 1.2, 1.1];
+        const openScale = 0.86 + rpmNorm * 0.34 + effThrottle * 0.14;
+        this.dspFormantFilters[0].bp.frequency.setTargetAtTime(p.formants[0] * (0.92 + rpmNorm * 0.22), now, 0.025);
+        this.dspFormantFilters[1].bp.frequency.setTargetAtTime(p.formants[1] * openScale, now, 0.025);
+        this.dspFormantFilters[2].bp.frequency.setTargetAtTime(p.formants[2] * (0.88 + rpmNorm * 0.36 + prm.rasp * 0.16), now, 0.025);
+        this.dspFormantFilters[2].g.gain.setTargetAtTime(
+          fGain[2] * (0.55 + Math.pow(rpmNorm, 1.3) * 0.85 + prm.rasp * 0.55),
+          now,
+          0.03
+        );
+      }
+
+      // Conservative LUFS-balanced DSP mix gain
+      const presetGain = typeof defs.dspGain === 'number' && isFinite(defs.dspGain)
+        ? Math.max(0.15, Math.min(1.0, defs.dspGain))
+        : 0.58;
+      if (this.dspEngineMix) {
+        this.dspEngineMix.gain.setTargetAtTime(presetGain, now, 0.025);
+      }
+
+      // Dynamic wall-proximity IR reflection send (open default 0.16-0.24 -> gently up to ~0.38 near tight walls <14m)
+      const baseWet = Math.max(0.16, Math.min(0.24, typeof defs.reverbWet === 'number' ? defs.reverbWet : 0.18));
+      const wallDist = carPhys.trackInfo && typeof carPhys.trackInfo.wallDist === 'number' && isFinite(carPhys.trackInfo.wallDist)
+        ? carPhys.trackInfo.wallDist
+        : 25;
+      let targetWet = baseWet;
+      if (wallDist < 14) {
+        const prox = Math.max(0, Math.min(1, (14 - wallDist) / 10));
+        targetWet = baseWet + prox * (0.38 - baseWet);
+      }
+      if (this.dspConvolver && this.dspIrBuffers.underpass && this.dspIrBuffers.open) {
+        if (this.dspSpaceMode === 'open' && wallDist < 6.0) {
+          this.dspConvolver.buffer = this.dspIrBuffers.underpass;
+          this.dspSpaceMode = 'underpass';
+        } else if (this.dspSpaceMode === 'underpass' && wallDist > 8.5) {
+          this.dspConvolver.buffer = this.dspIrBuffers.open;
+          this.dspSpaceMode = 'open';
+        }
+      }
+      if (this.dspRevSend) {
+        this.dspRevSend.gain.setTargetAtTime(targetWet, now, 0.08);
+      }
+      if (this.dspFxRevSend) {
+        this.dspFxRevSend.gain.setTargetAtTime(Math.min(0.55, targetWet * 1.45), now, 0.08);
+      }
+    }
+
     loadSkidSamples() {
       if (this.skidSamplesLoading || this.skidSamplesReady || !this.ctx) return;
       this.skidSamplesLoading = true;
@@ -1509,6 +2061,12 @@
       const punch = 1.42 * style.gain;
       const amp = Math.max(0.25, Math.min(1.45, intensity || 0.9));
 
+      // Hybrid DSP pilot: use lab's deeper backpressure sub thump + titanium crackle on DSP FX/reverb bus
+      if (this._isDspActiveNow() && this.dspFxBus) {
+        this._triggerDspPopLayer(amp, isBurble, t);
+        return;
+      }
+
       // 1. Mid Exhaust Bang
       const src1 = this.ctx.createBufferSource();
       src1.buffer = this.whiteNoiseBuf;
@@ -1575,6 +2133,11 @@
 
       this.engineTelemetry.popCount = (this.engineTelemetry.popCount || 0) + 1;
       this.engineTelemetry.lastPopAmp = amp;
+
+      // Crisp 44ms DCT shift-cut pulse when shifting on DSP-powered Extreme ICE cars
+      if (kind === 'shift' && this._isDspActiveNow()) {
+        this.triggerDspShiftCut(amp);
+      }
 
       this._triggerDualCrackle(amp, false, 0, carPhys);
 
@@ -1835,17 +2398,52 @@
 
     setCarProfile(carDef) {
       if (!carDef) return;
+      const prevCarId = this.activeCarId;
       this.activeCarDef = carDef;
       this.activeCarId = carDef.id || 'mx5';
       this.soundType = carDef.soundType || 'i4_na';
       this.dualProfile = resolveDualProfile(carDef);
       this.popcornStyle = (this.dualProfile.rev && this.dualProfile.rev.popcornStyle) || carDef.popcornStyle || 'turbo_crackle';
+
+      const wantDsp = isDspCarId(this.activeCarId);
+      const carChanged = prevCarId !== this.activeCarId;
+      if (carChanged) {
+        this._dspPrevGear = 0;
+        this.dspCutTimer = 0;
+        this._dspCutEndTime = 0;
+        this.dspCutGate = 1.0;
+        this._dspParams.cutGate = 1.0;
+      }
+      this._dspWantActive = wantDsp;
+
+      if (this.initialized && this.dualBuiltCarId !== this.activeCarId) {
+        this._buildDualEngineNodes(carDef);
+      }
+
+      if (this.initialized && this.ctx) {
+        const now = this.ctx.currentTime;
+        if (wantDsp) {
+          this._ensureDspGraph();
+          if (this.dspReady && (carChanged || this.dspPresetId !== this.activeCarId)) {
+            this._applyDspPresetConfig(this.activeCarId);
+          }
+        } else {
+          // Non-DSP car (ioniq6n EV, standard/performance): smoothly mute DSP & restore legacy mix immediately
+          if (this.dspEngineMix) {
+            this.dspEngineMix.gain.setTargetAtTime(0.0, now, 0.02);
+          }
+          const mix = (this.dualProfile && this.dualProfile.rev && this.dualProfile.rev.mix) || { core: 0.85, exhaust: 0.9 };
+          if (this.revBusCore) this.revBusCore.gain.setTargetAtTime(mix.core ?? 0.85, now, 0.02);
+          if (this.revBusExhaust) this.revBusExhaust.gain.setTargetAtTime(mix.exhaust ?? 0.9, now, 0.02);
+        }
+      }
+
+      this._dspActiveNow = this._isDspActiveNow();
       if (this.engineTelemetry) {
         this.engineTelemetry.soundType = this.soundType;
         this.engineTelemetry.popStyle = this.popcornStyle;
-      }
-      if (this.initialized && this.dualBuiltCarId !== this.activeCarId) {
-        this._buildDualEngineNodes(carDef);
+        this.engineTelemetry.dspActive = this._dspActiveNow;
+        this.engineTelemetry.dspMode = this.dspMode;
       }
     }
 
@@ -1949,6 +2547,13 @@
       const now = this.ctx.currentTime;
       this.prevAudioThrottle = 0;
       this.dualBoost = 0;
+      this.dspCutTimer = 0;
+      this._dspCutEndTime = 0;
+      this.dspCutGate = 1.0;
+      this._dspParams.cutGate = 1.0;
+      this._dspPrevGear = 0;
+      this._dspActiveNow = false;
+      if (this.dspEngineMix) this.dspEngineMix.gain.setTargetAtTime(0.0, now, 0.04);
       if (this.dualEngMaster) this.dualEngMaster.gain.setTargetAtTime(0.0001, now, 0.06);
       if (this.idleXfadeGain) this.idleXfadeGain.gain.setTargetAtTime(0.0, now, 0.05);
       if (this.revXfadeGain) this.revXfadeGain.gain.setTargetAtTime(0.0, now, 0.05);
@@ -1972,6 +2577,8 @@
       this.engineTelemetry.realVol = 0;
       this.engineTelemetry.offLoadVol = 0;
       this.engineTelemetry.idleVol = 0;
+      this.engineTelemetry.dspActive = false;
+      this.engineTelemetry.dspMode = this.dspMode;
       this.tireTelemetry.slideAmt = 0;
       this.tireTelemetry.speedGate = 0;
       this.tireTelemetry.scrubVol = 0;
@@ -2099,8 +2706,25 @@
       const idleGain = Math.cos(xfT * Math.PI * 0.5);
       const revGain = Math.sin(xfT * Math.PI * 0.5);
       const pTc = this.isMobileAudio ? 0.042 : 0.025;
-      this.idleXfadeGain.gain.setTargetAtTime(idleGain, now, this.isMobileAudio ? 0.036 : 0.02);
-      this.revXfadeGain.gain.setTargetAtTime(revGain, now, this.isMobileAudio ? 0.036 : 0.02);
+
+      // Hybrid Extreme ICE DSP routing: mute legacy combustion core only when DSP is actively running
+      const dspActive = this._isDspActiveNow();
+      this._dspActiveNow = dspActive;
+      const revMix = (prof && prof.rev && prof.rev.mix) || { core: 0.85, exhaust: 0.9 };
+      if (dspActive) {
+        this.idleXfadeGain.gain.setTargetAtTime(0.0, now, pTc);
+        this.revXfadeGain.gain.setTargetAtTime(revGain, now, this.isMobileAudio ? 0.036 : 0.02);
+        if (this.revBusCore) this.revBusCore.gain.setTargetAtTime(0.0, now, pTc);
+        if (this.revBusExhaust) this.revBusExhaust.gain.setTargetAtTime(0.0, now, pTc);
+        this._updateDsp(carPhys, def, effRpm, rpmRatio, effThrottle, isShifting, now, audioDt);
+      } else {
+        this.idleXfadeGain.gain.setTargetAtTime(idleGain, now, this.isMobileAudio ? 0.036 : 0.02);
+        this.revXfadeGain.gain.setTargetAtTime(revGain, now, this.isMobileAudio ? 0.036 : 0.02);
+        if (this.revBusCore) this.revBusCore.gain.setTargetAtTime(revMix.core ?? 0.85, now, pTc);
+        if (this.revBusExhaust) this.revBusExhaust.gain.setTargetAtTime(revMix.exhaust ?? 0.9, now, pTc);
+        if (this.dspEngineMix) this.dspEngineMix.gain.setTargetAtTime(0.0, now, 0.025);
+        this._dspPrevGear = typeof carPhys.gear === 'number' ? carPhys.gear : 0;
+      }
 
       // 2. [ENGINE A: IDLE DEDICATED DSP]
       const idlePitchMult = Math.pow(2, (prof.idle.pitchSemis || 0) / 12);
@@ -2281,6 +2905,8 @@
       this.engineTelemetry.realRate = revPitchMult;
       this.engineTelemetry.realLpHz = revCutoff;
       this.engineTelemetry.popStyle = this.popcornStyle;
+      this.engineTelemetry.dspActive = dspActive;
+      this.engineTelemetry.dspMode = this.dspMode;
 
       // Weight-, Compound-, Speed-Energy-, Load- & Surface-Aware Tire Friction Synthesis
       const speedKmh = carPhys.getSpeedKmh();
