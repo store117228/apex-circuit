@@ -544,6 +544,9 @@
       this.fuelCutActive = false;
       this.fuelCutPulse = false;
       this.fuelCutPhase = 0;
+      this.deepDriftGearHold = false;
+      this.deepDriftExitTimer = 0;
+      this.deepDriftPopCooldown = 0;
       this.manualDownshiftGrace = 0;
       this.launchControlArmed = false;
       this.launchPhase = 0;
@@ -875,6 +878,9 @@
       this.fuelCutActive = false;
       this.fuelCutPulse = false;
       this.fuelCutPhase = 0;
+      this.deepDriftGearHold = false;
+      this.deepDriftExitTimer = 0;
+      this.deepDriftPopCooldown = 0;
       this.manualDownshiftGrace = 0;
       this.launchControlArmed = false;
       this.launchPhase = 0;
@@ -1955,6 +1961,32 @@
         finalDriveRatio
       );
 
+      // Deep-drift lowest-gear hold hysteresis (enter >=21.5°, exit <16.5° for 0.20s or lift-off/low-speed)
+      const prevSlipDegGear = Math.abs(this.slipAngleDeg || 0);
+      if (this.deepDriftGearHold) {
+        if (this.gear <= 0 || this.throttle < 0.14 || speed < 4.5 || car.induction === 'electric') {
+          this.deepDriftGearHold = false;
+          this.deepDriftExitTimer = 0;
+        } else if (prevSlipDegGear < 16.5) {
+          this.deepDriftExitTimer += dt;
+          if (this.deepDriftExitTimer >= 0.20) {
+            this.deepDriftGearHold = false;
+            this.deepDriftExitTimer = 0;
+          }
+        } else {
+          this.deepDriftExitTimer = 0;
+        }
+      } else if (
+        this.gear > 0 &&
+        speed > 5.0 &&
+        this.throttle > 0.25 &&
+        prevSlipDegGear >= 21.5 &&
+        car.induction !== 'electric'
+      ) {
+        this.deepDriftGearHold = true;
+        this.deepDriftExitTimer = 0;
+      }
+
       // BMW Steptronic temporary manual override (M·AT) & smart AT shift scheduler
       if (!this.manualGear && this.gear > 0 && this.shiftTimer <= 0 && isRaceActive) {
         if (this.autoOverrideTimer > 0) {
@@ -2009,7 +2041,35 @@
             }
           }
 
-          if (driftActive && this.throttle > 0.12 && bestDriftGear < this.gear && this.rpm < car.redline * 0.78) {
+          if (this.deepDriftGearHold) {
+            const curVDrift = Math.max(0, this.vLong);
+            let lowestMatchGear = this.gear;
+            if (curVDrift > 1.2) {
+              let found = 0;
+              for (let gIdx = 1; gIdx <= maxGear; gIdx++) {
+                const proj = this.getWheelRpmForGear(gIdx, curVDrift, finalDriveRatio);
+                if (proj <= car.redline * 1.03) {
+                  found = gIdx;
+                  break;
+                }
+              }
+              if (found === 0) {
+                for (let gIdx = 1; gIdx <= maxGear; gIdx++) {
+                  const proj = this.getWheelRpmForGear(gIdx, curVDrift, finalDriveRatio);
+                  if (proj <= car.redline * 1.08) {
+                    found = gIdx;
+                    break;
+                  }
+                }
+              }
+              if (found > 0) lowestMatchGear = found;
+            }
+            if (lowestMatchGear < this.gear) {
+              this.requestShift(lowestMatchGear, false);
+            } else if (lowestMatchGear > this.gear && curGearWheelRpm > car.redline * 1.06) {
+              this.requestShift(lowestMatchGear, false);
+            }
+          } else if (driftActive && this.throttle > 0.12 && bestDriftGear < this.gear && this.rpm < car.redline * 0.78) {
             this.requestShift(bestDriftGear, false);
           } else if (
             this.gear > 1 &&
@@ -2300,12 +2360,26 @@
         clamp(targetLongSpin, 0, 1.0),
         clamp(dt * (targetLongSpin > this.longWheelspin ? 24 : 9.5), 0, 1)
       );
+      this.deepDriftPopCooldown = Math.max(0, (this.deepDriftPopCooldown || 0) - dt);
       const isOverRedline =
         this.gear > 0 &&
         this.shiftTimer <= 0 &&
         (curGearWheelRpm >= car.redline * 0.985 || this.rpm >= car.redline * 0.988);
+      const isDeepDriftLimiter = this.deepDriftGearHold && this.throttle > 0.35 && isOverRedline;
       this.fuelCutActive = isOverRedline;
-      if (isOverRedline) {
+      if (isDeepDriftLimiter) {
+        this.fuelCutPhase += dt * 78;
+        this.fuelCutPulse = Math.sin(this.fuelCutPhase) > -0.15;
+        this.rpm = this.fuelCutPulse ? car.redline * 0.948 : car.redline * 0.996;
+        // Retain strong average peak torque (~84%) fighting mid/high-angle drift drag
+        fDrive *= this.fuelCutPulse ? 0.72 : 0.96;
+        if (this.deepDriftPopCooldown <= 0) {
+          this.emitPop(0.92 * (car.popcornIntensity || 0.90), 'limiter');
+          const nextCd = car.popcornStyle === 'rotary_gunshot' ? 0.105 : 0.085;
+          this.deepDriftPopCooldown = nextCd;
+          this.revBounceCooldown = Math.max(this.revBounceCooldown || 0, nextCd);
+        }
+      } else if (isOverRedline) {
         this.fuelCutPhase += dt * 92;
         this.fuelCutPulse = Math.sin(this.fuelCutPhase) > -0.15;
         this.rpm = this.fuelCutPulse ? car.redline * 0.968 : car.redline * 0.996;
@@ -2321,7 +2395,7 @@
       if (!this.launchControlArmed && Math.abs(this.vLong) > 0.5 && this.shiftTimer <= 0) {
         let coastFrac = clamp(1 - this.throttle * 1.55, 0, 1);
         let overRevScale = 1.0;
-        if (this.fuelCutActive && curGearWheelRpm > car.redline) {
+        if (this.fuelCutActive && curGearWheelRpm > car.redline && !isDeepDriftLimiter) {
           coastFrac = Math.max(coastFrac, 0.35);
           overRevScale = 1 + clamp((curGearWheelRpm - car.redline) / (car.redline * 0.2), 0, 0.28);
         }
@@ -3086,17 +3160,30 @@
       scrubCoeff *= driftScrubRelief;
       frontDragCoeff *= driftScrubRelief;
       const fFrontSteerDrag = -Math.abs(fyF * Math.sin(this.steerAngle)) * frontDragCoeff;
-      // Hellcat mid-to-high drift angle drag (+~20% real deceleration past narrowEndDeg vs 3.9v; low-slip untouched)
+      // Gentle mid-to-high drift angle deceleration across ALL cars (low-slip <=18° straight/grip untouched)
+      const globalMidHiDrift =
+        absSlipDeg > 18.0 && speed > 4
+          ? clamp((absSlipDeg - 18.0) / 20, 0, 1)
+          : 0;
+      const spdDriftDragGate = clamp((speedKmh - 20) / 50, 0.25, 1.0);
+      const fGlobalDriftDrag =
+        globalMidHiDrift > 0
+          ? -Math.sign(this.vLong) * effMass * g * (0.10 * globalMidHiDrift) * spdDriftDragGate
+          : 0;
+      // Keep Hellcat's extra delta modest (~0.20g total combined with globalMidHiDrift, avoiding 3.8v bog-down)
       const hellcatMidHi =
         car.id === 'hellcat' && absSlipDeg > narrowEndDeg && speed > 4
           ? clamp((absSlipDeg - narrowEndDeg) / 18, 0, 1)
           : 0;
       const fHellcatDriftDrag =
         hellcatMidHi > 0
-          ? -Math.sign(this.vLong) * effMass * g * (0.18 * hellcatMidHi) * clamp((speedKmh - 20) / 50, 0.25, 1.0)
+          ? -Math.sign(this.vLong) * effMass * g * (0.10 * hellcatMidHi) * spdDriftDragGate
           : 0;
       const fScrub =
-        (-Math.abs(fLatTotal * Math.sin(carSlipRad)) * scrubCoeff + fFrontSteerDrag) * lerp(1.0, 1.20, hellcatMidHi) +
+        (-Math.abs(fLatTotal * Math.sin(carSlipRad)) * scrubCoeff + fFrontSteerDrag) *
+          lerp(1.0, 1.15, globalMidHiDrift) *
+          lerp(1.0, 1.05, hellcatMidHi) +
+        fGlobalDriftDrag +
         fHellcatDriftDrag;
 
       // Power-proportional forward-drive assist during sustained powered drifts (attenuated to 0 during counter/recovery)

@@ -337,6 +337,7 @@
       popVol: num(d2.popVol, typeof pd.popVol === 'number' ? pd.popVol : 0.9, 0.0, 1.45),
       popFreq: num(d2.popFreq, typeof pd.popFreq === 'number' ? pd.popFreq : 0.9, 0.0, 1.45),
       shiftCut: num(d2.shiftCut, typeof pd.shiftCut === 'number' ? pd.shiftCut : 0.95, 0.0, 1.35),
+      idleGain: num(d2.idleGain, typeof pd.idleGain === 'number' ? pd.idleGain : 1.05, 0.0, 1.5),
       spaceMode,
       wallReflectAuto,
       dspGain: num(d2.dspGain, typeof pd.dspGain === 'number' ? pd.dspGain : 0.40, 0.12, 0.85)
@@ -645,6 +646,7 @@
       this.dspCutGate = 1.0;
       this._dspPrevGear = 0;
       this._dspShiftCutCooldown = 0;
+      this._lastFuelCutPulse = false;
       this._dspParams = {
         rpm: 900,
         throttle: 0,
@@ -654,7 +656,8 @@
         grit: 0.3,
         pipeRes: 0.5,
         subBody: 0.5,
-        airRush: 0.3
+        airRush: 0.3,
+        idleGain: 1.05
       };
 
       // Non-engine sample flags & telemetry
@@ -1691,7 +1694,10 @@
         bankDelayMs: p.bankDelayMs,
         combMs: p.combMs,
         evMode: !!p.evMode,
-        vtecRpm: p.vtecRpm || 0
+        vtecRpm: p.vtecRpm || 0,
+        stereoWidth: typeof p.stereoWidth === 'number' ? p.stereoWidth : 0.14,
+        exoticScream: typeof p.exoticScream === 'number' ? p.exoticScream : 0,
+        exoticV10: !!p.exoticV10
       };
       if (this.dspWorkletNode && this.dspWorkletNode.port && typeof this.dspWorkletNode.port.postMessage === 'function') {
         try { this.dspWorkletNode.port.postMessage({ type: 'config', cfg }); } catch (e) {}
@@ -1706,6 +1712,15 @@
       this._dspParams.pipeRes = d2.pipeRes;
       this._dspParams.subBody = d2.subBody;
       this._dspParams.airRush = d2.airRush;
+      this._dspParams.idleGain = d2.idleGain;
+
+      // Exotic high-end airiness: raise HPF/LPF gently for V10/GT3/S2K/RX7 so tearing scream sparkles without boom
+      if (this.ctx && this.dspRevHp && this.dspRevLp) {
+        const now = this.ctx.currentTime;
+        const isExoticAir = (p.exoticScream || 0) > 0.4;
+        this.dspRevHp.frequency.setTargetAtTime(isExoticAir ? 160 : 120, now, 0.04);
+        this.dspRevLp.frequency.setTargetAtTime(isExoticAir ? 6200 : 5200, now, 0.04);
+      }
 
       this._setDspConvolverSpace(d2.spaceMode);
       if (this.engineTelemetry) {
@@ -1902,19 +1917,23 @@
       }
       this._dspPrevGear = curGear;
 
-      // Update ignition-cut gate (exact 44ms duration via wall clock, plus fuel-cut / launch / TCS bounce)
+      // Update ignition-cut gate (exact 44ms shift-cut via wall clock, plus ICE-only rhythmic 방방방 fuel-cut / launch / TCS bounce)
       if (this.dspCutTimer > 0) {
         this.dspCutTimer = Math.max(0, this.dspCutTimer - audioDt);
       }
       let cutGate = (now < this._dspCutEndTime || this.dspCutTimer > 0) ? 0.06 : 1.0;
-      if (carPhys.fuelCutActive && carPhys.fuelCutPulse) {
-        cutGate = Math.min(cutGate, 0.08);
-      } else if (carPhys.launchControlArmed && carPhys.launchPulse) {
-        cutGate = Math.min(cutGate, 0.14);
-      } else if (carPhys.tcsActive && effThrottle > 0.20 && !isShifting) {
-        const tcsWave = Math.sin(carPhys.tcsPhase || 0);
-        const tcsDrop = 1.0 - Math.min(0.32, (carPhys.tcsIntensity || 0) * 0.30) * (tcsWave > 0.05 ? 1.0 : 0.18);
-        cutGate = Math.min(cutGate, tcsDrop);
+      if (!isEv && carPhys.fuelCutActive) {
+        this._lastFuelCutPulse = !!carPhys.fuelCutPulse;
+        cutGate = Math.min(cutGate, carPhys.fuelCutPulse ? 0.08 : 1.0);
+      } else {
+        this._lastFuelCutPulse = false;
+        if (!isEv && carPhys.launchControlArmed && carPhys.launchPulse) {
+          cutGate = Math.min(cutGate, 0.14);
+        } else if (!isEv && carPhys.tcsActive && effThrottle > 0.20 && !isShifting) {
+          const tcsWave = Math.sin(carPhys.tcsPhase || 0);
+          const tcsDrop = 1.0 - Math.min(0.32, (carPhys.tcsIntensity || 0) * 0.30) * (tcsWave > 0.05 ? 1.0 : 0.18);
+          cutGate = Math.min(cutGate, tcsDrop);
+        }
       }
       this.dspCutGate = cutGate;
 
@@ -1936,6 +1955,7 @@
       prm.pipeRes = d2.pipeRes;
       prm.subBody = d2.subBody;
       prm.airRush = d2.airRush;
+      prm.idleGain = d2.idleGain;
 
       if (this.dspWorkletNode && this.dspWorkletNode.parameters && typeof this.dspWorkletNode.parameters.get === 'function') {
         const pm = this.dspWorkletNode.parameters;
@@ -1952,6 +1972,7 @@
         setP('pipeRes', prm.pipeRes);
         setP('subBody', prm.subBody);
         setP('airRush', prm.airRush);
+        setP('idleGain', prm.idleGain);
       }
 
       // Dynamic 3-Band Formant Tracking: opens metallic upper band with RPM & throttle
@@ -2822,6 +2843,24 @@
       // On Android/mobile, throttle continuous AudioParam scheduling to ~30Hz to prevent audio thread xruns/crackles
       if (this.isMobileAudio) {
         if (this._lastMobileParamTime && now - this._lastMobileParamTime < 0.032) {
+          // Fast-path ICE fuel-cut rev-limiter edge so 방방방 cuts stay razor sharp even at 30Hz mobile param rate
+          if (this._dspActiveNow && carPhys.fuelCutActive) {
+            const dspFast = getDspModule();
+            const pFast = dspFast && dspFast.PRESETS && dspFast.PRESETS[this.activeCarId];
+            if (!(pFast && pFast.evMode)) {
+              const pulseNow = !!carPhys.fuelCutPulse;
+              if (pulseNow !== this._lastFuelCutPulse) {
+                this._lastFuelCutPulse = pulseNow;
+                const cutVal = (now < this._dspCutEndTime) ? 0.06 : (pulseNow ? 0.08 : 1.0);
+                this.dspCutGate = cutVal;
+                this._dspParams.cutGate = cutVal;
+                if (this.dspWorkletNode && this.dspWorkletNode.parameters && typeof this.dspWorkletNode.parameters.get === 'function') {
+                  const cp = this.dspWorkletNode.parameters.get('cutGate');
+                  if (cp && typeof cp.setValueAtTime === 'function') cp.setValueAtTime(cutVal, now);
+                }
+              }
+            }
+          }
           return;
         }
         this._lastMobileParamTime = now;

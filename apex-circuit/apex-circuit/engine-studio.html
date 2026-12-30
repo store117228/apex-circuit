@@ -652,7 +652,7 @@
   <!-- CLEAN HEADER -->
   <header class="topbar">
     <div class="top-left">
-      <div class="brand">🛠️ APEX 스튜디오 <span data-build-ver="4.0v" title="현재 빌드 버전 (KST 업데이트 일시)" style="font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.45);color:#7dd3fc;margin-left:4px;white-space:nowrap;">4.0v · 26.12.31 01:14</span></div>
+      <div class="brand">🛠️ APEX 스튜디오 <span data-build-ver="4.1v" title="현재 빌드 버전 (KST 업데이트 일시)" style="font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.45);color:#7dd3fc;margin-left:4px;white-space:nowrap;">4.1v · 26.12.31 01:47</span></div>
       <div class="mode-tabs">
         <button class="mode-tab active vehicle" id="tabVehicle">🚗 차량 · 기어비</button>
         <button class="mode-tab design" id="tabDesign">🎨 차량 디자인</button>
@@ -1818,9 +1818,13 @@
                   <div class="snd2-s-top"><span class="snd2-s-lbl">🔫 후적음 빈도 (Crackle)</span><span class="snd2-s-val" data-dsp-v="popFreq">95%</span></div>
                   <input type="range" data-dsp-k="popFreq" min="0.00" max="1.40" step="0.05" value="0.95">
                 </div>
-                <div class="snd2-s-card" style="grid-column: span 1;">
+                <div class="snd2-s-card">
                   <div class="snd2-s-top"><span class="snd2-s-lbl">⚡ 변속 컷 타격감 (BRAP)</span><span class="snd2-s-val" data-dsp-v="shiftCut">95%</span></div>
                   <input type="range" data-dsp-k="shiftCut" min="0.00" max="1.30" step="0.05" value="0.95">
+                </div>
+                <div class="snd2-s-card">
+                  <div class="snd2-s-top"><span class="snd2-s-lbl">🟢 아이들링 볼륨 (Idle)</span><span class="snd2-s-val" data-dsp-v="idleGain">105%</span></div>
+                  <input type="range" data-dsp-k="idleGain" min="0.00" max="1.50" step="0.02" value="1.05">
                 </div>
               </div>
             </div>
@@ -2288,13 +2292,14 @@
     popVol: [0.00, 1.40],
     popFreq: [0.00, 1.40],
     shiftCut: [0.00, 1.30],
+    idleGain: [0.00, 1.50],
     dspGain: [0.10, 0.85]
   };
   const DSP2_SPACES = ['open', 'underpass', 'tunnel'];
   const DSP2_FALLBACK_DEFAULTS = {
     masterVol: 0.95, rasp: 0.74, drive: 0.70, grit: 0.58,
     pipeRes: 0.64, subBody: 0.72, airRush: 0.62, reverbWet: 0.24,
-    popVol: 0.95, popFreq: 0.85, shiftCut: 0.95,
+    popVol: 0.95, popFreq: 0.85, shiftCut: 0.95, idleGain: 1.05,
     spaceMode: 'open', wallReflectAuto: false, dspGain: 0.38
   };
 
@@ -2310,6 +2315,7 @@
       base.subBody = 0.95;
       base.pipeRes = 0.80;
       base.shiftCut = 0.95;
+      base.idleGain = 0.95;
     }
     return presetDefs ? Object.assign(base, presetDefs) : base;
   }
@@ -4440,6 +4446,9 @@
         redline,
         evMode: isEv,
         vtecRpm: Number(p.vtecRpm || (id === 's2k' ? 6000 : 0)),
+        exoticV10: !!p.exoticV10,
+        exoticScream: Number.isFinite(p.exoticScream) ? p.exoticScream : (id === 'huracan' ? 1.0 : 0),
+        stereoWidth: Number.isFinite(p.stereoWidth) ? p.stereoWidth : (id === 'huracan' ? 0.28 : 0.14),
         firingAngles: Array.isArray(p.firingAngles) && p.firingAngles.length ? p.firingAngles : [0, 180, 360, 540],
         firingBanks: Array.isArray(p.firingBanks) && p.firingBanks.length ? p.firingBanks : [0, 0, 1, 1],
         bankDelayMs: Array.isArray(p.bankDelayMs) && p.bankDelayMs.length >= 2 ? p.bankDelayMs : [1.05, 1.48],
@@ -4595,7 +4604,8 @@
             grit: this.params.grit,
             pipeRes: this.params.pipeRes,
             subBody: this.params.subBody,
-            airRush: this.params.airRush
+            airRush: this.params.airRush,
+            idleGain: this.params.idleGain
           });
         };
         sp.connect(this.engineIn);
@@ -4649,13 +4659,22 @@
         bankDelayMs: p.bankDelayMs,
         combMs: p.combMs,
         evMode: !!p.evMode,
-        vtecRpm: p.vtecRpm || 0
+        vtecRpm: p.vtecRpm || 0,
+        exoticV10: !!p.exoticV10,
+        exoticScream: Number.isFinite(p.exoticScream) ? p.exoticScream : 0,
+        stereoWidth: Number.isFinite(p.stereoWidth) ? p.stereoWidth : 0.14
       };
       if (this.workletNode) {
         try { this.workletNode.port.postMessage({ type: 'config', cfg }); } catch (e) {}
       }
       if (this.fallbackKernel) {
         try { this.fallbackKernel.configure(cfg); } catch (e) {}
+      }
+      if (this.revHp && this.revLp && this.ctx) {
+        const now = this.ctx.currentTime;
+        const airy = (p.exoticScream || 0) > 0.4;
+        this.revHp.frequency.setTargetAtTime(airy ? 160 : 115, now, 0.04);
+        this.revLp.frequency.setTargetAtTime(airy ? 6200 : 5400, now, 0.04);
       }
       if (this.formantFilters.length === 3 && this.ctx) {
         const now = this.ctx.currentTime;
@@ -5003,11 +5022,17 @@
           this.rpm -= p.revSpeedDown * (this.gear === 0 ? 1.0 : 0.62) * (0.45 + 0.55 * (this.rpm / Math.max(1000, p.redline))) * dt;
         }
         if (this.rpm >= p.redline) {
-          this.limiterPhase += dt * 15.5;
-          const cutOn = Math.sin(this.limiterPhase * Math.PI * 2) > 0.05;
-          this.cutGate = cutOn ? 0.05 : 1.0;
-          this.rpm = p.redline - (cutOn ? (p.evMode ? 320 : 185) : 35);
-          if (!p.evMode && cutOn && Math.random() < dt * 14) this.triggerExhaustPop(false, 0);
+          if (p.evMode) {
+            this.cutGate = 1.0;
+            this.rpm = p.redline - 40;
+          } else {
+            const prevCutOn = this.cutGate < 0.5;
+            this.limiterPhase += dt * 16.5;
+            const cutOn = Math.sin(this.limiterPhase * Math.PI * 2) > -0.05;
+            this.cutGate = cutOn ? 0.08 : 1.0;
+            this.rpm = p.redline - (cutOn ? 185 : 30);
+            if (cutOn && !prevCutOn && this.params.popFreq > 0.05) this.triggerExhaustPop(false, 0);
+          }
         }
         if (this.rpm < p.idleRpm) {
           this.rpm = p.evMode ? p.idleRpm : (p.idleRpm + Math.sin(this.ctx.currentTime * 11) * (16 + this.params.grit * 24));
@@ -5048,6 +5073,7 @@
         setP('pipeRes', this.params.pipeRes);
         setP('subBody', this.params.subBody);
         setP('airRush', this.params.airRush);
+        setP('idleGain', this.params.idleGain);
       }
 
       if (this.formantFilters.length === 3) {
