@@ -3086,7 +3086,18 @@
       scrubCoeff *= driftScrubRelief;
       frontDragCoeff *= driftScrubRelief;
       const fFrontSteerDrag = -Math.abs(fyF * Math.sin(this.steerAngle)) * frontDragCoeff;
-      const fScrub = -Math.abs(fLatTotal * Math.sin(carSlipRad)) * scrubCoeff + fFrontSteerDrag;
+      // Hellcat mid-to-high drift angle drag (+~20% real deceleration past narrowEndDeg vs 3.9v; low-slip untouched)
+      const hellcatMidHi =
+        car.id === 'hellcat' && absSlipDeg > narrowEndDeg && speed > 4
+          ? clamp((absSlipDeg - narrowEndDeg) / 18, 0, 1)
+          : 0;
+      const fHellcatDriftDrag =
+        hellcatMidHi > 0
+          ? -Math.sign(this.vLong) * effMass * g * (0.18 * hellcatMidHi) * clamp((speedKmh - 20) / 50, 0.25, 1.0)
+          : 0;
+      const fScrub =
+        (-Math.abs(fLatTotal * Math.sin(carSlipRad)) * scrubCoeff + fFrontSteerDrag) * lerp(1.0, 1.20, hellcatMidHi) +
+        fHellcatDriftDrag;
 
       // Power-proportional forward-drive assist during sustained powered drifts (attenuated to 0 during counter/recovery)
       let fDriftDriveAssist = 0;
