@@ -9288,106 +9288,40 @@ button.tsc-track:hover {
   box-shadow: 0 0 14px rgba(34, 211, 238, 0.42), 0 4px 12px rgba(0, 0, 0, 0.35);
 }
 
-#hud-slipstream-badge {
-  position: fixed;
-  top: 276px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 43;
-  min-width: 148px;
-  padding: 7px 16px;
-  border-radius: 999px;
+#hud-slipstream-badge,
+.rm-uni-status.draft {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-size: 13.5px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  line-height: 1.15;
-  color: #f0fdfa;
-  background: rgba(6, 20, 34, 0.90);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1.5px solid rgba(34, 211, 238, 0.92);
-  box-shadow:
-    0 0 18px rgba(34, 211, 238, 0.52),
-    0 0 36px rgba(6, 182, 212, 0.24),
-    0 8px 22px rgba(0, 0, 0, 0.48),
-    inset 0 1px 0 rgba(255, 255, 255, 0.28);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.72), 0 0 10px rgba(34, 211, 238, 0.55);
-  overflow: hidden;
-  pointer-events: none;
-  isolation: isolate;
-  animation: apexDraftPulse 0.9s ease-in-out infinite alternate;
-}
-
-#hud-slipstream-badge::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  width: calc(var(--draft-pct, 0) * 1%);
-  background: linear-gradient(90deg, rgba(8, 145, 178, 0.62) 0%, rgba(6, 182, 212, 0.78) 65%, rgba(103, 232, 249, 0.88) 100%);
-  box-shadow: 0 0 14px rgba(34, 211, 238, 0.65);
-  z-index: -1;
-  transition: width 0.1s linear;
-}
-
-#hud-slipstream-badge::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  background: linear-gradient(90deg, #22d3ee 0%, #a5f3fc 100%);
-  transform-origin: left center;
-  transform: scaleX(calc(var(--draft-pct, 0) / 100));
-  box-shadow: 0 0 10px #22d3ee;
-  z-index: 1;
-  transition: transform 0.1s linear;
-}
-
-#hud-slipstream-badge .draft-icon {
-  font-size: 14px;
+  gap: 3px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
   line-height: 1;
-  filter: drop-shadow(0 0 6px rgba(103, 232, 249, 0.8));
-}
-
-#hud-slipstream-badge .draft-label {
-  color: #ffffff;
+  padding: 2px 5px;
+  border-radius: 4px;
+  color: rgba(186, 230, 253, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  background: linear-gradient(
+    90deg,
+    rgba(56, 189, 248, 0.16) 0%,
+    rgba(56, 189, 248, 0.16) calc(var(--draft-pct, 0) * 1%),
+    rgba(56, 189, 248, 0.04) calc(var(--draft-pct, 0) * 1%),
+    rgba(56, 189, 248, 0.04) 100%
+  );
+  pointer-events: none;
+  opacity: 0.82;
 }
 
 #hud-slipstream-badge .draft-pct {
-  color: #fde047;
-  font-size: 13px;
-  font-weight: 900;
+  color: rgba(125, 211, 252, 0.78);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-  min-width: 34px;
-  text-align: right;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 8px rgba(250, 204, 21, 0.45);
+  font-weight: 800;
 }
 
 #hud-slipstream-badge.hidden {
   display: none !important;
-}
-
-@keyframes apexDraftPulse {
-  from {
-    box-shadow:
-      0 0 14px rgba(34, 211, 238, 0.42),
-      0 0 28px rgba(6, 182, 212, 0.18),
-      0 8px 22px rgba(0, 0, 0, 0.48),
-      inset 0 1px 0 rgba(255, 255, 255, 0.24);
-  }
-  to {
-    box-shadow:
-      0 0 22px rgba(34, 211, 238, 0.72),
-      0 0 42px rgba(56, 189, 248, 0.34),
-      0 8px 22px rgba(0, 0, 0, 0.48),
-      inset 0 1px 0 rgba(255, 255, 255, 0.36);
-  }
 }
 
 .hud-status-pill.wet {

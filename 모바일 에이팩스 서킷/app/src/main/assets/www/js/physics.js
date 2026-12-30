@@ -1562,15 +1562,22 @@
       const rateLo = stCfg.uniformRateLow !== undefined ? stCfg.uniformRateLow : 8.6;
       const rateHi = stCfg.uniformRateHigh !== undefined ? stCfg.uniformRateHigh : 6.0;
       const unwindReturnRate = stCfg.unwindReturnRate !== undefined ? stCfg.unwindReturnRate : 18.0;
-      const baseSteerSpeed = lerp(rateLo, rateHi, hiSpdSteer) * agilityFactor;
+      const straightDriftSluggish =
+        car.concept === 'straight'
+          ? Math.max(clamp((prevAbsSlip - 6.0) / 14.0, 0, 1), clamp(this.handbrakeBlend * 0.55, 0, 0.55))
+          : 0;
+      const straightSteerScale = lerp(1.0, 0.54, straightDriftSluggish);
+      const effUnwindRate = lerp(unwindReturnRate, unwindReturnRate * 0.45, straightDriftSluggish);
+      const baseSteerSpeed = lerp(rateLo, rateHi, hiSpdSteer) * agilityFactor * straightSteerScale;
       // Weighty turn-in preserved, while drift unwinding & neutral steering release return crisply to 0 deg!
+      // Straight-line cars feel intentionally heavier/sluggish on drift entry and recovery.
       const isUnwindSteer =
         Math.abs(targetSteer) < Math.abs(this.steerAngle) - 0.005 || targetSteer * this.steerAngle < 0;
       const steerSpeed =
         inDriftOrSettle && isUnwindSteer
-          ? Math.max(baseSteerSpeed, unwindReturnRate)
+          ? Math.max(baseSteerSpeed, effUnwindRate)
           : Math.abs(rawSteer) < 0.08 && Math.abs(targetSteer) < 0.01
-            ? Math.max(baseSteerSpeed, 11.5)
+            ? Math.max(baseSteerSpeed, lerp(11.5, 6.2, straightDriftSluggish))
             : baseSteerSpeed;
       this.steerAngle = clamp(
         lerp(this.steerAngle, targetSteer, clamp(dt * steerSpeed, 0, 1)),
@@ -2826,11 +2833,12 @@
       const effRecoverySkill = Math.max(driftSkill, 0.48);
       // Only oppose deepening oversteer during recovery; never damp an active smooth unwind toward 0 deg
       if (recoveryIntent > 0.08 && !isUnwinding) {
-        const recScale = clamp((absSlipDeg - 8.5) / 20.0, 0, 1) * recoveryIntent * rt.cgOpt.recoveryRateMult;
+        const straightRecScale = car.concept === 'straight' ? 0.72 : 1.0;
+        const recScale = clamp((absSlipDeg - 8.5) / 20.0, 0, 1) * recoveryIntent * rt.cgOpt.recoveryRateMult * straightRecScale;
         const recDampBoost = lerp(1.0, 1.25, effRecoverySkill);
         yawTorque +=
           -slipDirSmooth * recScale * effMass * 3.2 -
-          this.yawRate * recoveryIntent * rt.cgOpt.recoveryRateMult * 1450 * recDampBoost;
+          this.yawRate * recoveryIntent * rt.cgOpt.recoveryRateMult * 1450 * recDampBoost * straightRecScale;
       }
 
       const spinCeilingDeg = (isRWD ? 42 : 35) + driftSkill * 4;
@@ -3070,25 +3078,15 @@
           frontDragCoeff = lerp(0.095, 0.15, t);
         }
       }
-      if (this.throttle > 0.35 && absSlipDeg > 13 && car.concept !== 'straight') {
+      if (this.throttle > 0.35 && absSlipDeg > 13) {
         scrubCoeff *= lerp(1.0, 0.62, clamp((this.throttle - 0.35) / 0.65, 0, 1));
       }
       const tireScrubScale = lerp(1.0, tires.driftScrubMult !== undefined ? tires.driftScrubMult : 1.0, tireDriftZone);
       const driftScrubRelief = lerp(1.0, 0.62, driftSkill) * tireScrubScale * (dtCfg.driftScrubScale !== undefined ? dtCfg.driftScrubScale : 1.0);
       scrubCoeff *= driftScrubRelief;
       frontDragCoeff *= driftScrubRelief;
-      // Straight-line cars bog down heavily in mid-to-high drift angles (>10 deg); low-slip straight driving untouched
-      let fStraightDriftScrub = 0;
-      if (car.concept === 'straight' && absSlipDeg > 10 && speed > 4) {
-        const midHighFrac = clamp((absSlipDeg - 10) / 26, 0, 1);
-        const scrubRamp = Math.pow(midHighFrac, 0.85);
-        scrubCoeff *= lerp(1.0, 3.6, midHighFrac);
-        frontDragCoeff *= lerp(1.0, 2.6, midHighFrac);
-        const spdGate = clamp((speedKmh - 20) / 60, 0.25, 1.0);
-        fStraightDriftScrub = -Math.sign(this.vLong) * effMass * g * (1.05 * scrubRamp) * spdGate;
-      }
       const fFrontSteerDrag = -Math.abs(fyF * Math.sin(this.steerAngle)) * frontDragCoeff;
-      const fScrub = -Math.abs(fLatTotal * Math.sin(carSlipRad)) * scrubCoeff + fFrontSteerDrag + fStraightDriftScrub;
+      const fScrub = -Math.abs(fLatTotal * Math.sin(carSlipRad)) * scrubCoeff + fFrontSteerDrag;
 
       // Power-proportional forward-drive assist during sustained powered drifts (attenuated to 0 during counter/recovery)
       let fDriftDriveAssist = 0;
@@ -3098,7 +3096,6 @@
         1
       );
       if (
-        car.concept !== 'straight' &&
         recoverAssistGate > 0.05 &&
         fDrive > 0 &&
         absSlipDeg > 9.5 &&

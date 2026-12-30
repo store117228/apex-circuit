@@ -31,7 +31,7 @@
         <div class="title-top-left">
           <span class="brand-badge">SIMCADE</span>
           <span class="title-top-name">APEX CIRCUIT</span>
-          <span class="version-pill" data-build-ver="3.8v" title="현재 빌드 버전 (KST 업데이트 일시)">3.8v · 26.12.31 00:04</span>
+          <span class="version-pill" data-build-ver="3.9v" title="현재 빌드 버전 (KST 업데이트 일시)">3.9v · 26.12.31 00:28</span>
         </div>
         <div class="title-top-right">
           <button type="button" id="title-driver-pill" class="driver-pill-btn" data-open-nickname title="드라이버 닉네임 변경">👤 <span data-driver-nick>DRIVER</span></button>
@@ -54,7 +54,7 @@
         <section class="title-hero">
           <div class="title-eyebrow">
             <span class="eyebrow-dot"></span>
-            <span data-build-eyebrow="3.8v">BUILD 3.8v · 26.12.31 00:04 · V14 DRIFT ENGINE · 3D SHOWROOM GARAGE</span>
+            <span data-build-eyebrow="3.9v">BUILD 3.9v · 26.12.31 00:28 · V14 DRIFT ENGINE · 3D SHOWROOM GARAGE</span>
           </div>
           <h1 class="title-logo">APEX CIRCUIT</h1>
           <div class="title-logo-bar"></div>
@@ -190,7 +190,7 @@
 
       <!-- Bottom Lobby Footer -->
       <footer class="title-footer">
-        <div class="title-footer-ver">APEX CIRCUIT <strong data-build-ver="3.8v">3.8v · 26.12.31 00:04</strong> · WebGL 3D Simcade Engine</div>
+        <div class="title-footer-ver">APEX CIRCUIT <strong data-build-ver="3.9v">3.9v · 26.12.31 00:28</strong> · WebGL 3D Simcade Engine</div>
         <div class="title-footer-keys">
           <span><kbd>W/S</kbd> 가감속</span>
           <span><kbd>A/D</kbd> 조향</span>
@@ -211,7 +211,7 @@
         <button id="return-title-btn" type="button" class="hud-icon-btn topbar-home-btn" title="타이틀 로비로 이동">메인</button>
         <span class="brand-badge">SIMCADE</span>
         <h1 class="brand-title">APEX CIRCUIT</h1>
-        <span class="version-pill compact" data-build-ver="3.8v" title="현재 빌드 버전 (KST 업데이트 일시)">3.8v · 26.12.31 00:04</span>
+        <span class="version-pill compact" data-build-ver="3.9v" title="현재 빌드 버전 (KST 업데이트 일시)">3.9v · 26.12.31 00:28</span>
       </div>
 
       <div class="topbar-actions">
@@ -486,13 +486,6 @@
       <span id="hud-hydro-badge" class="hud-status-pill hydro hidden">HYDRO</span>
     </div>
 
-    <!-- SLIPSTREAM / DRAFT BADGE (stacked cleanly below #ghost-banner) -->
-    <div id="hud-slipstream-badge" class="hud-status-pill draft hidden" aria-live="off" style="--draft-pct: 0;">
-      <span class="draft-icon" aria-hidden="true">💨</span>
-      <span class="draft-label">DRAFT</span>
-      <span id="hud-slipstream-pct" class="draft-pct">0%</span>
-    </div>
-
     <!-- PHASE 3: MULTIPLAYER PING QUALITY BADGE -->
     <div id="hud-mp-ping-badge" class="hud-mp-ping hidden" aria-live="off">
       <span class="ping-dot"></span>
@@ -540,6 +533,7 @@
         <span id="hud-uni-rank" class="rm-uni-rank">1</span>
         <span id="hud-uni-car" class="rm-uni-car">GT-R R35</span>
         <span id="hud-uni-mode-badge" class="rm-uni-status">GRIP</span>
+        <span id="hud-slipstream-badge" class="rm-uni-status draft hidden" aria-live="off" style="--draft-pct: 0;">DRAFT <span id="hud-slipstream-pct" class="draft-pct">0%</span></span>
         <span id="hud-uni-prog" class="rm-uni-prog">0%</span>
       </div>
 
