@@ -2186,7 +2186,10 @@
 
       // Longitudinal force & pulsing fuel-cut rev-limiter
       let fDrive = this.launchControlArmed ? 0 : driveTorque / WHEEL_RADIUS;
-      if (isRWD && this.handbrakeBlend > 0.15 && speed <= 2.5) fDrive *= clamp(1 - this.handbrakeBlend * 1.15, 0, 1);
+      // RWD handbrake locks the driven rear axle: cut reverse drive at all speeds (and low-speed forward drive)
+      if (isRWD && this.handbrakeBlend > 0.01 && (this.gear === -1 || fDrive < 0 || speed <= 2.5)) {
+        fDrive *= clamp(1 - this.handbrakeBlend * 1.25, 0, 1);
+      }
       if (fDrive > 0 && (this.airborne || curNormalLoad < 0.96)) {
         fDrive *= clamp(gripLoadScale, 0.02, 1.0);
       }
@@ -2546,9 +2549,9 @@
             : 1.0;
       const hiSpdFrontGate = clamp((speedKmh - 65) / 115, 0, 1);
       const cornerHiSpdGrip =
-        car.concept === 'corner' ? 1.0 + 0.05 * clamp((speedKmh - 75) / 115, 0, 1) : 1.0;
+        car.concept === 'corner' ? 1.0 + 0.025 * clamp((speedKmh - 75) / 115, 0, 1) : 1.0;
       const hiSpdFrontBite =
-        1.0 + hiSpdFrontGate * (car.concept === 'corner' ? 0.06 : car.concept === 'straight' ? 0.04 : 0.05);
+        1.0 + hiSpdFrontGate * (car.concept === 'corner' ? 0.02 : car.concept === 'straight' ? 0.04 : 0.05);
       let frontPeak =
         baseCornerG *
         (frontLoad * 2.0) *
@@ -2759,13 +2762,16 @@
       rearPeak *= tireDriftGripMult;
 
       // Reduce high-speed front washout when steering past slipPeakRad so cars carve tighter instead of plowing
+      // Corner-concept cars run slightly more natural front push at the limit so they don't feel like zero-understeer rails
+      const frontRetTarget = car.concept === 'corner' ? 0.90 : 0.94;
+      const frontPeakBoost = car.concept === 'corner' ? 0.10 : 0.18;
       const frontHiSpdRet = lerp(
         tires.slideRetention,
-        Math.max(tires.slideRetention, 0.94),
+        Math.max(tires.slideRetention, frontRetTarget),
         hiSpdFrontGate * (1 - this.handbrakeBlend * 0.5)
       );
       const frontSlipPeakRad =
-        slipPeakRad * (0.95 + (1 - suspNorm) * 0.12) * (1.0 + hiSpdFrontGate * 0.18);
+        slipPeakRad * (0.95 + (1 - suspNorm) * 0.12) * (1.0 + hiSpdFrontGate * frontPeakBoost);
       const fyF_g = tireCurve(
         alphaF,
         frontPeak,
@@ -3064,15 +3070,25 @@
           frontDragCoeff = lerp(0.095, 0.15, t);
         }
       }
-      if (this.throttle > 0.35 && absSlipDeg > 13) {
+      if (this.throttle > 0.35 && absSlipDeg > 13 && car.concept !== 'straight') {
         scrubCoeff *= lerp(1.0, 0.62, clamp((this.throttle - 0.35) / 0.65, 0, 1));
       }
       const tireScrubScale = lerp(1.0, tires.driftScrubMult !== undefined ? tires.driftScrubMult : 1.0, tireDriftZone);
       const driftScrubRelief = lerp(1.0, 0.62, driftSkill) * tireScrubScale * (dtCfg.driftScrubScale !== undefined ? dtCfg.driftScrubScale : 1.0);
       scrubCoeff *= driftScrubRelief;
       frontDragCoeff *= driftScrubRelief;
+      // Straight-line cars bog down heavily in mid-to-high drift angles (>10 deg); low-slip straight driving untouched
+      let fStraightDriftScrub = 0;
+      if (car.concept === 'straight' && absSlipDeg > 10 && speed > 4) {
+        const midHighFrac = clamp((absSlipDeg - 10) / 26, 0, 1);
+        const scrubRamp = Math.pow(midHighFrac, 0.85);
+        scrubCoeff *= lerp(1.0, 3.6, midHighFrac);
+        frontDragCoeff *= lerp(1.0, 2.6, midHighFrac);
+        const spdGate = clamp((speedKmh - 20) / 60, 0.25, 1.0);
+        fStraightDriftScrub = -Math.sign(this.vLong) * effMass * g * (1.05 * scrubRamp) * spdGate;
+      }
       const fFrontSteerDrag = -Math.abs(fyF * Math.sin(this.steerAngle)) * frontDragCoeff;
-      const fScrub = -Math.abs(fLatTotal * Math.sin(carSlipRad)) * scrubCoeff + fFrontSteerDrag;
+      const fScrub = -Math.abs(fLatTotal * Math.sin(carSlipRad)) * scrubCoeff + fFrontSteerDrag + fStraightDriftScrub;
 
       // Power-proportional forward-drive assist during sustained powered drifts (attenuated to 0 during counter/recovery)
       let fDriftDriveAssist = 0;
@@ -3082,6 +3098,7 @@
         1
       );
       if (
+        car.concept !== 'straight' &&
         recoverAssistGate > 0.05 &&
         fDrive > 0 &&
         absSlipDeg > 9.5 &&

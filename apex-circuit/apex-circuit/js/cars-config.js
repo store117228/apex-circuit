@@ -7,19 +7,19 @@
   const ApexGP = (window.ApexGP = window.ApexGP || {});
   const LIVE_CARS_KEY = 'apex_circuit_live_cars_v1';
   const GEAR_SCHEMA_VER = 2; // v23+: real-world 5~8 speed gearboxes & 5.00..2.50 final drive scale
-  const SPEC_SCHEMA_VER = 5; // v3.5: GT3 corner grip/aero boost + MX-5 / IONIQ 6 N / Exige class balance
+  const SPEC_SCHEMA_VER = 6; // v3.8: GT3 / MX-5 / Exige corner-class balance & slight understeer trim
   const DEFAULT_GEAR_RATIOS = [0, 3.35, 2.24, 1.62, 1.24, 0.98, 0.80];
 
   const FILE_CAR_SPECS = {
     "mx5":  {
                 "mass":  1020,
-                "baseHP":  205,
-                "baseTorqueNm":  220,
+                "baseHP":  195,
+                "baseTorqueNm":  210,
                 "redline":  7800,
                 "idleRpm":  850,
-                "baseFrontGrip":  1.06,
-                "baseRearGrip":  1.03,
-                "baseTurnIn":  1.14,
+                "baseFrontGrip":  1.04,
+                "baseRearGrip":  1.02,
+                "baseTurnIn":  1.12,
                 "baseAero":  0.94,
                 "baseDriftBias":  42,
                 "baseSuspension":  64,
@@ -39,7 +39,7 @@
                                    1.05
                                ],
                 "gearSchemaVer":  2,
-                "specSchemaVer":  5,
+                "specSchemaVer":  6,
                 "defaultColor":  "#c81e2b",
                 "colorName":  "소울 레드 크리스탈",
                 "style":  {
@@ -608,19 +608,19 @@
             },
     "exige":  {
                   "mass":  1140,
-                  "baseHP":  375,
-                  "baseTorqueNm":  410,
+                  "baseHP":  360,
+                  "baseTorqueNm":  395,
                   "redline":  7800,
                   "idleRpm":  950,
-                  "baseFrontGrip":  1.1,
-                  "baseRearGrip":  1.08,
-                  "baseTurnIn":  1.17,
+                  "baseFrontGrip":  1.08,
+                  "baseRearGrip":  1.06,
+                  "baseTurnIn":  1.15,
                   "baseAero":  1.06,
                   "baseDriftBias":  32,
                   "baseSuspension":  72,
                   "baseBrakeBalance":  56,
                   "baseFinalDrive":  44,
-                  "baseAeroDownforce":  64,
+                  "baseAeroDownforce":  60,
                   "drivetrain":  "MR",
                   "induction":  "supercharger",
                   "gearCount":  6,
@@ -634,7 +634,7 @@
                                      0.72
                                  ],
                   "gearSchemaVer":  2,
-                  "specSchemaVer":  5,
+                  "specSchemaVer":  6,
                   "defaultColor":  "#047857",
                   "colorName":  "브리티시 레이싱 그린",
                   "style":  {
@@ -1008,19 +1008,19 @@
             },
     "gt3":  {
                 "mass":  1380,
-                "baseHP":  595,
-                "baseTorqueNm":  515,
+                "baseHP":  550,
+                "baseTorqueNm":  490,
                 "redline":  9000,
                 "idleRpm":  1050,
-                "baseFrontGrip":  1.26,
-                "baseRearGrip":  1.24,
-                "baseTurnIn":  1.25,
-                "baseAero":  1.32,
+                "baseFrontGrip":  1.19,
+                "baseRearGrip":  1.18,
+                "baseTurnIn":  1.2,
+                "baseAero":  1.24,
                 "baseDriftBias":  30,
                 "baseSuspension":  74,
                 "baseBrakeBalance":  57,
                 "baseFinalDrive":  32,
-                "baseAeroDownforce":  84,
+                "baseAeroDownforce":  76,
                 "drivetrain":  "RR",
                 "induction":  "na",
                 "gearCount":  7,
@@ -1035,7 +1035,7 @@
                                    0.84
                                ],
                 "gearSchemaVer":  2,
-                "specSchemaVer":  5,
+                "specSchemaVer":  6,
                 "defaultColor":  "#c1c6cd",
                 "colorName":  "커스텀 (#C1C6CD)",
                 "style":  {
@@ -1718,7 +1718,8 @@
       const ovVer = Number(ov.specSchemaVer || 0);
       const migrateHellcatV3 = car.id === 'hellcat' && ovVer < 4;
       const migrateBalanceV5 = (car.id === 'gt3' || car.id === 'mx5' || car.id === 'exige' || car.id === 'ioniq6n') && ovVer < 5;
-      const migrateSpec = migrateHellcatV3 || migrateBalanceV5;
+      const migrateBalanceV6 = (car.id === 'gt3' || car.id === 'mx5' || car.id === 'exige') && ovVer < 6;
+      const migrateSpec = migrateHellcatV3 || migrateBalanceV5 || migrateBalanceV6;
       SPEC_NUMERIC_KEYS.forEach((k) => {
         if ((k === 'baseFinalDrive' && !hasV2Gear) || migrateSpec) {
           car[k] = def[k];

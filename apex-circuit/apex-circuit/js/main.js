@@ -1870,19 +1870,48 @@
   }
 
   // ================= MULTIPLAYER ORCHESTRATION =================
-  function computeMultiplayerGridSlot(slotIndex) {
-    const idx = Math.max(0, Math.min(7, Number(slotIndex) || 0));
-    const trackLen = Math.max((state.track && state.track.totalLength) || 1000, 100);
+  function computeGridSlot(track, slotIndex, totalSlots) {
+    const total = Math.max(1, Math.min(12, Number(totalSlots) || 1));
+    const idx = Math.max(0, Math.min(total - 1, Number(slotIndex) || 0));
+    const trackLen = Math.max((track && track.totalLength) || 1000, 100);
     const m = 1 / trackLen;
-    const halfW = (state.track && state.track.halfWidth) || 7.5;
-    const laneX = Math.min(2.6, Math.max(1.85, halfW - 2.6));
-    const lane = idx % 2 === 0 ? -laneX : laneX;
+    const baseHalfW = (track && track.halfWidth) || 7.5;
     const slotSpacing = 7.5;
-    const isOpen = !!(state.track && state.track.isPointToPoint);
-    const sOff = isOpen
-      ? Math.min(0.08, (6 + (3 - idx) * slotSpacing) * m)
-      : (((14 - idx * slotSpacing) * m) % 1 + 1) % 1;
+    const isOpen = !!(track && track.isPointToPoint);
+    let sOff;
+    if (isOpen) {
+      // Anchor the last slot safely ahead of s=0 so no slot wraps or clamps to 0
+      const startMarginM = 6.0;
+      const maxSpanM = Math.max(0, trackLen * 0.08 - startMarginM);
+      const effSpacing = total > 1 ? Math.min(slotSpacing, maxSpanM / (total - 1)) : 0;
+      const distM = startMarginM + (total - 1 - idx) * effSpacing;
+      sOff = Math.min(0.08, Math.max(0, distM * m));
+    } else {
+      const poleMeters = 14;
+      sOff = (((poleMeters - idx * slotSpacing) * m) % 1 + 1) % 1;
+    }
+    let localHalfW = baseHalfW;
+    if (track && track.halfWidths && track.getPointAtProgress) {
+      const info = track.getPointAtProgress(sOff);
+      if (info && typeof info.index === 'number' && track.halfWidths[info.index] > 0) {
+        localHalfW = track.halfWidths[info.index];
+      }
+    }
+    const laneX = Math.min(2.6, Math.max(1.6, Math.min(baseHalfW - 2.6, localHalfW - 2.2)));
+    const lane = total === 1 ? 0 : (idx % 2 === 0 ? -laneX : laneX);
     return { sOff, lane };
+  }
+
+  function computeMultiplayerGridSlot(slotIndex, totalSlots) {
+    const mpRoom = state.mpRoomState;
+    const maxSlots = Math.max(
+      1,
+      Number(totalSlots) ||
+        (mpRoom && Number(mpRoom.maxPlayers)) ||
+        (mpRoom && Array.isArray(mpRoom.players) && mpRoom.players.length) ||
+        4
+    );
+    return computeGridSlot(state.track, slotIndex, maxSlots);
   }
 
   function spawnMultiplayerHostAi(mpState) {
@@ -1917,7 +1946,7 @@
       const slotIdx = emptySlots[i];
       const def = pool[i % pool.length];
       const color = aiColors[slotIdx % aiColors.length];
-      const grid = computeMultiplayerGridSlot(slotIdx);
+      const grid = computeMultiplayerGridSlot(slotIdx, maxSlots);
       const optStyle = ApexGP.AI.resolveOptimalStyle ? ApexGP.AI.resolveOptimalStyle(def, state.track) : 'grip';
       const profile = ApexGP.AI.buildRaceProfile('intermediate', i, emptySlots.length, optStyle);
       const phys = new ApexGP.Physics.CarPhysics(state.track, def, def.defaultTuning);
@@ -2013,7 +2042,8 @@
     }
 
     const mySlot = localPlayer && typeof localPlayer.slotIndex === 'number' ? localPlayer.slotIndex : 0;
-    const myGrid = computeMultiplayerGridSlot(mySlot);
+    const mpMaxSlots = mpState.maxPlayers || Math.max(4, (mpState.players || []).length);
+    const myGrid = computeMultiplayerGridSlot(mySlot, mpMaxSlots);
     state.playerPhys.resetToGrid(myGrid.sOff, myGrid.lane);
     world.syncCarMesh(world.playerCar, state.playerPhys, 0.016, null);
 
@@ -2780,21 +2810,15 @@
     const rivalColors = ['#e11d48', '#f59e0b', '#10b981', '#3b82f6', '#a855f7', '#06b6d4', '#ec4899'];
     const gridTotal = Math.max(2, Math.min(8, totalGrid || state.raceGridSize || 4));
     const rivalCount = gridTotal - 1;
-    const m = 1 / Math.max(state.track.totalLength, 100);
-    const laneX = Math.min(2.6, Math.max(1.85, state.track.halfWidth - 2.6));
-    const poleMeters = 14;
-    const slotSpacing = 7.5;
 
     const aiRenderEntries = [];
     state.aiDrivers = [];
-    const isOpen = !!state.track.isPointToPoint;
     for (let i = 0; i < rivalCount; i++) {
       const def = pool[i % pool.length];
       const color = rivalColors[i % rivalColors.length];
-      const lane = i % 2 === 0 ? -laneX : laneX;
-      const sOff = isOpen
-        ? Math.min(0.08, (6 + (rivalCount - i) * slotSpacing) * m)
-        : (((poleMeters - i * slotSpacing) * m) % 1 + 1) % 1;
+      const grid = computeGridSlot(state.track, i, gridTotal);
+      const lane = grid.lane;
+      const sOff = grid.sOff;
       const optStyle = ApexGP.AI.resolveOptimalStyle ? ApexGP.AI.resolveOptimalStyle(def, state.track) : 'grip';
       const profile = ApexGP.AI.buildRaceProfile(state.raceDifficulty, i, rivalCount, optStyle);
       const aiTuning =
@@ -2957,7 +2981,6 @@
     state.ghostTimer = 0;
 
     const m = 1 / Math.max(state.track.totalLength, 100);
-    const laneX = Math.min(2.6, Math.max(1.85, state.track.halfWidth - 2.6));
     const isOpen = !!state.track.isPointToPoint;
     if (state.mode === 'ai_style_battle') {
       state.playerPhys.resetToGrid(isOpen ? 0.004 : 0.95, 0);
@@ -2972,11 +2995,8 @@
       if (state.mode === 'race') {
         const totalGrid = Math.max(2, Math.min(8, state.raceGridSize || 4));
         const rivalCount = totalGrid - 1;
-        const playerSOff = isOpen
-          ? 0.004
-          : (((14 - rivalCount * 7.5) * m) % 1 + 1) % 1;
-        const playerLane = rivalCount % 2 === 0 ? -laneX : laneX;
-        state.playerPhys.resetToGrid(playerSOff, playerLane);
+        const playerGrid = computeGridSlot(state.track, rivalCount, totalGrid);
+        state.playerPhys.resetToGrid(playerGrid.sOff, playerGrid.lane);
         spawnAIRivals(totalGrid);
         state.totalCars = 1 + state.aiDrivers.length;
       } else {
@@ -3816,6 +3836,8 @@
     });
   }
 
+  const AI_PRO_LAUNCH_INPUT = { throttle: 1, brake: 0, steer: 0, handbrake: 0 };
+
   function stepFixed(dt) {
     if (state.screen === 'countdown') {
       if (state.resumeCountdown) {
@@ -3825,6 +3847,16 @@
       // Standstill grid start: 2-step Launch Control staging while holding car stationary
       const inp = readInput();
       state.playerPhys.stepLaunchCountdown(dt, inp);
+      for (let i = 0; i < state.aiDrivers.length; i++) {
+        const ai = state.aiDrivers[i];
+        if (!ai || !ai.phys || !ai.phys.stepLaunchCountdown) continue;
+        if (ai.difficultyId === 'pro') {
+          ai.phys.stepLaunchCountdown(dt, AI_PRO_LAUNCH_INPUT);
+          // Keep AI throttle/brake command history synced so GO frame 1 doesn't ramp from 0 and cancel launch boost
+          ai.prevThrottleCmd = 1;
+          ai.prevBrakeCmd = 0;
+        }
+      }
       return;
     }
 

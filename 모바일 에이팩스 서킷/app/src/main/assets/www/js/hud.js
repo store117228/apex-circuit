@@ -670,6 +670,7 @@
         optHapticChk: document.getElementById('opt-haptic-chk'),
         hudAeroStatus: document.getElementById('hud-aero-status'),
         hudSlipstreamBadge: document.getElementById('hud-slipstream-badge'),
+        hudSlipstreamPct: document.getElementById('hud-slipstream-pct'),
         hudWetBadge: document.getElementById('hud-wet-badge'),
         hudHydroBadge: document.getElementById('hud-hydro-badge'),
         mpLobbyLapsRow: document.getElementById('mp-lobby-laps-row'),
@@ -6156,7 +6157,7 @@
       const hydro = (p && p.hydroplane) || 0;
       const draftOn = slip > 0.12;
       const hydroOn = hydro > 0.22;
-      const anyAeroOn = draftOn || isWet || hydroOn;
+      const anyAeroOn = isWet || hydroOn;
 
       if (this._aeroDraftOn !== draftOn) {
         this._aeroDraftOn = draftOn;
@@ -6165,15 +6166,23 @@
           this.el.hudSlipstreamBadge = draftEl;
           draftEl.classList.toggle('hidden', !draftOn);
         }
+        if (!draftOn) {
+          this._aeroDraftPct = -1;
+        }
       }
       if (draftOn) {
-        const draftEl = this.el.hudSlipstreamBadge;
+        const draftEl = this.el.hudSlipstreamBadge || document.getElementById('hud-slipstream-badge');
         if (draftEl) {
+          this.el.hudSlipstreamBadge = draftEl;
           const pct = Math.max(0, Math.min(100, Math.round(slip * 100)));
-          if (Math.abs(pct - this._aeroDraftPct) >= 3) {
+          if (this._aeroDraftPct < 0 || Math.abs(pct - this._aeroDraftPct) >= 2) {
             this._aeroDraftPct = pct;
             draftEl.style.setProperty('--draft-pct', String(pct));
-            draftEl.style.opacity = String((0.68 + 0.32 * (pct / 100)).toFixed(2));
+            const pctEl = this.el.hudSlipstreamPct || document.getElementById('hud-slipstream-pct');
+            if (pctEl) {
+              this.el.hudSlipstreamPct = pctEl;
+              pctEl.textContent = `${pct}%`;
+            }
           }
         }
       }
