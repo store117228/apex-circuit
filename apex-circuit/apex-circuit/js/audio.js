@@ -743,10 +743,14 @@
         weightNorm: 0.5,
         compound: 1
       };
-      // Remote multiplayer vehicle spatial audio state (up to 3 simultaneous opponents)
+      // Remote multiplayer / AI vehicle spatial audio state (pooled Sound 2.0 Lite + 1.0 fallback)
+      this.lowSpecMode = false;
       this.remoteBus = null;
       this.remoteComp = null;
       this.remoteVoices = new Map();
+      this.remoteDspPool = [];
+      this.remoteDspPoolBuilt = false;
+      this._lastRemoteMobileUpdateTime = 0;
       this._remotePopCooldowns = new Map();
       this._remoteCurveCache = new Map();
 
@@ -1632,7 +1636,7 @@
       if (ctx.audioWorklet && typeof ctx.audioWorklet.addModule === 'function' && typeof AudioWorkletNode !== 'undefined') {
         let p;
         try {
-          p = ctx.audioWorklet.addModule('./js/combustion-worklet.js');
+          p = ctx.audioWorklet.addModule('./js/combustion-worklet.js?v=4.8v');
         } catch (syncErr) {
           this._initDspFallback();
           return;
@@ -1650,6 +1654,7 @@
               this.dspWorkletNode = node;
               this.dspMode = 'worklet';
               this.dspReady = true;
+              this._initRemoteDspPoolOnce();
               if (this.engineTelemetry) {
                 this.engineTelemetry.dspMode = 'worklet';
                 this.engineTelemetry.dspActive = this._isDspActiveNow();
@@ -3957,15 +3962,226 @@
       }
     }
 
-    _silenceRemoteVoices(now) {
-      if (!this.remoteVoices || this.remoteVoices.size === 0) return;
-      const t = typeof now === 'number' ? now : (this.ctx ? this.ctx.currentTime : 0);
-      this.remoteVoices.forEach((voice) => {
-        if (voice && voice.voiceGain) {
-          voice.voiceGain.gain.setTargetAtTime(0.0, t, 0.035);
+    setLowSpecMode(enabled) {
+      this.lowSpecMode = !!enabled;
+      if (this.lowSpecMode && this.remoteDspPool && this.remoteDspPool.length > 0) {
+        const now = this.ctx ? this.ctx.currentTime : 0;
+        for (let i = 0; i < this.remoteDspPool.length; i++) {
+          const slot = this.remoteDspPool[i];
+          if (!slot) continue;
+          slot.assignedId = null;
+          slot.prevDist = null;
+          slot.prevPopTriggered = false;
+          slot.silenceTimer = 0;
+          if (slot.voiceGain && slot.voiceGain.gain) {
+            if (typeof slot.voiceGain.gain.setTargetAtTime === 'function') {
+              slot.voiceGain.gain.setTargetAtTime(0.0, now, 0.02);
+            } else {
+              slot.voiceGain.gain.value = 0.0;
+            }
+          }
+          this._setRemoteDspSlotActive(slot, false, now);
         }
-        voice.prevDist = null;
-      });
+      }
+    }
+
+    _getRemoteDsp2MaxSlots() {
+      if (this.lowSpecMode || this.dspMode !== 'worklet' || !this.remoteDspPoolBuilt || !this.remoteDspPool || !this.remoteDspPool.length) {
+        return 0;
+      }
+      return Math.min(this.remoteDspPool.length, this.isMobileAudio ? 2 : 3);
+    }
+
+    _setRemoteDspParam(slot, name, val, tc, now) {
+      const pm = slot && slot.node && slot.node.parameters;
+      if (!pm || typeof pm.get !== 'function') return;
+      const ap = pm.get(name);
+      if (!ap) return;
+      const t = typeof now === 'number' ? now : (this.ctx ? this.ctx.currentTime : 0);
+      if (tc > 0 && typeof ap.setTargetAtTime === 'function') {
+        ap.setTargetAtTime(val, t, tc);
+      } else if (typeof ap.setValueAtTime === 'function') {
+        ap.setValueAtTime(val, t);
+      } else {
+        ap.value = val;
+      }
+    }
+
+    _setRemoteDspSlotActive(slot, active, now) {
+      if (!slot) return;
+      slot.isActive = !!active;
+      this._setRemoteDspParam(slot, 'active', active ? 1.0 : 0.0, 0, now);
+    }
+
+    _initRemoteDspPoolOnce() {
+      if (this.remoteDspPoolBuilt || !this.ctx || this.dspMode !== 'worklet' || !this.remoteBus) return;
+      if (typeof AudioWorkletNode === 'undefined') return;
+      const ctx = this.ctx;
+      const slotCount = this.isMobileAudio ? 2 : 3;
+      const pool = [];
+      try {
+        for (let i = 0; i < slotCount; i++) {
+          const node = new AudioWorkletNode(ctx, 'apex-combustion-v10', {
+            numberOfInputs: 0,
+            numberOfOutputs: 1,
+            outputChannelCount: [1]
+          });
+          const highpass = ctx.createBiquadFilter();
+          highpass.type = 'highpass';
+          highpass.frequency.value = 135;
+          highpass.Q.value = 0.707;
+
+          const formantMid = ctx.createBiquadFilter();
+          formantMid.type = 'peaking';
+          formantMid.frequency.value = 1100;
+          formantMid.Q.value = 1.6;
+          formantMid.gain.value = 3.5;
+
+          const lowpass = ctx.createBiquadFilter();
+          lowpass.type = 'lowpass';
+          lowpass.frequency.value = 1600;
+          lowpass.Q.value = 0.9;
+
+          const voiceGain = ctx.createGain();
+          voiceGain.gain.value = 0.0;
+
+          const panner = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : ctx.createGain();
+          if (panner.pan) panner.pan.value = 0;
+
+          node.connect(highpass);
+          highpass.connect(formantMid);
+          formantMid.connect(lowpass);
+          lowpass.connect(voiceGain);
+          voiceGain.connect(panner);
+          panner.connect(this.remoteBus);
+
+          const slot = {
+            node,
+            highpass,
+            formantMid,
+            lowpass,
+            voiceGain,
+            panner,
+            assignedId: null,
+            carId: null,
+            carDef: null,
+            prof: null,
+            preset: null,
+            d2: null,
+            prevDist: null,
+            prevPopTriggered: false,
+            isActive: false,
+            silenceTimer: 0
+          };
+          this._setRemoteDspSlotActive(slot, false, ctx.currentTime);
+          pool.push(slot);
+        }
+        this.remoteDspPool = pool;
+        this.remoteDspPoolBuilt = pool.length > 0;
+      } catch (e) {
+        // Safe cleanup if partial creation failed; fall back cleanly to 1.0 remoteVoices
+        for (let i = 0; i < pool.length; i++) {
+          const s = pool[i];
+          [s.node, s.highpass, s.formantMid, s.lowpass, s.voiceGain, s.panner].forEach((n) => {
+            try { if (n) n.disconnect(); } catch (err) {}
+          });
+        }
+        this.remoteDspPool = [];
+        this.remoteDspPoolBuilt = false;
+      }
+    }
+
+    _configureRemoteDspSlot(slot, carId, initRpm) {
+      if (!slot) return false;
+      const dsp = getDspModule();
+      if (!dsp || !dsp.PRESETS || !isDspCarId(carId)) return false;
+      const preset = dsp.PRESETS[carId];
+      if (!preset) return false;
+      const carDef = this._getRemoteCarDef(carId);
+      const prof = resolveDualProfile(carDef);
+      const d2 = resolveDsp2Config(prof, preset);
+      const isEv = !!preset.evMode;
+      const safeInitRpm = typeof initRpm === 'number' && isFinite(initRpm)
+        ? Math.max(isEv ? 0 : 400, Math.min(24000, initRpm))
+        : (isEv ? 0 : (preset.idleRpm || carDef.idleRpm || 850));
+
+      const cfg = {
+        cycleDeg: preset.cycleDeg,
+        redline: preset.redline,
+        firingAngles: preset.firingAngles,
+        firingBanks: preset.firingBanks,
+        bankDelayMs: preset.bankDelayMs,
+        combMs: preset.combMs,
+        evMode: isEv,
+        vtecRpm: preset.vtecRpm || 0,
+        stereoWidth: 0.08,
+        exoticScream: typeof preset.exoticScream === 'number' ? preset.exoticScream : 0,
+        exoticV10: !!preset.exoticV10,
+        remoteLite: true,
+        voiceLimit: 8,
+        reset: true,
+        initRpm: safeInitRpm
+      };
+      if (slot.node && slot.node.port && typeof slot.node.port.postMessage === 'function') {
+        try { slot.node.port.postMessage({ type: 'config', cfg }); } catch (e) {}
+      }
+
+      const now = this.ctx ? this.ctx.currentTime : 0;
+      this._setRemoteDspParam(slot, 'rpm', safeInitRpm, 0, now);
+      this._setRemoteDspParam(slot, 'rasp', d2.rasp, 0, now);
+      this._setRemoteDspParam(slot, 'drive', d2.drive, 0, now);
+      this._setRemoteDspParam(slot, 'grit', d2.grit, 0, now);
+      this._setRemoteDspParam(slot, 'pipeRes', d2.pipeRes, 0, now);
+      this._setRemoteDspParam(slot, 'subBody', d2.subBody, 0, now);
+      this._setRemoteDspParam(slot, 'airRush', d2.airRush, 0, now);
+      this._setRemoteDspParam(slot, 'idleGain', (d2.idleGain || 1.0) * 0.75, 0, now);
+      this._setRemoteDspParam(slot, 'cutGate', 1.0, 0, now);
+
+      if (slot.highpass && slot.highpass.frequency) {
+        const hpHz = isEv ? 90 : 135;
+        if (typeof slot.highpass.frequency.setTargetAtTime === 'function') {
+          slot.highpass.frequency.setTargetAtTime(hpHz, now, 0.02);
+        } else {
+          slot.highpass.frequency.value = hpHz;
+        }
+      }
+      if (slot.formantMid && slot.formantMid.frequency) {
+        const fmtHz = Array.isArray(preset.formants) && preset.formants[1] ? preset.formants[1] : 1100;
+        if (typeof slot.formantMid.frequency.setTargetAtTime === 'function') {
+          slot.formantMid.frequency.setTargetAtTime(fmtHz, now, 0.02);
+        } else {
+          slot.formantMid.frequency.value = fmtHz;
+        }
+      }
+
+      slot.carId = carId;
+      slot.carDef = carDef;
+      slot.prof = prof;
+      slot.preset = preset;
+      slot.d2 = d2;
+      return true;
+    }
+
+    _silenceRemoteVoices(now) {
+      const t = typeof now === 'number' ? now : (this.ctx ? this.ctx.currentTime : 0);
+      if (this.remoteVoices && this.remoteVoices.size > 0) {
+        this.remoteVoices.forEach((voice) => {
+          if (voice && voice.voiceGain) {
+            voice.voiceGain.gain.setTargetAtTime(0.0, t, 0.035);
+          }
+          voice.prevDist = null;
+        });
+      }
+      if (this.remoteDspPool && this.remoteDspPool.length > 0) {
+        for (let i = 0; i < this.remoteDspPool.length; i++) {
+          const slot = this.remoteDspPool[i];
+          if (!slot) continue;
+          if (slot.voiceGain && slot.voiceGain.gain) {
+            slot.voiceGain.gain.setTargetAtTime(0.0, t, 0.03);
+          }
+          slot.prevDist = null;
+        }
+      }
     }
 
     _triggerRemotePopBurst(carDef, prof, distGain, pan, timeOffset, intensity) {
@@ -4058,13 +4274,21 @@
       }
 
       if (!Array.isArray(remotes) || remotes.length === 0) {
-        if (this.remoteVoices.size > 0) {
+        if (this.remoteVoices.size > 0 || (this.remoteDspPool && this.remoteDspPool.length > 0)) {
           this.clearRemoteVehicles();
         }
         return;
       }
 
-      // Select up to 3 closest valid remote vehicles (4-player max room)
+      // Throttle continuous remote spatial updates to ~28Hz on mobile to protect audio thread
+      if (this.isMobileAudio) {
+        if (this._lastRemoteMobileUpdateTime && now - this._lastRemoteMobileUpdateTime < 0.035) {
+          return;
+        }
+        this._lastRemoteMobileUpdateTime = now;
+      }
+
+      // Select up to 3 closest valid remote vehicles, sorted closest-first for Sound 2.0 Lite slot priority
       const lx = Number(listener.x) || 0;
       const lz = Number(listener.z) || 0;
       const candidates = [];
@@ -4078,29 +4302,199 @@
         const dz = rz - lz;
         candidates.push({ remote: r, distSq: dx * dx + dz * dz });
       }
+      candidates.sort((a, b) => a.distSq - b.distSq);
       if (candidates.length > 3) {
-        candidates.sort((a, b) => a.distSq - b.distSq);
         candidates.length = 3;
       }
 
-      const activeIds = new Set();
-      for (let i = 0; i < candidates.length; i++) {
-        activeIds.add(String(candidates[i].remote.id));
+      // Precompute spatial info for top-3 candidates
+      const enriched = candidates.map((item) => {
+        const r = item.remote;
+        const id = String(r.id);
+        const targetCarId = r.carId || 'mx5';
+        const sp = this._computeRemoteSpatial(listener, r.x, r.z);
+        const carDef = this._getRemoteCarDef(targetCarId);
+        const prof = resolveDualProfile(carDef);
+        return { remote: r, id, targetCarId, sp, carDef, prof };
+      });
+
+      const dspMax = this._getRemoteDsp2MaxSlots();
+      const dsp = dspMax > 0 ? getDspModule() : null;
+      const dspEligible = [];
+      if (dspMax > 0 && dsp && dsp.PRESETS) {
+        for (let i = 0; i < enriched.length && dspEligible.length < dspMax; i++) {
+          const e = enriched[i];
+          if (
+            e.sp.inRange &&
+            e.sp.distGain > 0.004 &&
+            isDspCarId(e.targetCarId) &&
+            resolveEngineVersion(e.prof, e.targetCarId) !== '1.0'
+          ) {
+            dspEligible.push(e);
+          }
+        }
       }
 
-      // Tear down voices for remote cars that left the room or fell out of top-3
+      const dspEligibleIds = new Set(dspEligible.map((e) => e.id));
+      const dspSlotById = new Map();
+      const freeSlots = [];
+
+      // Sticky slot pass 1: keep eligible opponents on their existing slot; release others
+      if (this.remoteDspPool && this.remoteDspPool.length > 0) {
+        for (let i = 0; i < this.remoteDspPool.length; i++) {
+          const slot = this.remoteDspPool[i];
+          if (!slot) continue;
+          if (slot.assignedId && dspEligibleIds.has(slot.assignedId)) {
+            dspSlotById.set(slot.assignedId, slot);
+          } else {
+            slot.assignedId = null;
+            slot.prevDist = null;
+            slot.prevPopTriggered = false;
+            if (slot.voiceGain && slot.voiceGain.gain) {
+              slot.voiceGain.gain.setTargetAtTime(0.0, now, 0.03);
+            }
+            if (slot.isActive) {
+              slot.silenceTimer = (slot.silenceTimer || 0) + safeDt;
+              if (slot.silenceTimer >= 0.12) {
+                this._setRemoteDspSlotActive(slot, false, now);
+                slot.silenceTimer = 0;
+              }
+            }
+            freeSlots.push(slot);
+          }
+        }
+      }
+
+      // Sticky slot pass 2: assign newly eligible opponents to free slots
+      for (let i = 0; i < dspEligible.length; i++) {
+        const e = dspEligible[i];
+        let slot = dspSlotById.get(e.id);
+        const preset = dsp.PRESETS[e.targetCarId];
+        const isEv = !!(preset && preset.evMode);
+        const rawRpmIn = Number(e.remote.rpm);
+        const hasNumRpm = typeof e.remote.rpm === 'number' && isFinite(rawRpmIn);
+        const idleRpm = preset && typeof preset.idleRpm === 'number' ? preset.idleRpm : (e.carDef.idleRpm || 850);
+        const redline = preset && typeof preset.redline === 'number' ? preset.redline : (e.carDef.redline || 8000);
+        const initRpm = isEv
+          ? Math.max(0, Math.min(24000, hasNumRpm ? rawRpmIn : 0))
+          : Math.max(idleRpm * 0.85, Math.min(redline * 1.04, hasNumRpm ? rawRpmIn : idleRpm));
+
+        if (!slot) {
+          if (freeSlots.length === 0) continue;
+          slot = freeSlots.shift();
+          const needCfg = !slot.isActive || slot.carId !== e.targetCarId;
+          slot.assignedId = e.id;
+          slot.prevDist = null;
+          slot.prevPopTriggered = false;
+          slot.silenceTimer = 0;
+          if (needCfg) {
+            this._configureRemoteDspSlot(slot, e.targetCarId, initRpm);
+          }
+          this._setRemoteDspSlotActive(slot, true, now);
+          dspSlotById.set(e.id, slot);
+        } else {
+          slot.silenceTimer = 0;
+          if (slot.carId !== e.targetCarId) {
+            this._configureRemoteDspSlot(slot, e.targetCarId, initRpm);
+          }
+          if (!slot.isActive) {
+            this._setRemoteDspSlotActive(slot, true, now);
+          }
+        }
+      }
+
+      // Drive assigned Sound 2.0 Lite slots
+      for (let i = 0; i < dspEligible.length; i++) {
+        const e = dspEligible[i];
+        const slot = dspSlotById.get(e.id);
+        if (!slot) continue;
+
+        // Destroy any leftover 1.0 voice for this car so it never double-plays
+        const oldVoice = this.remoteVoices.get(e.id);
+        if (oldVoice) {
+          this._destroyRemoteVoice(oldVoice);
+          this.remoteVoices.delete(e.id);
+        }
+
+        const r = e.remote;
+        const sp = e.sp;
+        const preset = slot.preset || dsp.PRESETS[e.targetCarId];
+        const d2 = slot.d2 || resolveDsp2Config(e.prof, preset);
+        const isEv = !!(preset && preset.evMode);
+        const idleRpm = preset && typeof preset.idleRpm === 'number' ? preset.idleRpm : (e.carDef.idleRpm || 850);
+        const redline = preset && typeof preset.redline === 'number' ? preset.redline : (e.carDef.redline || 8000);
+        const rawRpmIn = Number(r.rpm);
+        const hasNumRpm = typeof r.rpm === 'number' && isFinite(rawRpmIn);
+        const baseRpm = isEv ? (hasNumRpm ? rawRpmIn : 0) : (hasNumRpm ? rawRpmIn : idleRpm);
+        const rpmClamped = isEv
+          ? Math.max(0, Math.min(24000, baseRpm))
+          : Math.max(idleRpm * 0.85, Math.min(redline * 1.04, baseRpm));
+        const rpmRatio = isEv
+          ? Math.max(0, Math.min(1, rpmClamped / Math.max(1000, redline)))
+          : Math.max(0, Math.min(1, (rpmClamped - idleRpm) / Math.max(500, redline - idleRpm)));
+        const throttle = Math.max(0, Math.min(1, Number(r.throttle) || 0));
+
+        // Subtle bounded Doppler shift from radial approach/recede speed (clamped to +/-6%)
+        let doppler = 1.0;
+        if (slot.prevDist !== null) {
+          const approachSpeed = (slot.prevDist - sp.dist) / safeDt;
+          const clampedApproach = Math.max(-55, Math.min(55, approachSpeed));
+          doppler = Math.max(0.94, Math.min(1.06, 1.0 + clampedApproach / 343));
+        }
+        slot.prevDist = sp.dist;
+
+        const dspRpm = isEv
+          ? Math.max(0, Math.min(24000, rpmClamped * doppler))
+          : Math.max(idleRpm * 0.85, Math.min(Math.min(24000, redline * 1.06), rpmClamped * doppler));
+
+        this._setRemoteDspParam(slot, 'rpm', dspRpm, 0.025, now);
+        this._setRemoteDspParam(slot, 'throttle', throttle, 0.025, now);
+
+        if (slot.panner && slot.panner.pan) {
+          slot.panner.pan.setTargetAtTime(sp.pan, now, 0.03);
+        }
+        if (slot.lowpass && slot.lowpass.frequency) {
+          const cutoffHz = Math.max(220, Math.min(5800, (420 + rpmRatio * 2600 + throttle * 1600) * sp.airFactor));
+          slot.lowpass.frequency.setTargetAtTime(cutoffHz, now, 0.035);
+        }
+        if (slot.voiceGain && slot.voiceGain.gain) {
+          const energy = 0.38 + throttle * 0.40 + rpmRatio * 0.22;
+          const targetGain = Math.min(0.68, energy * (d2.dspGain || 0.40) * (d2.masterVol || 0.95) * 2.45 * sp.distGain);
+          slot.voiceGain.gain.setTargetAtTime(targetGain, now, 0.03);
+        }
+
+        const popNow = !!r.popTriggered;
+        if (popNow && !slot.prevPopTriggered) {
+          this.triggerRemotePop(listener, r, r.popIntensity || (0.78 + rpmRatio * 0.32));
+        }
+        slot.prevPopTriggered = popNow;
+      }
+
+      // Legacy lightweight 1.0 fallback for remaining top-3 candidates not on a 2.0 Lite slot
+      const legacyIds = new Set();
+      for (let i = 0; i < enriched.length; i++) {
+        if (!dspSlotById.has(enriched[i].id)) {
+          legacyIds.add(enriched[i].id);
+        }
+      }
+
+      // Tear down legacy voices for remote cars that left, fell out of top-3, or promoted to 2.0 Lite
       this.remoteVoices.forEach((voice, id) => {
-        if (!activeIds.has(id)) {
+        if (!legacyIds.has(id)) {
           this._destroyRemoteVoice(voice);
           this.remoteVoices.delete(id);
-          this._remotePopCooldowns.delete(id);
+          if (!dspSlotById.has(id)) {
+            this._remotePopCooldowns.delete(id);
+          }
         }
       });
 
-      for (let i = 0; i < candidates.length; i++) {
-        const r = candidates[i].remote;
-        const id = String(r.id);
-        const targetCarId = r.carId || 'mx5';
+      for (let i = 0; i < enriched.length; i++) {
+        const e = enriched[i];
+        if (dspSlotById.has(e.id)) continue;
+        const r = e.remote;
+        const id = e.id;
+        const targetCarId = e.targetCarId;
 
         let voice = this.remoteVoices.get(id);
         if (!voice) {
@@ -4112,7 +4506,7 @@
           this.remoteVoices.set(id, voice);
         }
 
-        const sp = this._computeRemoteSpatial(listener, r.x, r.z);
+        const sp = e.sp;
 
         // Update stereo panner
         if (voice.panner && voice.panner.pan) {
@@ -4178,6 +4572,25 @@
           this._destroyRemoteVoice(voice);
         });
         this.remoteVoices.clear();
+      }
+      if (this.remoteDspPool && this.remoteDspPool.length > 0) {
+        const now = this.ctx ? this.ctx.currentTime : 0;
+        for (let i = 0; i < this.remoteDspPool.length; i++) {
+          const slot = this.remoteDspPool[i];
+          if (!slot) continue;
+          slot.assignedId = null;
+          slot.prevDist = null;
+          slot.prevPopTriggered = false;
+          slot.silenceTimer = 0;
+          if (slot.voiceGain && slot.voiceGain.gain) {
+            if (typeof slot.voiceGain.gain.setTargetAtTime === 'function') {
+              slot.voiceGain.gain.setTargetAtTime(0.0, now, 0.03);
+            } else {
+              slot.voiceGain.gain.value = 0.0;
+            }
+          }
+          this._setRemoteDspSlotActive(slot, false, now);
+        }
       }
       if (this._remotePopCooldowns) {
         this._remotePopCooldowns.clear();

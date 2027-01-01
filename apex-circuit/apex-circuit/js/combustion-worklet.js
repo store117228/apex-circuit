@@ -419,6 +419,14 @@
     return (hi - freq) / (hi - lo);
   }
 
+  // Fast rational tanh approximation for half-rate remoteLite opponents
+  function fastTanh(x) {
+    if (x > 3.0) return 1.0;
+    if (x < -3.0) return -1.0;
+    const x2 = x * x;
+    return (x * (27.0 + x2)) / (27.0 + 9.0 * x2);
+  }
+
   // ============================================================================
   // SHARED PHYSICAL COMBUSTION + EV DSP KERNEL (Sound Engine 2.0 · 4.1v)
   // Identical sample-by-sample math used inside AudioWorklet & ScriptProcessor
@@ -505,6 +513,28 @@
       this.airRush = 0.62;
       this.idleGain = 1.05;
       this.redline = 8700;
+      // Remote pooled Sound 2.0 Lite flags (player stays false / 24 voices unchanged)
+      this.remoteLite = false;
+      this.voiceLimit = this.voices.length;
+      this._wasInactive = false;
+      this.prevLiteY = 0;
+      this.liteNextCyl = 0;
+      this._sortedCyls = [];
+      this._rebuildSortedCyls();
+    }
+
+    _rebuildSortedCyls() {
+      const cycleDeg = this.cycleDeg > 0 ? this.cycleDeg : 720;
+      const list = [];
+      for (let i = 0; i < this.firingAngles.length; i++) {
+        const ang = ((this.firingAngles[i] % cycleDeg) + cycleDeg) % cycleDeg;
+        list.push({ ang, origIdx: i });
+      }
+      list.sort((a, b) => a.ang - b.ang);
+      this._sortedCyls = list;
+      let idx = 0;
+      while (idx < list.length && list[idx].ang < this.crankDeg) idx++;
+      this.liteNextCyl = idx < list.length ? idx : 0;
     }
 
     rand() {
@@ -518,6 +548,7 @@
 
     configure(cfg) {
       if (!cfg || typeof cfg !== 'object') return;
+      let cylChanged = false;
       if (typeof cfg.evMode === 'boolean') {
         this.evMode = cfg.evMode;
       }
@@ -536,6 +567,7 @@
       }
       if (Number.isFinite(cfg.cycleDeg) && cfg.cycleDeg > 0) {
         this.cycleDeg = Math.max(180, cfg.cycleDeg);
+        cylChanged = true;
         if (!Number.isFinite(this.crankDeg) || this.crankDeg < 0 || this.crankDeg >= this.cycleDeg) {
           this.crankDeg = 0;
         }
@@ -557,6 +589,7 @@
           this.firingAngles = sanitizedAngles;
           this.firingBanks = sanitizedBanks;
           this.cylCount = sanitizedAngles.length;
+          cylChanged = true;
           this.cylGains = [];
           this.cylJitterDeg = [];
           for (let i = 0; i < this.cylCount; i++) {
@@ -564,6 +597,9 @@
             this.cylJitterDeg.push((((i * 53) % 11) - 5) * 0.14);
           }
         }
+      }
+      if (cylChanged) {
+        this._rebuildSortedCyls();
       }
       if (Array.isArray(cfg.bankDelayMs) && cfg.bankDelayMs.length >= 2) {
         const dA = finiteOr(cfg.bankDelayMs[0], 1.15);
@@ -576,6 +612,18 @@
         const c2 = finiteOr(cfg.combMs[1], 2.38);
         this.combSamp1 = clamp(Math.round(this.sr * c1 * 0.001), 8, this.maxDel - 2);
         this.combSamp2 = clamp(Math.round(this.sr * c2 * 0.001), 8, this.maxDel - 2);
+      }
+      if (typeof cfg.remoteLite === 'boolean') {
+        this.remoteLite = cfg.remoteLite;
+      }
+      if (Number.isFinite(cfg.voiceLimit)) {
+        this.voiceLimit = clamp(Math.round(cfg.voiceLimit), 4, this.voices.length);
+      }
+      if (cfg.reset) {
+        this.resetState();
+      }
+      if (Number.isFinite(cfg.initRpm)) {
+        this.rpm = clamp(cfg.initRpm, this.evMode ? 0 : 400, 24000);
       }
     }
 
@@ -611,6 +659,9 @@
       this.evShiftEnv = 0;
       this.evShiftPhase = 0;
       this.prevCutGate = 1.0;
+      this.vCursor = 0;
+      this.prevLiteY = 0;
+      this.liteNextCyl = 0;
       for (let i = 0; i < this.voices.length; i++) {
         this.voices[i].active = false;
       }
@@ -627,8 +678,10 @@
     }
 
     triggerCylinder(cylIdx, rpmNorm, thr, idleBoost) {
+      const vLimit = this.voiceLimit || this.voices.length;
+      this.vCursor = this.vCursor % vLimit;
       const v = this.voices[this.vCursor];
-      this.vCursor = (this.vCursor + 1) % this.voices.length;
+      this.vCursor = (this.vCursor + 1) % vLimit;
       const gVar = this.exoticV10 ? (0.98 + ((this.cylGains[cylIdx] || 1.0) - 1.0) * 0.25) : (this.cylGains[cylIdx] || 1.0);
       const randAmt = this.exoticV10 ? (0.012 + this.grit * 0.025) : (0.035 + this.grit * 0.12);
       const randCycle = 1.0 + this.rand() * randAmt;
@@ -776,6 +829,418 @@
       }
     }
 
+    // Dedicated half-rate (24kHz -> 2x linear upsample) EV path for pooled remote opponents
+    processRemoteLiteEvBlock(outL, destR, monoSameBuf, targetRpm, targetThr, targetCut) {
+      const n = outL.length;
+      const effSr = this.sr * 0.5;
+      const invEffSr = 1.0 / effSr;
+      const maxDel = this.maxDel;
+      const twoPi = 6.283185307179586;
+      const nyqCap = effSr * 0.38;
+      const redline = Math.max(4000, this.redline);
+      const combBuf1 = this.combBuf1;
+
+      const rpm0 = clamp(this.rpm, 0, 24000);
+      const thr0 = this.throttle;
+      const rpmNorm0 = clamp(rpm0 / redline, 0, 1);
+      const motion0 = clamp(rpm0 / 1200, 0, 1);
+      const readyAura0 = (1.0 - motion0) * 0.14 * this.idleGain;
+      const driveEnv0 = readyAura0 + (0.04 + motion0 * 0.96) * (0.28 + thr0 * 0.72);
+      const load0 = 0.22 + thr0 * 0.78;
+      const baseHz = Math.min(nyqCap * 0.4, 58 + rpm0 * 0.031);
+      const subStep = Math.max(34, baseHz * 0.5) * invEffSr;
+      const baseStep = baseHz * invEffSr;
+      const chord5Step = Math.min(nyqCap * 0.65, baseHz * 1.498) * invEffSr;
+      const detStep = Math.min(nyqCap * 0.75, baseHz * 2.008) * invEffSr;
+      const carStep = Math.min(nyqCap, 360 + Math.pow(rpmNorm0, 1.12) * 3200) * invEffSr;
+      const fmAmt = (this.grit * 0.22 + thr0 * 0.18) * motion0;
+      const wSubG = 0.44 + this.subBody * 0.44;
+      const wFifthG = (0.28 + this.rasp * 0.26) * (0.35 + load0 * 0.65);
+      const wDetG = (0.20 + this.rasp * 0.22) * (0.25 + motion0 * 0.75);
+      const wCarG = (0.10 + this.rasp * 0.20) * (0.20 + Math.pow(rpmNorm0, 0.85) * 0.80) * load0;
+      const jetGain = this.airRush * (0.02 + Math.pow(rpmNorm0, 1.05) * 0.34 + thr0 * 0.16) * (0.18 + motion0 * 0.82);
+      const noiseLpC = 0.28 + rpmNorm0 * 0.42;
+      const noiseHpC = 0.08 + rpmNorm0 * 0.09;
+      const combSampHalf = Math.max(4, Math.min(maxDel - 2, this.combSamp1 * 0.5 - rpmNorm0 * 4.0));
+      const fb = Math.min(0.74, this.pipeRes * (0.42 + rpmNorm0 * 0.22));
+      const combLpC = Math.min(0.95, 0.52 + this.rasp * 0.32);
+      const dryMix = 0.68 - this.pipeRes * 0.14;
+      const combMix = 0.32 + this.pipeRes * 0.34;
+      const satAmt = 1.0 + this.drive * (0.68 + thr0 * 0.72 + rpmNorm0 * 0.42);
+      const shiftSubG = 0.48 + this.subBody * 0.28;
+
+      let prevY = this.prevLiteY;
+      let combIdx = this.combIdx;
+
+      for (let i = 0; i < n; i += 2) {
+        this.rpm += (targetRpm - this.rpm) * 0.0056;
+        this.throttle += (targetThr - this.throttle) * 0.008;
+        this.cutGate += (targetCut - this.cutGate) * 0.10;
+        const cut = this.cutGate;
+
+        if (cut < 0.9 && this.prevCutGate - cut > 0.002) {
+          this.evShiftEnv = Math.min(1.0, this.evShiftEnv + (this.prevCutGate - cut) * 2.2);
+        }
+        this.prevCutGate = cut;
+        this.evShiftEnv *= 0.9924;
+
+        this.evPhaseSub += subStep;
+        if (this.evPhaseSub >= 1.0) this.evPhaseSub -= 1.0;
+        this.evPhaseA += baseStep;
+        if (this.evPhaseA >= 1.0) this.evPhaseA -= 1.0;
+        this.evPhaseB += chord5Step;
+        if (this.evPhaseB >= 1.0) this.evPhaseB -= 1.0;
+        this.evPhaseDet += detStep;
+        if (this.evPhaseDet >= 1.0) this.evPhaseDet -= 1.0;
+        this.evPhaseC += carStep;
+        if (this.evPhaseC >= 1.0) this.evPhaseC -= 1.0;
+
+        const sinA = Math.sin(this.evPhaseA * twoPi);
+        const fmMod = sinA * fmAmt;
+        const wSub = Math.sin(this.evPhaseSub * twoPi) * wSubG;
+        const wFund = (sinA + fmMod * 0.22) * 0.56;
+        const wFifth = Math.sin(this.evPhaseB * twoPi + fmMod * 0.30) * wFifthG;
+        const wDet = Math.sin(this.evPhaseDet * twoPi) * wDetG;
+        const wCar = Math.sin(this.evPhaseC * twoPi) * wCarG;
+        const chordSig = (wSub + wFund + wFifth + wDet + wCar) * driveEnv0 * cut;
+
+        const rawN = this.rand();
+        this.noiseLp += (rawN - this.noiseLp) * noiseLpC;
+        const bpN = this.noiseLp - this.noiseHp;
+        this.noiseHp += (this.noiseLp - this.noiseHp) * noiseHpC;
+        const plasmaWhoosh = bpN * jetGain;
+
+        let shiftPulse = 0;
+        if (this.evShiftEnv > 0.002) {
+          this.evShiftPhase += (85 + this.evShiftEnv * 190) * invEffSr;
+          if (this.evShiftPhase >= 1.0) this.evShiftPhase -= 1.0;
+          shiftPulse = Math.sin(this.evShiftPhase * twoPi) * this.evShiftEnv * shiftSubG;
+        }
+
+        const drySig = chordSig * 0.68 + plasmaWhoosh + shiftPulse;
+
+        let r = combIdx - combSampHalf;
+        if (r < 0) r += maxDel;
+        const i0 = r | 0;
+        const frac = r - i0;
+        const i1 = i0 + 1 >= maxDel ? 0 : i0 + 1;
+        const cb1 = combBuf1[i0] + (combBuf1[i1] - combBuf1[i0]) * frac;
+        this.combLp1 += (cb1 - this.combLp1) * combLpC;
+        const cOut1 = drySig + this.combLp1 * fb;
+        combBuf1[combIdx] = fastTanh(cOut1 * 0.88);
+        combIdx++;
+        if (combIdx >= maxDel) combIdx = 0;
+
+        const mixed = drySig * dryMix + cOut1 * combMix;
+        const shaped = fastTanh(mixed * satAmt);
+        const y = shaped - this.dcX + 0.992 * this.dcY;
+        this.dcX = shaped;
+        this.dcY = y;
+
+        let cy;
+        if (Number.isFinite(y)) {
+          cy = y < -1.8 ? -1.8 : y > 1.8 ? 1.8 : y;
+        } else {
+          this.resetState();
+          prevY = 0;
+          combIdx = 0;
+          cy = 0;
+        }
+        const mid = 0.5 * (prevY + cy);
+        prevY = cy;
+        outL[i] = mid;
+        if (i + 1 < n) outL[i + 1] = cy;
+        if (!monoSameBuf) {
+          destR[i] = mid;
+          if (i + 1 < n) destR[i + 1] = cy;
+        }
+      }
+
+      this.combIdx = combIdx;
+      this.prevLiteY = prevY;
+    }
+
+    // Dedicated half-rate (24kHz -> 2x linear upsample) ICE path for pooled remote opponents
+    processRemoteLiteBlock(outL, destR, monoSameBuf, targetRpm, targetThr, targetCut) {
+      const n = outL.length;
+      const effSr = this.sr * 0.5;
+      const invEffSr = 1.0 / effSr;
+      const maxDel = this.maxDel;
+      const twoPi = 6.283185307179586;
+      const cylCount = this.cylCount;
+      const cycleDeg = this.cycleDeg > 0 ? this.cycleDeg : 720;
+      const redlineSpan = Math.max(1000, this.redline - 800);
+      const exoticV10 = this.exoticV10;
+      const exoticScream = this.exoticScream;
+      const vtecRpm = this.vtecRpm;
+      const voices = this.voices;
+      const voiceLen = Math.min(this.voiceLimit || 8, voices.length);
+      const bankBufA = this.bankBufA;
+      const bankBufB = this.bankBufB;
+      const combBuf1 = this.combBuf1;
+      const sorted = this._sortedCyls;
+      const sLen = sorted.length;
+
+      // Hoist slow-varying parameters once per 128-sample block (zero Math.pow inside sample loop!)
+      const rpm0 = this.rpm;
+      const thr0 = this.throttle;
+      const cut0 = this.cutGate;
+      const rpmNorm = clamp((rpm0 - 800) / redlineSpan, 0, 1);
+      const idleZone = clamp(1.0 - rpmNorm / 0.24, 0, 1) * clamp(1.0 - thr0 / 0.35, 0, 1);
+      const idleBoost = idleZone * this.idleGain;
+
+      if (vtecRpm > 0) {
+        const vtecTarget = clamp((rpm0 - (vtecRpm - 180)) / 420, 0, 1);
+        this.vtecEnv += (vtecTarget - this.vtecEnv) * 0.18;
+      } else {
+        this.vtecEnv = 0;
+      }
+      const vtec = this.vtecEnv;
+      const effRasp = Math.min(1.0, this.rasp + vtec * 0.14);
+
+      const fireFreq = (rpm0 / 60) * (cylCount / (cycleDeg / 360));
+      const subStep = fireFreq * invEffSr;
+      const halfStep = subStep * 0.5;
+      const h15Step = subStep * 1.5;
+      const h20Step = subStep * 2.0;
+      const h30Step = subStep * 3.0;
+      const g15 = nyquistGain(fireFreq * 1.5, effSr);
+      const g20 = nyquistGain(fireFreq * 2.0, effSr);
+      const g30 = nyquistGain(fireFreq * 3.0, effSr);
+
+      const hiBloom = exoticV10
+        ? 0
+        : Math.pow(rpmNorm, 1.45) * (0.28 + thr0 * 0.82) * (0.24 + effRasp * 0.42) * (1.0 + vtec * 0.90) * g20;
+      const useExotic = !exoticV10 && exoticScream > 0.001;
+      const exBloom = useExotic
+        ? Math.pow(rpmNorm, 1.35) * (0.24 + thr0 * 0.76) * exoticScream * (0.50 + effRasp * 0.50)
+        : 0;
+      const vtecGain = vtec > 0.001
+        ? vtec * (0.18 + thr0 * 0.42) * (0.45 + effRasp * 0.55) * g30
+        : 0;
+      const v10Soar = exoticV10
+        ? (0.18 + Math.pow(rpmNorm, 1.05) * 0.82) * (0.42 + thr0 * 0.58) * (0.72 + effRasp * 0.24)
+        : 0;
+      const v10t15G = (0.16 + rpmNorm * 0.18) * g15;
+      const v10t20G = (0.08 + rpmNorm * 0.14) * g20;
+      const v10t30G = (0.02 + rpmNorm * 0.05) * g30;
+
+      const subGain = this.subBody * (0.24 + thr0 * 0.34);
+      const turbGain = this.airRush * (0.06 + thr0 * 0.22 + Math.pow(rpmNorm, 1.38) * 0.34) * (1.0 + vtec * 0.40);
+      const noiseLpC = Math.min(0.95, 0.26 + rpmNorm * 0.45 + vtec * 0.14);
+      const collScale = exoticV10 ? 0.48 : 0.84;
+
+      const bankDelA = Math.max(2, Math.min(maxDel - 2, Math.round(this.bankDelaySampA * 0.5)));
+      const bankDelB = Math.max(2, Math.min(maxDel - 2, Math.round(this.bankDelaySampB * 0.5)));
+      const combSampHalf = Math.max(4, Math.min(maxDel - 2, this.combSamp1 * 0.5 - rpmNorm * 2.5));
+      const fbCap = exoticV10 ? 0.62 : 0.84;
+      const fb = Math.min(fbCap, this.pipeRes * (0.52 + rpmNorm * 0.24 + thr0 * 0.08 + vtec * 0.04));
+      const lpShift = exoticV10 ? 0.34 : 0.45;
+      const combLpC = Math.min(0.95, lpShift + effRasp * (exoticV10 ? 0.18 : 0.34));
+      const dryMix = 0.68 - this.pipeRes * 0.14;
+      const combMix = 0.32 + this.pipeRes * 0.34;
+      const satAmt = 1.0 + this.drive * (0.90 + thr0 * 1.10 + rpmNorm * 0.80) + vtec * 0.35;
+      const bias = 0.095 * effRasp * thr0;
+      const tanhBias = fastTanh(bias);
+      const needIdle = idleBoost > 0.001;
+      const idleChestG = 0.28 + this.subBody * 0.16;
+      const blowArgAdd = thr0 * 1.1;
+      const ringBaseG = 0.24 + effRasp * 0.40;
+      const degStep = (rpm0 * 6.0) * invEffSr;
+
+      let bankIdx = this.bankIdx;
+      let combIdx = this.combIdx;
+      let nextIdx = this.liteNextCyl;
+      if (nextIdx >= sLen) nextIdx = 0;
+      let prevY = this.prevLiteY;
+      let subP = this.subPhase;
+      let halfP = this.halfPhase;
+      let h15P = this.harm15Phase;
+      let h20P = this.midHarmPhase;
+      let h30P = this.triHarmPhase;
+      let curRpm = rpm0;
+      let curThr = thr0;
+      let curCut = cut0;
+
+      for (let i = 0; i < n; i += 2) {
+        curRpm += (targetRpm - curRpm) * 0.0044;
+        curThr += (targetThr - curThr) * 0.008;
+        curCut += (targetCut - curCut) * 0.07;
+
+        // O(1) amortized sorted cylinder firing check
+        const prevDeg = this.crankDeg;
+        let nextDeg = prevDeg + degStep;
+        let wrapped = false;
+        if (nextDeg >= cycleDeg) {
+          nextDeg %= cycleDeg;
+          wrapped = true;
+        }
+        this.crankDeg = nextDeg;
+        const doFire = curCut > 0.15;
+        if (sLen > 0) {
+          if (wrapped) {
+            while (nextIdx < sLen) {
+              if (doFire && sorted[nextIdx].ang >= prevDeg) {
+                this.rpm = curRpm;
+                this.triggerCylinder(sorted[nextIdx].origIdx, rpmNorm, curThr, idleBoost);
+              }
+              nextIdx++;
+            }
+            nextIdx = 0;
+          }
+          while (nextIdx < sLen && sorted[nextIdx].ang < nextDeg) {
+            if (doFire) {
+              this.rpm = curRpm;
+              this.triggerCylinder(sorted[nextIdx].origIdx, rpmNorm, curThr, idleBoost);
+            }
+            nextIdx++;
+          }
+        }
+
+        // 8-voice fast pulse envelope (zero Math.exp)
+        let bankA = 0;
+        let bankB = 0;
+        let envEnergy = 0;
+        for (let vi = 0; vi < voiceLen; vi++) {
+          const v = voices[vi];
+          if (!v.active) continue;
+          const u = v.t / v.dur;
+          if (!(u < 1.0)) {
+            v.active = false;
+            continue;
+          }
+          const invU = 1.0 - u;
+          const attack = u * (4.5 * v.sharp);
+          const atkC = attack < 1.0 ? attack : 1.0;
+          const decay = invU * invU;
+          const blowdown = Math.sin(u * 4.2 + blowArgAdd);
+          const portRing = Math.sin(v.t * v.ringHz * twoPi) * ringBaseG * decay * invU;
+          const sample = (blowdown * atkC * decay + portRing) * v.amp;
+          if (v.bank === 0) bankA += sample;
+          else bankB += sample;
+          envEnergy += sample < 0 ? -sample : sample;
+          v.t += invEffSr;
+        }
+
+        bankA *= curCut;
+        bankB *= curCut;
+
+        bankBufA[bankIdx] = bankA;
+        bankBufB[bankIdx] = bankB;
+        let rA = bankIdx - bankDelA;
+        if (rA < 0) rA += maxDel;
+        let rB = bankIdx - bankDelB;
+        if (rB < 0) rB += maxDel;
+        const collector = (bankBufA[rA] + bankBufB[rB]) * 0.72 + (bankA + bankB) * 0.28;
+        bankIdx++;
+        if (bankIdx >= maxDel) bankIdx = 0;
+
+        // Advance only needed harmonic phase accumulators
+        subP += subStep; if (subP >= 1.0) subP -= 1.0;
+        halfP += halfStep; if (halfP >= 1.0) halfP -= 1.0;
+        h20P += h20Step; if (h20P >= 1.0) h20P -= 1.0;
+
+        const wSub = Math.sin(subP * twoPi);
+        const wHalf = Math.sin(halfP * twoPi);
+
+        let idleBody = 0;
+        if (needIdle) {
+          const camLope = 0.80 + 0.20 * wHalf;
+          const chest = (wSub * 0.54 + wHalf * 0.46) * idleChestG * camLope;
+          idleBody = (chest + collector * 0.36) * idleBoost * curCut;
+        }
+
+        const subSig = (wSub * 0.58 + wHalf * 0.42) * subGain * curCut;
+        let harmSig = 0;
+        if (exoticV10) {
+          h15P += h15Step; if (h15P >= 1.0) h15P -= 1.0;
+          h30P += h30Step; if (h30P >= 1.0) h30P -= 1.0;
+          harmSig = (
+            wHalf * 0.22 +
+            wSub * 0.42 +
+            Math.sin(h15P * twoPi) * v10t15G +
+            Math.sin(h20P * twoPi) * v10t20G +
+            Math.sin(h30P * twoPi) * v10t30G
+          ) * v10Soar * curCut;
+        } else {
+          harmSig = Math.sin(h20P * twoPi) * hiBloom * curCut;
+          if (useExotic) {
+            h15P += h15Step; if (h15P >= 1.0) h15P -= 1.0;
+            h30P += h30Step; if (h30P >= 1.0) h30P -= 1.0;
+            harmSig += (Math.sin(h15P * twoPi) * 0.16 * g15 + Math.sin(h30P * twoPi) * 0.20 * g30) * exBloom * curCut;
+          } else if (vtecGain > 0) {
+            h30P += h30Step; if (h30P >= 1.0) h30P -= 1.0;
+            harmSig += Math.sin(h30P * twoPi) * vtecGain * curCut;
+          }
+        }
+
+        // Pulse-modulated exhaust turbulence
+        const rawN = this.rand();
+        this.noiseLp += (rawN - this.noiseLp) * noiseLpC;
+        const bpN = this.noiseLp - this.noiseHp;
+        this.noiseHp += (this.noiseLp - this.noiseHp) * 0.088;
+        this.pulseEnv += ((envEnergy < 2.5 ? envEnergy : 2.5) - this.pulseEnv) * 0.08;
+        const turbulence = bpN * turbGain * (0.35 + this.pulseEnv * 0.85);
+
+        const drySig = collector * collScale + idleBody + subSig + harmSig + turbulence;
+
+        // Single fractional comb resonator with fastTanh
+        let r = combIdx - combSampHalf;
+        if (r < 0) r += maxDel;
+        const i0 = r | 0;
+        const frac = r - i0;
+        const i1 = i0 + 1 >= maxDel ? 0 : i0 + 1;
+        const cb1 = combBuf1[i0] + (combBuf1[i1] - combBuf1[i0]) * frac;
+        this.combLp1 += (cb1 - this.combLp1) * combLpC;
+        const cOut1 = drySig + this.combLp1 * fb;
+        combBuf1[combIdx] = fastTanh(cOut1 * 0.90);
+        combIdx++;
+        if (combIdx >= maxDel) combIdx = 0;
+
+        const mixed = drySig * dryMix + cOut1 * combMix;
+        const shaped = fastTanh(mixed * satAmt + bias) - tanhBias;
+        const y = shaped - this.dcX + 0.992 * this.dcY;
+        this.dcX = shaped;
+        this.dcY = y;
+
+        let cy;
+        if (Number.isFinite(y)) {
+          cy = y < -1.8 ? -1.8 : y > 1.8 ? 1.8 : y;
+        } else {
+          this.resetState();
+          prevY = 0;
+          bankIdx = 0;
+          combIdx = 0;
+          nextIdx = 0;
+          subP = halfP = h15P = h20P = h30P = 0;
+          cy = 0;
+        }
+
+        // 2x linear upsample (half-rate -> full SR)
+        const mid = 0.5 * (prevY + cy);
+        prevY = cy;
+        outL[i] = mid;
+        if (i + 1 < n) outL[i + 1] = cy;
+        if (!monoSameBuf) {
+          destR[i] = mid;
+          if (i + 1 < n) destR[i + 1] = cy;
+        }
+      }
+
+      this.rpm = curRpm;
+      this.throttle = curThr;
+      this.cutGate = curCut;
+      this.bankIdx = bankIdx;
+      this.combIdx = combIdx;
+      this.liteNextCyl = nextIdx;
+      this.prevLiteY = prevY;
+      this.subPhase = subP;
+      this.halfPhase = halfP;
+      this.harm15Phase = h15P;
+      this.midHarmPhase = h20P;
+      this.triHarmPhase = h30P;
+    }
+
     processBlock(outL, outR, params) {
       if (!outL || !outL.length) return;
       const destR = outR && outR.length >= outL.length ? outR : outL;
@@ -784,6 +1249,22 @@
       const sr = this.sr;
       const invSr = 1.0 / sr;
       const p = params && typeof params === 'object' ? params : {};
+
+      // Zero-CPU sleep when pooled remote slot is idle
+      const activeVal = p.active === undefined ? 1.0 : clamp(finiteOr(p.active, 1.0), 0, 1);
+      if (activeVal < 0.01) {
+        outL.fill(0);
+        if (!monoSameBuf) destR.fill(0);
+        this._wasInactive = true;
+        return;
+      }
+      if (this._wasInactive) {
+        this._wasInactive = false;
+        this.resetState();
+        const wakeMin = this.evMode ? 0 : 400;
+        if (Number.isFinite(p.rpm)) this.rpm = clamp(p.rpm, wakeMin, 24000);
+        if (Number.isFinite(p.throttle)) this.throttle = clamp(p.throttle, 0, 1);
+      }
 
       const minRpm = this.evMode ? 0 : 400;
       const targetRpm = clamp(finiteOr(p.rpm, this.rpm), minRpm, 24000);
@@ -804,6 +1285,15 @@
       if (!Number.isFinite(this.cutGate)) this.cutGate = targetCut;
       if (!Number.isFinite(this.crankDeg)) this.crankDeg = 0;
       if (!Number.isFinite(this.vtecEnv)) this.vtecEnv = 0;
+
+      if (this.remoteLite) {
+        if (this.evMode) {
+          this.processRemoteLiteEvBlock(outL, destR, monoSameBuf, targetRpm, targetThr, targetCut);
+        } else {
+          this.processRemoteLiteBlock(outL, destR, monoSameBuf, targetRpm, targetThr, targetCut);
+        }
+        return;
+      }
 
       if (this.evMode) {
         const rpmArr = p.rpmArr && p.rpmArr.length > 1 ? p.rpmArr : null;
@@ -1137,7 +1627,8 @@
           { name: 'pipeRes', defaultValue: 0.64, minValue: 0, maxValue: 0.95, automationRate: 'k-rate' },
           { name: 'subBody', defaultValue: 0.66, minValue: 0, maxValue: 1.5, automationRate: 'k-rate' },
           { name: 'airRush', defaultValue: 0.62, minValue: 0, maxValue: 1.5, automationRate: 'k-rate' },
-          { name: 'idleGain', defaultValue: 1.0, minValue: 0, maxValue: 1.5, automationRate: 'k-rate' }
+          { name: 'idleGain', defaultValue: 1.0, minValue: 0, maxValue: 1.5, automationRate: 'k-rate' },
+          { name: 'active', defaultValue: 1.0, minValue: 0, maxValue: 1, automationRate: 'k-rate' }
         ];
       }
 
@@ -1170,7 +1661,8 @@
           pipeRes: pr.pipeRes && pr.pipeRes[0],
           subBody: pr.subBody && pr.subBody[0],
           airRush: pr.airRush && pr.airRush[0],
-          idleGain: pr.idleGain && pr.idleGain[0]
+          idleGain: pr.idleGain && pr.idleGain[0],
+          active: pr.active && pr.active[0]
         });
         return true;
       }

@@ -1657,6 +1657,9 @@
       if (hud.setLowSpecMode) hud.setLowSpecMode(state.lowSpecMode);
       if (hud.syncRacingLineButtons) hud.syncRacingLineButtons(p.showRacingLine !== false);
     }
+    if (sound && sound.setLowSpecMode) {
+      sound.setLowSpecMode(state.lowSpecMode);
+    }
     if (persistActive) {
       saveActiveDrivePrefs();
       try {
@@ -1744,6 +1747,7 @@
     state.lowSpecMode = !!enabled;
     if (world && world.setLowSpecMode) world.setLowSpecMode(state.lowSpecMode);
     if (hud && hud.setLowSpecMode) hud.setLowSpecMode(state.lowSpecMode);
+    if (sound && sound.setLowSpecMode) sound.setLowSpecMode(state.lowSpecMode);
     if (state.playerPhys && world && world.playerCar && world.syncCarMesh) {
       world.syncCarMesh(
         world.playerCar,
@@ -5127,7 +5131,7 @@
               carId: r.carId || 'gtr',
               x: r.x,
               z: r.z,
-              rpm: r.rpm || 1200,
+              rpm: typeof r.rpm === 'number' && isFinite(r.rpm) ? r.rpm : 1200,
               throttle: r.throttle || 0,
               speed: r.speed || 0,
               popTriggered: !!r.popTriggered
@@ -5142,7 +5146,7 @@
                   carId: ai.carId || (ai.phys.carDef && ai.phys.carDef.id) || 'gtr',
                   x: ai.phys.x,
                   z: ai.phys.z,
-                  rpm: ai.phys.rpm || 1200,
+                  rpm: typeof ai.phys.rpm === 'number' && isFinite(ai.phys.rpm) ? ai.phys.rpm : 1200,
                   throttle: ai.phys.throttle || 0,
                   speed: Math.hypot(ai.phys.vLong || 0, ai.phys.vLat || 0),
                   popTriggered: (ai.phys.flameTimer || 0) > 0.04
@@ -5171,7 +5175,7 @@
                 carId: ai.carId || (ai.phys.carDef && ai.phys.carDef.id) || 'gtr',
                 x: ai.phys.x,
                 z: ai.phys.z,
-                rpm: ai.phys.rpm || 1200,
+                rpm: typeof ai.phys.rpm === 'number' && isFinite(ai.phys.rpm) ? ai.phys.rpm : 1200,
                 throttle: ai.phys.throttle || 0,
                 speed: Math.hypot(ai.phys.vLong || 0, ai.phys.vLat || 0),
                 popTriggered: (ai.phys.flameTimer || 0) > 0.04
@@ -5302,6 +5306,7 @@
   if (world.setResolutionScale) world.setResolutionScale(_bootCfg.scale);
   if (world.setLowSpecMode) world.setLowSpecMode(state.lowSpecMode);
   if (hud.setLowSpecMode) hud.setLowSpecMode(state.lowSpecMode);
+  if (sound && sound.setLowSpecMode) sound.setLowSpecMode(state.lowSpecMode);
   pushRenderStatsToBridge(0);
   window.addEventListener('resize', () => {
     const safeFps = typeof fpsLastShown === 'number' && fpsLastShown > 0 ? fpsLastShown : 0;
