@@ -2883,11 +2883,188 @@ button.assist-lamp.tcs {
   color: #bbf7d0;
 }
 
+.spec-collapse-btn {
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.9);
+  color: #cbd5e1;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.spec-collapse-btn:hover,
+.spec-collapse-btn.active {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(14, 165, 233, 0.22);
+  color: #e0f2fe;
+}
+
+.spectator-panel.is-minimized .spectator-cards,
+.spectator-panel.is-minimized .spectator-header {
+  display: none !important;
+}
+
+.spectator-panel.is-minimized .spec-opt-bar {
+  margin-bottom: 0;
+}
+
 #race-hud:has(#spectator-panel.style-battle:not(.hidden)) .hud-bottom-left,
 #race-hud:has(#spectator-panel.style-battle:not(.hidden)) .navmap-card,
 #race-hud:has(#spectator-panel.style-battle:not(.hidden)) .telemetry-card,
 #race-hud:has(#spectator-panel.style-battle:not(.hidden)) .input-card {
   bottom: 184px;
+}
+
+#race-hud:has(#spectator-panel.is-minimized:not(.hidden)) .hud-bottom-left,
+#race-hud:has(#spectator-panel.is-minimized:not(.hidden)) .navmap-card,
+#race-hud:has(#spectator-panel.is-minimized:not(.hidden)) .telemetry-card,
+#race-hud:has(#spectator-panel.is-minimized:not(.hidden)) .input-card {
+  bottom: 52px;
+}
+
+/* Ultra-compact bottom dock for AI Simulation on mobile phones & short landscape screens */
+@media (max-width: 960px), (max-height: 540px), (pointer: coarse) {
+  .spectator-panel,
+  .spectator-panel.style-battle {
+    bottom: max(2px, env(safe-area-inset-bottom));
+    width: calc(100vw - 10px);
+    max-width: 98vw;
+    padding: 4px 5px;
+    border-radius: 9px;
+    background: rgba(9, 13, 22, 0.80);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  }
+
+  .spectator-panel .spectator-header {
+    display: none !important;
+  }
+
+  .spectator-panel .spec-opt-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 4px;
+    margin-bottom: 3px;
+    padding: 2px 4px;
+    border-radius: 6px;
+    font-size: 9px;
+  }
+
+  .spectator-panel .spec-opt-bar::-webkit-scrollbar,
+  .spectator-panel .spectator-cards::-webkit-scrollbar {
+    display: none;
+  }
+
+  .spectator-panel .spec-opt-status {
+    white-space: nowrap;
+    flex-shrink: 0;
+    max-width: 112px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 9px;
+  }
+
+  .spectator-panel .spec-speed-group {
+    flex-shrink: 0;
+    gap: 2px;
+    margin-left: auto;
+  }
+
+  .spectator-panel .spec-speed-btn,
+  .spectator-panel .spec-action-btn,
+  .spectator-panel .spec-col-toggle,
+  .spectator-panel .spec-collapse-btn {
+    padding: 2px 5px;
+    font-size: 9px;
+    border-radius: 5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    min-height: 20px;
+    line-height: 1.1;
+  }
+
+  .spectator-panel .spec-collapse-btn {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    background: rgba(15, 23, 42, 0.96);
+    box-shadow: -6px 0 10px rgba(9, 13, 22, 0.92);
+  }
+
+  .spectator-panel .spec-col-toggle input {
+    width: 10px;
+    height: 10px;
+  }
+
+  .spectator-panel .spectator-cards,
+  .spectator-panel .spectator-cards.four-cars {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 4px;
+  }
+
+  .spectator-panel .spec-card {
+    flex: 0 0 auto;
+    min-width: 96px;
+    max-width: 138px;
+    padding: 3px 6px;
+    border-radius: 6px;
+    gap: 1px;
+  }
+
+  .spectator-panel .spec-card-head {
+    font-size: 9.5px;
+    gap: 3px;
+  }
+
+  .spectator-panel .spec-dot {
+    width: 6px;
+    height: 6px;
+  }
+
+  .spectator-panel .spec-rank {
+    font-size: 8.5px;
+  }
+
+  .spectator-panel .spec-card-stats {
+    font-size: 8.8px;
+    line-height: 1.15;
+  }
+
+  .spectator-panel .spec-card-sub {
+    display: none;
+  }
+
+  #race-hud:has(#spectator-panel:not(.hidden)) .hud-bottom-left,
+  #race-hud:has(#spectator-panel:not(.hidden)) .navmap-card,
+  #race-hud:has(#spectator-panel:not(.hidden)) .telemetry-card,
+  #race-hud:has(#spectator-panel:not(.hidden)) .input-card,
+  #race-hud:has(#spectator-panel.style-battle:not(.hidden)) .hud-bottom-left,
+  #race-hud:has(#spectator-panel.style-battle:not(.hidden)) .navmap-card,
+  #race-hud:has(#spectator-panel.style-battle:not(.hidden)) .telemetry-card,
+  #race-hud:has(#spectator-panel.style-battle:not(.hidden)) .input-card {
+    bottom: 66px;
+  }
+
+  #race-hud:has(#spectator-panel.is-minimized:not(.hidden)) .hud-bottom-left,
+  #race-hud:has(#spectator-panel.is-minimized:not(.hidden)) .navmap-card,
+  #race-hud:has(#spectator-panel.is-minimized:not(.hidden)) .telemetry-card,
+  #race-hud:has(#spectator-panel.is-minimized:not(.hidden)) .input-card {
+    bottom: 34px;
+  }
 }
 
 .tune-option-row.cols-4 {

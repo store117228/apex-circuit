@@ -2788,6 +2788,15 @@
           if (this.cb.onShowSimReport) this.cb.onShowSimReport();
         });
       }
+      const specCollapseBtn = document.getElementById('spec-collapse-btn');
+      if (specCollapseBtn && this.el.spectatorPanel) {
+        specCollapseBtn.addEventListener('click', () => {
+          const min = this.el.spectatorPanel.classList.toggle('is-minimized');
+          specCollapseBtn.textContent = min ? '▴ 펼치기' : '▾ 접기';
+          specCollapseBtn.classList.toggle('active', min);
+          specCollapseBtn.blur();
+        });
+      }
 
       this.bindMultiplayerEvents();
     }
