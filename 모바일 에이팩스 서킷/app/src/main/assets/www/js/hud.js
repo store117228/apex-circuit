@@ -6157,7 +6157,6 @@
       const hydro = (p && p.hydroplane) || 0;
       const draftOn = slip > 0.12;
       const hydroOn = hydro > 0.22;
-      const anyAeroOn = isWet || hydroOn;
 
       if (this._aeroDraftOn !== draftOn) {
         this._aeroDraftOn = draftOn;
@@ -6200,14 +6199,6 @@
         if (hydroEl) {
           this.el.hudHydroBadge = hydroEl;
           hydroEl.classList.toggle('hidden', !hydroOn);
-        }
-      }
-      if (this._aeroAnyOn !== anyAeroOn) {
-        this._aeroAnyOn = anyAeroOn;
-        const aeroEl = this.el.hudAeroStatus || document.getElementById('hud-aero-status');
-        if (aeroEl) {
-          this.el.hudAeroStatus = aeroEl;
-          aeroEl.classList.toggle('hidden', !anyAeroOn);
         }
       }
 

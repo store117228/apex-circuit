@@ -10039,7 +10039,7 @@
 
     ctx.fillStyle = '#93c5fd';
     ctx.font = '800 28px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 5.0v', 540, 278);
+    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 5.1v', 540, 278);
 
     // Outer metallic frame
     ctx.strokeStyle = 'rgba(148, 197, 255, 0.45)';
@@ -10065,7 +10065,7 @@
     ctx.fillRect(0, 0, 512, 44);
     ctx.fillStyle = '#38bdf8';
     ctx.font = '800 18px "JetBrains Mono", monospace';
-    ctx.fillText('DYNO & TELEMETRY LIVE · 5.0v', 22, 28);
+    ctx.fillText('DYNO & TELEMETRY LIVE · 5.1v', 22, 28);
 
     // Dyno grid
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
@@ -11579,9 +11579,9 @@
             env.hemi.groundColor.setHex(0x162033);
             env.hemi.intensity = 0.86;
           } else if (isRain) {
-            env.hemi.color.setHex(0x8aa1b8);
-            env.hemi.groundColor.setHex(0x26313d);
-            env.hemi.intensity = 0.88;
+            env.hemi.color.setHex(0x7c93ab);
+            env.hemi.groundColor.setHex(0x232d38);
+            env.hemi.intensity = 0.80;
           }
         }
 
@@ -11603,8 +11603,8 @@
             env.sun.intensity = 1.15;
             this.sunOffset.set(120, 165, 110);
           } else if (isRain) {
-            env.sun.color.setHex(0xb9cde0);
-            env.sun.intensity = 0.92;
+            env.sun.color.setHex(0xa8bdd2);
+            env.sun.intensity = 0.74;
             this.sunOffset.set(80, 180, 90);
           }
           env.sun.position.copy(this.sunOffset);
@@ -11639,7 +11639,7 @@
               : isNight
                 ? 1.14
                 : isRain
-                  ? 1.02
+                  ? 0.96
                   : env.baseExposure;
         }
 
@@ -11648,10 +11648,10 @@
             const rm = env.roadMaterials[i];
             if (!rm || !rm.mat) continue;
             if (isRain) {
-              rm.mat.color.copy(rm.baseColor).multiplyScalar(0.62);
-              rm.mat.roughness = Math.min(rm.baseRoughness, 0.24);
-              rm.mat.metalness = Math.max(rm.baseMetalness, 0.28);
-              rm.mat.envMapIntensity = 2.15;
+              rm.mat.color.copy(rm.baseColor).multiplyScalar(0.56);
+              rm.mat.roughness = Math.min(rm.baseRoughness, 0.58);
+              rm.mat.metalness = Math.min(Math.max(rm.baseMetalness, 0.06), 0.08);
+              rm.mat.envMapIntensity = 0.60;
             } else {
               rm.mat.color.copy(rm.baseColor);
               rm.mat.roughness = rm.baseRoughness;

@@ -3884,17 +3884,17 @@
       const dx = (Number(rx) || 0) - lx;
       const dz = (Number(rz) || 0) - lz;
       const dist = Math.hypot(dx, dz);
-      const maxDist = 125;
-      const refDist = 9;
+      const maxDist = 52;
+      const refDist = 5.5;
 
       if (!isFinite(dist) || dist >= maxDist) {
-        return { dist: maxDist, distGain: 0, pan: 0, airFactor: 0.42, inRange: false };
+        return { dist: maxDist, distGain: 0, pan: 0, airFactor: 0.30, inRange: false };
       }
 
-      // Smooth inverse + quadratic rolloff reaching exact 0 at maxDist (125m)
-      const inv = refDist / (refDist + dist * 0.95 + dist * dist * 0.012);
+      // Aggressive distance rolloff: crisp when side-by-side, quiet by ~20m (prevents launch grid clutter), silent at 52m
+      const inv = refDist / (refDist + dist * 1.18 + dist * dist * 0.052);
       const edgeFade = Math.max(0, 1 - dist / maxDist);
-      const distGain = Math.min(1.0, inv * Math.pow(edgeFade, 0.75));
+      const distGain = Math.min(1.0, inv * Math.pow(edgeFade, 1.45));
 
       // Three.js right-handed heading convention (forward = (sinH, cosH), right = (-cosH, sinH))
       const rightX = -Math.cos(heading);
@@ -3902,8 +3902,8 @@
       const rightDot = dx * rightX + dz * rightZ;
       const pan = Math.max(-0.92, Math.min(0.92, rightDot / Math.max(4.5, dist)));
 
-      // Distance air-absorption lowpass factor (1.0 close -> 0.42 at max range)
-      const airFactor = 1.0 - 0.58 * Math.min(1, dist / maxDist);
+      // Distance air-absorption lowpass factor (1.0 close -> 0.30 at max range)
+      const airFactor = 1.0 - 0.70 * Math.min(1, dist / maxDist);
 
       return { dist, distGain, pan, airFactor, inRange: true };
     }
@@ -4382,7 +4382,7 @@
           const e = enriched[i];
           if (
             e.sp.inRange &&
-            e.sp.distGain > 0.004 &&
+            e.sp.distGain > 0.007 &&
             isDspCarId(e.targetCarId) &&
             resolveEngineVersion(e.prof, e.targetCarId) !== '1.0'
           ) {
@@ -4515,7 +4515,7 @@
         }
         if (slot.voiceGain && slot.voiceGain.gain) {
           const energy = 0.38 + throttle * 0.40 + rpmRatio * 0.22;
-          const targetGain = Math.min(0.68, energy * (d2.dspGain || 0.40) * (d2.masterVol || 0.95) * 2.45 * sp.distGain);
+          const targetGain = Math.min(0.56, energy * (d2.dspGain || 0.40) * (d2.masterVol || 0.95) * 2.05 * sp.distGain);
           slot.voiceGain.gain.setTargetAtTime(targetGain, now, 0.03);
         }
 
@@ -4610,7 +4610,7 @@
         // Gain scales with throttle, RPM energy, car rev volume, and smooth distance rolloff
         const revVolScale = Math.min(1.25, (prof.rev && prof.rev.volume) || 1.0);
         const energy = 0.28 + throttle * 0.42 + rpmRatio * 0.30;
-        const targetGain = Math.min(0.46, energy * revVolScale * sp.distGain * 0.44);
+        const targetGain = Math.min(0.38, energy * revVolScale * sp.distGain * 0.36);
         voice.voiceGain.gain.setTargetAtTime(targetGain, now, 0.035);
 
         // Remote popcorn / backfire pop trigger (cooldown-throttled per remote car)
