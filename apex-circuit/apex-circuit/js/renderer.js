@@ -10039,7 +10039,7 @@
 
     ctx.fillStyle = '#93c5fd';
     ctx.font = '800 28px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 4.6v', 540, 278);
+    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 4.7v', 540, 278);
 
     // Outer metallic frame
     ctx.strokeStyle = 'rgba(148, 197, 255, 0.45)';
@@ -10065,7 +10065,7 @@
     ctx.fillRect(0, 0, 512, 44);
     ctx.fillStyle = '#38bdf8';
     ctx.font = '800 18px "JetBrains Mono", monospace';
-    ctx.fillText('DYNO & TELEMETRY LIVE · 4.6v', 22, 28);
+    ctx.fillText('DYNO & TELEMETRY LIVE · 4.7v', 22, 28);
 
     // Dyno grid
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
@@ -10703,7 +10703,8 @@
     }
 
     computeEffectivePixelRatio() {
-      const rawDpr = Math.min(Math.max(Number(window.devicePixelRatio) || 1, 0.5), 4.0);
+      const maxDpr = window.APEX_MOBILE ? 1.85 : 4.0;
+      const rawDpr = Math.min(Math.max(Number(window.devicePixelRatio) || 1, 0.5), maxDpr);
       const scale = Math.max(
         0.5,
         Math.min(

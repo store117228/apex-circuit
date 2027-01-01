@@ -4715,12 +4715,15 @@
   let bridgeStatsLastSent = 0;
   const MOBILE_TARGET_FPS = 60;
   const MOBILE_FRAME_MS = 1000 / MOBILE_TARGET_FPS;
+  // iOS Safari rounds rAF timestamps to 1ms and can jitter slightly below 16.67ms;
+  // skip only frames arriving well under 60Hz (e.g. 90/120Hz displays) to avoid halving to 30fps.
+  const MOBILE_SKIP_THRESHOLD_MS = 12.5;
   let lastMobileRenderAt = 0;
 
   function loop(now) {
     requestAnimationFrame(loop);
     if (window.APEX_MOBILE) {
-      if (lastMobileRenderAt > 0 && (now - lastMobileRenderAt) < (MOBILE_FRAME_MS - 0.75)) {
+      if (lastMobileRenderAt > 0 && (now - lastMobileRenderAt) < MOBILE_SKIP_THRESHOLD_MS) {
         return;
       }
       lastMobileRenderAt = now;
