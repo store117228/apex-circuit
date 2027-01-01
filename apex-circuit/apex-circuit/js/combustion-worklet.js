@@ -520,6 +520,11 @@
       this.prevLiteY = 0;
       this.liteNextCyl = 0;
       this._sortedCyls = [];
+      // Live 2.0 Studio fine-tuning controls (0st = exact preset pitch, unchanged)
+      this.pitchSemis = 0;
+      this.idlePitchSemis = 0;
+      this._pitchMult = 1.0;
+      this._idlePitchMult = 1.0;
       this._rebuildSortedCyls();
     }
 
@@ -677,28 +682,30 @@
       return s0 + (buf[i1] - s0) * frac;
     }
 
-    triggerCylinder(cylIdx, rpmNorm, thr, idleBoost) {
+    triggerCylinder(cylIdx, rpmNorm, thr, idleBoost, pitchMult) {
       const vLimit = this.voiceLimit || this.voices.length;
       this.vCursor = this.vCursor % vLimit;
       const v = this.voices[this.vCursor];
       this.vCursor = (this.vCursor + 1) % vLimit;
+      const pMult = pitchMult > 0 ? pitchMult : 1.0;
       const gVar = this.exoticV10 ? (0.98 + ((this.cylGains[cylIdx] || 1.0) - 1.0) * 0.25) : (this.cylGains[cylIdx] || 1.0);
       const randAmt = this.exoticV10 ? (0.012 + this.grit * 0.025) : (0.035 + this.grit * 0.12);
       const randCycle = 1.0 + this.rand() * randAmt;
-      // Base pulse duration compresses naturally as RPM rises (0.55ms floor keeps 54° odd-fire V10 crisp at 8,700 RPM!)
-      const fireHz = Math.max(15, (this.rpm / 60) * (this.cylCount / (this.cycleDeg / 360)));
+      // Base pulse duration compresses naturally as RPM rises (0.55ms floor keeps 54° odd-fire V10 crisp at 8,700+ RPM!)
+      const fireHz = Math.max(15, ((this.rpm * pMult) / 60) * (this.cylCount / (this.cycleDeg / 360)));
       const period = 1.0 / fireHz;
       const vtecBoost = this.vtecEnv;
       const idleLift = 1.0 + (idleBoost || 0) * 0.72;
+      const ringScale = Math.abs(pMult - 1.0) > 0.002 ? Math.pow(pMult, 0.55) : 1.0;
       v.active = true;
       v.t = 0;
-      v.dur = clamp(period * (1.28 - thr * 0.34), 0.00055, 0.016);
+      v.dur = clamp(period * (1.28 - thr * 0.34), 0.00045, 0.022);
       v.amp = (0.34 + thr * 0.72 + rpmNorm * 0.24 + vtecBoost * 0.16) * idleLift * gVar * randCycle;
       v.bank = this.firingBanks[cylIdx] || 0;
       v.sharp = 1.0 + thr * 1.55 + rpmNorm * 1.45 + this.rasp * 1.05 + vtecBoost * 1.40;
       // Smooth deterministic port resonance (minimal random beat on V10 so tone stays silky & pure)
       const ringRand = this.exoticV10 ? this.rand() * 8 : this.rand() * 42;
-      v.ringHz = 280 + rpmNorm * 980 + thr * 320 + vtecBoost * 260 + ringRand;
+      v.ringHz = (280 + rpmNorm * 980 + thr * 320 + vtecBoost * 260 + ringRand) * ringScale;
     }
 
     processEvBlock(outL, destR, monoSameBuf, targetRpm, targetThr, targetCut, rpmArr, thrArr) {
@@ -710,6 +717,9 @@
       const nyqCap = sr * 0.36;
       const redline = Math.max(4000, this.redline);
       const idleGain = this.idleGain;
+      const pMult = this._pitchMult > 0 ? this._pitchMult : 1.0;
+      const ipMult = this._idlePitchMult > 0 ? this._idlePitchMult : 1.0;
+      const combScale = Math.abs(pMult - 1.0) > 0.002 ? Math.pow(pMult, -0.45) : 1.0;
       const rpmAlpha = rpmArr ? 0.22 : 0.0028;
       const thrAlpha = thrArr ? 0.22 : 0.004;
 
@@ -734,16 +744,17 @@
 
         // Sleek standstill sci-fi readiness aura scaled by idleGain (audible ~0.08-0.12 RMS, never dead silent!)
         const motionAmt = clamp(rpm / 1200, 0, 1);
+        const effPitch = pMult + (ipMult - pMult) * (1.0 - motionAmt);
         const readyAura = (1.0 - motionAmt) * 0.14 * idleGain;
         const driveEnv = readyAura + (0.04 + motionAmt * 0.96) * (0.28 + thr * 0.72);
         const load = 0.22 + thr * 0.78;
 
         // Layered dual-inverter harmonic chord + sub-bass electric torque hum
-        const baseHz = Math.min(nyqCap * 0.4, 58 + rpm * 0.031);
-        const subHz = Math.max(34, baseHz * 0.5);
+        const baseHz = Math.min(nyqCap * 0.4, (58 + rpm * 0.031) * effPitch);
+        const subHz = Math.max(24, baseHz * 0.5);
         const chord5Hz = Math.min(nyqCap * 0.65, baseHz * 1.498);
         const detHz = Math.min(nyqCap * 0.75, baseHz * 2.008);
-        const carrierHz = Math.min(nyqCap, 360 + Math.pow(rpmNorm, 1.12) * 3200);
+        const carrierHz = Math.min(nyqCap, (360 + Math.pow(rpmNorm, 1.12) * 3200) * effPitch);
 
         this.evPhaseSub = (this.evPhaseSub + subHz * invSr) % 1.0;
         this.evPhaseA = (this.evPhaseA + baseHz * invSr) % 1.0;
@@ -780,8 +791,8 @@
         const drySig = chordSig * 0.68 + plasmaWhoosh + shiftPulse;
 
         // Resonant metallic sci-fi comb shimmer (fractional delay — zero integer stair-steps!)
-        const cS1 = Math.max(8, this.combSamp1 - rpmNorm * 8.0);
-        const cS2 = Math.max(10, this.combSamp2 - rpmNorm * 10.0);
+        const cS1 = clamp(this.combSamp1 * combScale - rpmNorm * 8.0, 8, maxDel - 2);
+        const cS2 = clamp(this.combSamp2 * combScale - rpmNorm * 10.0, 10, maxDel - 2);
         const cb1 = this.readDelayFrac(this.combBuf1, this.combIdx, cS1, maxDel);
         const cb2 = this.readDelayFrac(this.combBuf2, this.combIdx, cS2, maxDel);
 
@@ -844,15 +855,19 @@
       const thr0 = this.throttle;
       const rpmNorm0 = clamp(rpm0 / redline, 0, 1);
       const motion0 = clamp(rpm0 / 1200, 0, 1);
+      const pMult = this._pitchMult > 0 ? this._pitchMult : 1.0;
+      const ipMult = this._idlePitchMult > 0 ? this._idlePitchMult : 1.0;
+      const effPitch = pMult + (ipMult - pMult) * (1.0 - motion0);
+      const combScale = Math.abs(pMult - 1.0) > 0.002 ? Math.pow(pMult, -0.45) : 1.0;
       const readyAura0 = (1.0 - motion0) * 0.14 * this.idleGain;
       const driveEnv0 = readyAura0 + (0.04 + motion0 * 0.96) * (0.28 + thr0 * 0.72);
       const load0 = 0.22 + thr0 * 0.78;
-      const baseHz = Math.min(nyqCap * 0.4, 58 + rpm0 * 0.031);
-      const subStep = Math.max(34, baseHz * 0.5) * invEffSr;
+      const baseHz = Math.min(nyqCap * 0.4, (58 + rpm0 * 0.031) * effPitch);
+      const subStep = Math.max(24, baseHz * 0.5) * invEffSr;
       const baseStep = baseHz * invEffSr;
       const chord5Step = Math.min(nyqCap * 0.65, baseHz * 1.498) * invEffSr;
       const detStep = Math.min(nyqCap * 0.75, baseHz * 2.008) * invEffSr;
-      const carStep = Math.min(nyqCap, 360 + Math.pow(rpmNorm0, 1.12) * 3200) * invEffSr;
+      const carStep = Math.min(nyqCap, (360 + Math.pow(rpmNorm0, 1.12) * 3200) * effPitch) * invEffSr;
       const fmAmt = (this.grit * 0.22 + thr0 * 0.18) * motion0;
       const wSubG = 0.44 + this.subBody * 0.44;
       const wFifthG = (0.28 + this.rasp * 0.26) * (0.35 + load0 * 0.65);
@@ -861,7 +876,7 @@
       const jetGain = this.airRush * (0.02 + Math.pow(rpmNorm0, 1.05) * 0.34 + thr0 * 0.16) * (0.18 + motion0 * 0.82);
       const noiseLpC = 0.28 + rpmNorm0 * 0.42;
       const noiseHpC = 0.08 + rpmNorm0 * 0.09;
-      const combSampHalf = Math.max(4, Math.min(maxDel - 2, this.combSamp1 * 0.5 - rpmNorm0 * 4.0));
+      const combSampHalf = Math.max(4, Math.min(maxDel - 2, this.combSamp1 * 0.5 * combScale - rpmNorm0 * 4.0));
       const fb = Math.min(0.74, this.pipeRes * (0.42 + rpmNorm0 * 0.22));
       const combLpC = Math.min(0.95, 0.52 + this.rasp * 0.32);
       const dryMix = 0.68 - this.pipeRes * 0.14;
@@ -971,7 +986,7 @@
       const cycleDeg = this.cycleDeg > 0 ? this.cycleDeg : 720;
       const redlineSpan = Math.max(1000, this.redline - 800);
       const exoticV10 = this.exoticV10;
-      const exoticScream = this.exoticScream;
+      const exoticScream = this._exoticScreamEff >= 0 ? this._exoticScreamEff : this.exoticScream;
       const vtecRpm = this.vtecRpm;
       const voices = this.voices;
       const voiceLen = Math.min(this.voiceLimit || 8, voices.length);
@@ -988,6 +1003,10 @@
       const rpmNorm = clamp((rpm0 - 800) / redlineSpan, 0, 1);
       const idleZone = clamp(1.0 - rpmNorm / 0.24, 0, 1) * clamp(1.0 - thr0 / 0.35, 0, 1);
       const idleBoost = idleZone * this.idleGain;
+      const pMult = this._pitchMult > 0 ? this._pitchMult : 1.0;
+      const ipMult = this._idlePitchMult > 0 ? this._idlePitchMult : 1.0;
+      const effPitch = pMult + (ipMult - pMult) * idleZone;
+      const combScale = Math.abs(pMult - 1.0) > 0.002 ? Math.pow(pMult, -0.45) : 1.0;
 
       if (vtecRpm > 0) {
         const vtecTarget = clamp((rpm0 - (vtecRpm - 180)) / 420, 0, 1);
@@ -998,7 +1017,7 @@
       const vtec = this.vtecEnv;
       const effRasp = Math.min(1.0, this.rasp + vtec * 0.14);
 
-      const fireFreq = (rpm0 / 60) * (cylCount / (cycleDeg / 360));
+      const fireFreq = ((rpm0 * effPitch) / 60) * (cylCount / (cycleDeg / 360));
       const subStep = fireFreq * invEffSr;
       const halfStep = subStep * 0.5;
       const h15Step = subStep * 1.5;
@@ -1032,7 +1051,7 @@
 
       const bankDelA = Math.max(2, Math.min(maxDel - 2, Math.round(this.bankDelaySampA * 0.5)));
       const bankDelB = Math.max(2, Math.min(maxDel - 2, Math.round(this.bankDelaySampB * 0.5)));
-      const combSampHalf = Math.max(4, Math.min(maxDel - 2, this.combSamp1 * 0.5 - rpmNorm * 2.5));
+      const combSampHalf = Math.max(4, Math.min(maxDel - 2, this.combSamp1 * 0.5 * combScale - rpmNorm * 2.5));
       const fbCap = exoticV10 ? 0.62 : 0.84;
       const fb = Math.min(fbCap, this.pipeRes * (0.52 + rpmNorm * 0.24 + thr0 * 0.08 + vtec * 0.04));
       const lpShift = exoticV10 ? 0.34 : 0.45;
@@ -1046,7 +1065,7 @@
       const idleChestG = 0.28 + this.subBody * 0.16;
       const blowArgAdd = thr0 * 1.1;
       const ringBaseG = 0.24 + effRasp * 0.40;
-      const degStep = (rpm0 * 6.0) * invEffSr;
+      const degStep = ((rpm0 * effPitch) * 6.0) * invEffSr;
 
       let bankIdx = this.bankIdx;
       let combIdx = this.combIdx;
@@ -1082,7 +1101,7 @@
             while (nextIdx < sLen) {
               if (doFire && sorted[nextIdx].ang >= prevDeg) {
                 this.rpm = curRpm;
-                this.triggerCylinder(sorted[nextIdx].origIdx, rpmNorm, curThr, idleBoost);
+                this.triggerCylinder(sorted[nextIdx].origIdx, rpmNorm, curThr, idleBoost, effPitch);
               }
               nextIdx++;
             }
@@ -1091,7 +1110,7 @@
           while (nextIdx < sLen && sorted[nextIdx].ang < nextDeg) {
             if (doFire) {
               this.rpm = curRpm;
-              this.triggerCylinder(sorted[nextIdx].origIdx, rpmNorm, curThr, idleBoost);
+              this.triggerCylinder(sorted[nextIdx].origIdx, rpmNorm, curThr, idleBoost, effPitch);
             }
             nextIdx++;
           }
@@ -1278,6 +1297,18 @@
       this.subBody = clamp(finiteOr(p.subBody, this.subBody), 0, 1.5);
       this.airRush = clamp(finiteOr(p.airRush, this.airRush), 0, 1.5);
       this.idleGain = clamp(finiteOr(p.idleGain, this.idleGain), 0, 1.5);
+      const tPitch = clamp(finiteOr(p.pitchSemis, this.pitchSemis), -12, 12);
+      const tIdlePitch = clamp(finiteOr(p.idlePitchSemis, this.idlePitchSemis), -12, 12);
+      this.pitchSemis += (tPitch - this.pitchSemis) * 0.25;
+      this.idlePitchSemis += (tIdlePitch - this.idlePitchSemis) * 0.25;
+      if (Math.abs(tPitch - this.pitchSemis) < 0.005) this.pitchSemis = tPitch;
+      if (Math.abs(tIdlePitch - this.idlePitchSemis) < 0.005) this.idlePitchSemis = tIdlePitch;
+      this._pitchMult = Math.abs(this.pitchSemis) > 0.002 ? Math.pow(2.0, this.pitchSemis / 12.0) : 1.0;
+      this._idlePitchMult = Math.abs(this.idlePitchSemis) > 0.002 ? Math.pow(2.0, this.idlePitchSemis / 12.0) : 1.0;
+      const pExoRaw = finiteOr(p.exoticScream, -1);
+      this._exoticScreamEff = pExoRaw >= 0 ? clamp(pExoRaw, 0, 1.5) : -1;
+      const pWidthRaw = finiteOr(p.stereoWidth, -1);
+      const stereoWidthEff = pWidthRaw >= 0 ? clamp(pWidthRaw, 0.05, 0.5) : this.stereoWidth;
 
       // Guard smoothed state against external corruption
       if (!Number.isFinite(this.rpm)) this.rpm = targetRpm;
@@ -1311,9 +1342,12 @@
       const twoPi = 6.283185307179586;
       const vtecRpm = this.vtecRpm;
       const exoticV10 = this.exoticV10;
-      const exoticScream = this.exoticScream;
-      const stereoWidth = this.stereoWidth;
+      const exoticScream = this._exoticScreamEff >= 0 ? this._exoticScreamEff : this.exoticScream;
+      const stereoWidth = stereoWidthEff;
       const idleGain = this.idleGain;
+      const pMult = this._pitchMult;
+      const ipMult = this._idlePitchMult;
+      const combScale = Math.abs(pMult - 1.0) > 0.002 ? Math.pow(pMult, -0.45) : 1.0;
 
       // High-band air-tearing turbulence coefficients (~2.2–5.5 kHz bandpass at 48 kHz)
       const tearLpCoef = clamp((5500 * twoPi) * invSr, 0.08, 0.72);
@@ -1340,6 +1374,7 @@
         // Audible organic idle zone (smoothly fades to 0 past rpmNorm 0.24 / thr 0.35)
         const idleZone = clamp(1.0 - rpmNorm / 0.24, 0, 1) * clamp(1.0 - thr / 0.35, 0, 1);
         const idleBoost = idleZone * idleGain;
+        const effPitch = pMult + (ipMult - pMult) * idleZone;
 
         // Real VTEC high-cam crossover (e.g. S2000 F20C at 6,000 RPM)
         if (vtecRpm > 0) {
@@ -1353,7 +1388,7 @@
 
         // Advance crankshaft angle
         const prevDeg = this.crankDeg;
-        const degStep = (rpm * 6.0) * invSr; // rpm/60 * 360
+        const degStep = ((rpm * effPitch) * 6.0) * invSr; // rpm/60 * 360 * pitchMult
         let nextDeg = prevDeg + degStep;
         let wrapped = false;
         while (nextDeg >= cycleDeg) {
@@ -1372,7 +1407,7 @@
               ? (fireA >= prevDeg || fireA < nextDeg)
               : (fireA >= prevDeg && fireA < nextDeg);
             if (crossed) {
-              this.triggerCylinder(c, rpmNorm, thr, idleBoost);
+              this.triggerCylinder(c, rpmNorm, thr, idleBoost, effPitch);
             }
           }
         }
@@ -1422,7 +1457,7 @@
         const collector = (delA + delB) * 0.72 + (bankA + bankB) * 0.28;
 
         // Fundamental firing order + half-order crank body + coupled exotic high-order scream (Nyquist guarded)
-        const fireFreq = (rpm / 60) * (cylCount / (cycleDeg / 360));
+        const fireFreq = ((rpm * effPitch) / 60) * (cylCount / (cycleDeg / 360));
         this.subPhase = (this.subPhase + fireFreq * invSr) % 1.0;
         this.halfPhase = (this.halfPhase + (fireFreq * 0.5) * invSr) % 1.0;
         this.harm15Phase = (this.harm15Phase + (fireFreq * 1.5) * invSr) % 1.0;
@@ -1507,8 +1542,8 @@
 
         // Titanium thin-wall pipe standing-wave comb resonator (FRACTIONAL delay — 100% butter-smooth pitch glide!)
         const heatShift = rpmNorm * 5.0;
-        const cS1 = Math.max(8, this.combSamp1 - heatShift);
-        const cS2 = Math.max(10, this.combSamp2 - heatShift);
+        const cS1 = clamp(this.combSamp1 * combScale - heatShift, 8, maxDel - 2);
+        const cS2 = clamp(this.combSamp2 * combScale - heatShift, 10, maxDel - 2);
         const cb1 = this.readDelayFrac(this.combBuf1, this.combIdx, cS1, maxDel);
         const cb2 = this.readDelayFrac(this.combBuf2, this.combIdx, cS2, maxDel);
 
@@ -1628,7 +1663,11 @@
           { name: 'subBody', defaultValue: 0.66, minValue: 0, maxValue: 1.5, automationRate: 'k-rate' },
           { name: 'airRush', defaultValue: 0.62, minValue: 0, maxValue: 1.5, automationRate: 'k-rate' },
           { name: 'idleGain', defaultValue: 1.0, minValue: 0, maxValue: 1.5, automationRate: 'k-rate' },
-          { name: 'active', defaultValue: 1.0, minValue: 0, maxValue: 1, automationRate: 'k-rate' }
+          { name: 'active', defaultValue: 1.0, minValue: 0, maxValue: 1, automationRate: 'k-rate' },
+          { name: 'pitchSemis', defaultValue: 0.0, minValue: -12, maxValue: 12, automationRate: 'k-rate' },
+          { name: 'idlePitchSemis', defaultValue: 0.0, minValue: -12, maxValue: 12, automationRate: 'k-rate' },
+          { name: 'exoticScream', defaultValue: -1.0, minValue: -1, maxValue: 1.5, automationRate: 'k-rate' },
+          { name: 'stereoWidth', defaultValue: -1.0, minValue: -1, maxValue: 0.5, automationRate: 'k-rate' }
         ];
       }
 
@@ -1662,7 +1701,11 @@
           subBody: pr.subBody && pr.subBody[0],
           airRush: pr.airRush && pr.airRush[0],
           idleGain: pr.idleGain && pr.idleGain[0],
-          active: pr.active && pr.active[0]
+          active: pr.active && pr.active[0],
+          pitchSemis: pr.pitchSemis && pr.pitchSemis[0],
+          idlePitchSemis: pr.idlePitchSemis && pr.idlePitchSemis[0],
+          exoticScream: pr.exoticScream && pr.exoticScream[0],
+          stereoWidth: pr.stereoWidth && pr.stereoWidth[0]
         });
         return true;
       }

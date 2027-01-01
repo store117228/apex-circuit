@@ -325,6 +325,8 @@
     const wallReflectAuto = typeof d2.wallReflectAuto === 'boolean'
       ? d2.wallReflectAuto
       : (typeof pd.wallReflectAuto === 'boolean' ? pd.wallReflectAuto : false);
+    const presetStereoW = (preset && typeof preset.stereoWidth === 'number') ? preset.stereoWidth : 0.16;
+    const presetExoticS = (preset && typeof preset.exoticScream === 'number') ? preset.exoticScream : 0.2;
     return {
       masterVol: num(d2.masterVol, typeof pd.masterVol === 'number' ? pd.masterVol : 0.95, 0.0, 1.25),
       rasp: num(d2.rasp, typeof pd.rasp === 'number' ? pd.rasp : 0.5, 0.0, 1.0),
@@ -338,6 +340,17 @@
       popFreq: num(d2.popFreq, typeof pd.popFreq === 'number' ? pd.popFreq : 0.9, 0.0, 1.45),
       shiftCut: num(d2.shiftCut, typeof pd.shiftCut === 'number' ? pd.shiftCut : 0.95, 0.0, 1.35),
       idleGain: num(d2.idleGain, typeof pd.idleGain === 'number' ? pd.idleGain : 1.05, 0.0, 1.5),
+      pitchSemis: num(d2.pitchSemis, 0.0, -12.0, 12.0),
+      idlePitchSemis: num(d2.idlePitchSemis, 0.0, -12.0, 12.0),
+      idleRpmOffset: num(d2.idleRpmOffset, 0.0, -250.0, 400.0),
+      exoticScream: num(d2.exoticScream, presetExoticS, 0.0, 1.5),
+      toneOpen: num(d2.toneOpen, 1.0, 0.5, 1.6),
+      formantLow: num(d2.formantLow, 1.0, 0.3, 1.8),
+      formantMid: num(d2.formantMid, 1.0, 0.3, 1.8),
+      formantHigh: num(d2.formantHigh, 1.0, 0.3, 1.8),
+      popPitchSemis: num(d2.popPitchSemis, 0.0, -8.0, 8.0),
+      revLpHz: num(d2.revLpHz, 9500.0, 1800.0, 10000.0),
+      stereoWidth: num(d2.stereoWidth, presetStereoW, 0.05, 0.45),
       spaceMode,
       wallReflectAuto,
       dspGain: num(d2.dspGain, typeof pd.dspGain === 'number' ? pd.dspGain : 0.40, 0.12, 0.85)
@@ -687,7 +700,11 @@
         pipeRes: 0.5,
         subBody: 0.5,
         airRush: 0.3,
-        idleGain: 1.05
+        idleGain: 1.05,
+        pitchSemis: 0.0,
+        idlePitchSemis: 0.0,
+        exoticScream: -1.0,
+        stereoWidth: -1.0
       };
 
       // Non-engine sample flags & telemetry
@@ -1580,9 +1597,14 @@
 
         this.dspEngineMix = ctx.createGain();
         this.dspEngineMix.gain.value = 0.0; // starts muted until DSP source ready & active car matches
-        this.dspEngineMix.connect(this.dspDryBus);
+        this.dspToneLp = ctx.createBiquadFilter();
+        this.dspToneLp.type = 'lowpass';
+        this.dspToneLp.frequency.value = 9500;
+        this.dspToneLp.Q.value = 0.707;
+        this.dspEngineMix.connect(this.dspToneLp);
+        this.dspToneLp.connect(this.dspDryBus);
         if (this.dspConvolver) {
-          this.dspEngineMix.connect(this.dspRevSend);
+          this.dspToneLp.connect(this.dspRevSend);
         }
 
         this.dspDirectTap = ctx.createGain();
@@ -1636,7 +1658,7 @@
       if (ctx.audioWorklet && typeof ctx.audioWorklet.addModule === 'function' && typeof AudioWorkletNode !== 'undefined') {
         let p;
         try {
-          p = ctx.audioWorklet.addModule('./js/combustion-worklet.js?v=4.8v');
+          p = ctx.audioWorklet.addModule('./js/combustion-worklet.js?v=4.9v');
         } catch (syncErr) {
           this._initDspFallback();
           return;
@@ -1749,6 +1771,14 @@
       this._dspParams.subBody = d2.subBody;
       this._dspParams.airRush = d2.airRush;
       this._dspParams.idleGain = d2.idleGain;
+      this._dspParams.pitchSemis = d2.pitchSemis;
+      this._dspParams.idlePitchSemis = d2.idlePitchSemis;
+      this._dspParams.exoticScream = d2.exoticScream;
+      this._dspParams.stereoWidth = d2.stereoWidth;
+
+      if (this.ctx && this.dspToneLp && this.dspToneLp.frequency) {
+        this.dspToneLp.frequency.setTargetAtTime(d2.revLpHz, this.ctx.currentTime, 0.03);
+      }
 
       // Reverb passband: majestic deep concert-hall body for V10, clean airy sparkle for other exotics
       if (this.ctx && this.dspRevHp && this.dspRevLp) {
@@ -1768,10 +1798,12 @@
         const now = this.ctx.currentTime;
         const qs = Array.isArray(p.formantQ) ? p.formantQ : [1.8, 2.8, 2.6];
         const gs = Array.isArray(p.formantGain) ? p.formantGain : [1.0, 1.2, 1.1];
+        const fMults = [d2.formantLow, d2.formantMid, d2.formantHigh];
+        const pitchFmt = Math.pow(Math.pow(2, d2.pitchSemis / 12), 0.55);
         for (let i = 0; i < 3; i++) {
-          this.dspFormantFilters[i].bp.frequency.setTargetAtTime(p.formants[i] || 500, now, 0.03);
+          this.dspFormantFilters[i].bp.frequency.setTargetAtTime((p.formants[i] || 500) * pitchFmt * d2.toneOpen, now, 0.03);
           this.dspFormantFilters[i].bp.Q.setTargetAtTime(qs[i] || 2.0, now, 0.03);
-          this.dspFormantFilters[i].g.gain.setTargetAtTime(gs[i] || 1.0, now, 0.03);
+          this.dspFormantFilters[i].g.gain.setTargetAtTime((gs[i] || 1.0) * fMults[i], now, 0.03);
         }
       }
     }
@@ -2011,13 +2043,14 @@
       const mobScale = this.isMobileAudio ? 0.58 : 0.76;
       const scaledAmp = Math.min(1.45, (amp || 0.85) * d2.popVol) * mobScale;
       const rasp = d2.rasp;
+      const popPitchScale = Math.pow(2, (d2.popPitchSemis + d2.pitchSemis * 0.35) / 12);
 
       // 1. Deeper exhaust pipe backpressure sub thump
       const thump = ctx.createOscillator();
       thump.type = 'sine';
-      const fStart = (isBang ? 155 : 190) + Math.random() * 45;
+      const fStart = ((isBang ? 155 : 190) + Math.random() * 45) * popPitchScale;
       thump.frequency.setValueAtTime(fStart, t0);
-      thump.frequency.exponentialRampToValueAtTime(isBang ? 32 : 48, t0 + (isBang ? 0.10 : 0.055));
+      thump.frequency.exponentialRampToValueAtTime(Math.max(20, (isBang ? 32 : 48) * popPitchScale), t0 + (isBang ? 0.10 : 0.055));
       const tGain = ctx.createGain();
       tGain.gain.setValueAtTime(0.001, t0);
       tGain.gain.linearRampToValueAtTime(Math.max(0.002, scaledAmp * (isBang ? 0.66 : 0.32)), t0 + 0.0025);
@@ -2035,9 +2068,9 @@
         src.buffer = noiseBuf;
         const bp = ctx.createBiquadFilter();
         bp.type = 'bandpass';
-        const crackHz = (isBang ? 1450 : 2100) + Math.random() * 900 + rasp * 600;
+        const crackHz = Math.max(260, Math.min(9000, ((isBang ? 1450 : 2100) + Math.random() * 900 + rasp * 600) * Math.pow(popPitchScale, 0.72)));
         bp.frequency.setValueAtTime(crackHz, t0);
-        bp.frequency.exponentialRampToValueAtTime(isBang ? 380 : 720, t0 + (isBang ? 0.085 : 0.038));
+        bp.frequency.exponentialRampToValueAtTime(Math.max(120, (isBang ? 380 : 720) * Math.pow(popPitchScale, 0.65)), t0 + (isBang ? 0.085 : 0.038));
         bp.Q.value = isBang ? 1.35 : 2.4;
         const cGain = ctx.createGain();
         cGain.gain.setValueAtTime(0.001, t0);
@@ -2107,8 +2140,11 @@
       this.dspCutGate = cutGate;
 
       // Map physics RPM into preset's RPM envelope (NO 11000 clamp — supports EV ioniq6n up to 24000!)
-      const idleRpm = typeof p.idleRpm === 'number' ? p.idleRpm : (def.idleRpm || 850);
+      const baseIdleRpm = typeof p.idleRpm === 'number' ? p.idleRpm : (def.idleRpm || 850);
       const redline = typeof p.redline === 'number' ? p.redline : (def.redline || 8000);
+      const idleRpm = isEv
+        ? Math.max(0, baseIdleRpm + d2.idleRpmOffset)
+        : Math.max(450, Math.min(redline * 0.35, baseIdleRpm + d2.idleRpmOffset));
       const rawDspRpm = isEv
         ? Math.max(0, Math.min(24000, Math.max(Number(carPhys.rpm) || 0, idleRpm + rpmRatio * (redline - idleRpm))))
         : Math.max(idleRpm * 0.85, Math.min(Math.min(24000, redline * 1.04), idleRpm + rpmRatio * (redline - idleRpm)));
@@ -2125,6 +2161,10 @@
       prm.subBody = d2.subBody;
       prm.airRush = d2.airRush;
       prm.idleGain = d2.idleGain;
+      prm.pitchSemis = d2.pitchSemis;
+      prm.idlePitchSemis = d2.idlePitchSemis;
+      prm.exoticScream = d2.exoticScream;
+      prm.stereoWidth = d2.stereoWidth;
 
       if (this.dspWorkletNode && this.dspWorkletNode.parameters && typeof this.dspWorkletNode.parameters.get === 'function') {
         const pm = this.dspWorkletNode.parameters;
@@ -2147,17 +2187,29 @@
         setP('subBody', prm.subBody, 0.025);
         setP('airRush', prm.airRush, 0.025);
         setP('idleGain', prm.idleGain, 0.025);
+        setP('pitchSemis', prm.pitchSemis, 0.025);
+        setP('idlePitchSemis', prm.idlePitchSemis, 0.025);
+        setP('exoticScream', prm.exoticScream, 0.025);
+        setP('stereoWidth', prm.stereoWidth, 0.025);
       }
 
-      // Dynamic 3-Band Formant Tracking: opens metallic upper band with RPM & throttle
+      if (this.dspToneLp && this.dspToneLp.frequency) {
+        this.dspToneLp.frequency.setTargetAtTime(d2.revLpHz, now, 0.03);
+      }
+
+      // Dynamic 3-Band Formant Tracking: opens metallic upper band with RPM, throttle, pitch & toneOpen
       if (this.dspFormantFilters.length === 3 && Array.isArray(p.formants)) {
         const fGain = Array.isArray(p.formantGain) ? p.formantGain : [1.0, 1.2, 1.1];
         const openScale = 0.86 + rpmNorm * 0.34 + effThrottle * 0.14;
-        this.dspFormantFilters[0].bp.frequency.setTargetAtTime(p.formants[0] * (0.92 + rpmNorm * 0.22), now, 0.025);
-        this.dspFormantFilters[1].bp.frequency.setTargetAtTime(p.formants[1] * openScale, now, 0.025);
-        this.dspFormantFilters[2].bp.frequency.setTargetAtTime(p.formants[2] * (0.88 + rpmNorm * 0.36 + prm.rasp * 0.16), now, 0.025);
+        const pitchFmt = Math.pow(Math.pow(2, d2.pitchSemis / 12), 0.55);
+        const tOpen = d2.toneOpen;
+        this.dspFormantFilters[0].bp.frequency.setTargetAtTime(p.formants[0] * (0.92 + rpmNorm * 0.22) * pitchFmt * tOpen, now, 0.025);
+        this.dspFormantFilters[1].bp.frequency.setTargetAtTime(p.formants[1] * openScale * pitchFmt * tOpen, now, 0.025);
+        this.dspFormantFilters[2].bp.frequency.setTargetAtTime(p.formants[2] * (0.88 + rpmNorm * 0.36 + prm.rasp * 0.16) * pitchFmt * tOpen, now, 0.025);
+        this.dspFormantFilters[0].g.gain.setTargetAtTime((fGain[0] || 1.0) * d2.formantLow, now, 0.03);
+        this.dspFormantFilters[1].g.gain.setTargetAtTime((fGain[1] || 1.2) * d2.formantMid, now, 0.03);
         this.dspFormantFilters[2].g.gain.setTargetAtTime(
-          fGain[2] * (0.55 + Math.pow(rpmNorm, 1.3) * 0.85 + prm.rasp * 0.55),
+          (fGain[2] || 1.1) * d2.formantHigh * (0.55 + Math.pow(rpmNorm, 1.3) * 0.85 + prm.rasp * 0.55),
           now,
           0.03
         );
@@ -4135,6 +4187,9 @@
       this._setRemoteDspParam(slot, 'subBody', d2.subBody, 0, now);
       this._setRemoteDspParam(slot, 'airRush', d2.airRush, 0, now);
       this._setRemoteDspParam(slot, 'idleGain', (d2.idleGain || 1.0) * 0.75, 0, now);
+      this._setRemoteDspParam(slot, 'pitchSemis', d2.pitchSemis || 0, 0, now);
+      this._setRemoteDspParam(slot, 'idlePitchSemis', d2.idlePitchSemis || 0, 0, now);
+      this._setRemoteDspParam(slot, 'exoticScream', typeof d2.exoticScream === 'number' ? d2.exoticScream : -1, 0, now);
       this._setRemoteDspParam(slot, 'cutGate', 1.0, 0, now);
 
       if (slot.highpass && slot.highpass.frequency) {
@@ -4146,7 +4201,8 @@
         }
       }
       if (slot.formantMid && slot.formantMid.frequency) {
-        const fmtHz = Array.isArray(preset.formants) && preset.formants[1] ? preset.formants[1] : 1100;
+        const pitchFmt = Math.pow(Math.pow(2, (d2.pitchSemis || 0) / 12), 0.55);
+        const fmtHz = (Array.isArray(preset.formants) && preset.formants[1] ? preset.formants[1] : 1100) * pitchFmt * (d2.toneOpen || 1.0);
         if (typeof slot.formantMid.frequency.setTargetAtTime === 'function') {
           slot.formantMid.frequency.setTargetAtTime(fmtHz, now, 0.02);
         } else {

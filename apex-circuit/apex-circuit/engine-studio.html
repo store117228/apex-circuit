@@ -10,7 +10,7 @@
   <script src="./js/cars.js?v=1"></script>
   <script src="./js/cars-config.js?v=1"></script>
   <script src="./js/physics-config.js?v=1"></script>
-  <script src="./js/combustion-worklet.js?v=1"></script>
+  <script src="./js/combustion-worklet.js?v=4.9v"></script>
   <script src="./js/engine-sound-config.js?v=1"></script>
   <script src="./js/car-fascia-assets.js?v=1"></script>
   <script src="./js/renderer.js?v=1"></script>
@@ -652,7 +652,7 @@
   <!-- CLEAN HEADER -->
   <header class="topbar">
     <div class="top-left">
-      <div class="brand">🛠️ APEX 스튜디오 <span data-build-ver="4.8v" title="현재 빌드 버전 (KST 업데이트 일시)" style="font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.45);color:#7dd3fc;margin-left:4px;white-space:nowrap;">4.8v · 27.01.01 15:53</span></div>
+      <div class="brand">🛠️ APEX 스튜디오 <span data-build-ver="4.9v" title="현재 빌드 버전 (KST 업데이트 일시)" style="font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.45);color:#7dd3fc;margin-left:4px;white-space:nowrap;">4.9v · 27.01.01 21:42</span></div>
       <div class="mode-tabs">
         <button class="mode-tab active vehicle" id="tabVehicle">🚗 차량 · 기어비</button>
         <button class="mode-tab design" id="tabDesign">🎨 차량 디자인</button>
@@ -1826,7 +1826,61 @@
                   <div class="snd2-s-top"><span class="snd2-s-lbl">🟢 아이들링 볼륨 (Idle)</span><span class="snd2-s-val" data-dsp-v="idleGain">105%</span></div>
                   <input type="range" data-dsp-k="idleGain" min="0.00" max="1.50" step="0.02" value="1.05">
                 </div>
+                <div class="snd2-s-card">
+                  <div class="snd2-s-top"><span class="snd2-s-lbl">🎵 레빙 음정 (Pitch)</span><span class="snd2-s-val" data-dsp-v="pitchSemis">0st</span></div>
+                  <input type="range" data-dsp-k="pitchSemis" min="-12" max="12" step="0.5" value="0">
+                </div>
+                <div class="snd2-s-card">
+                  <div class="snd2-s-top"><span class="snd2-s-lbl">🎵 아이들 음정 (Idle Pitch)</span><span class="snd2-s-val" data-dsp-v="idlePitchSemis">0st</span></div>
+                  <input type="range" data-dsp-k="idlePitchSemis" min="-12" max="12" step="0.5" value="0">
+                </div>
               </div>
+
+              <details class="expert" id="snd2Expert" style="margin-top:8px;">
+                <summary><span>⚙️ 고급 2.0 세부 믹서 (RPM · 배음 · 포먼트 · 필터 · 후적음 음정 · 폭)</span><span style="font-size:10.5px;color:#64748b;">펼치기 ▾</span></summary>
+                <div class="snd2-slider-grid" style="margin-top:6px;">
+                  <div class="snd2-s-card">
+                    <div class="snd2-s-top"><span class="snd2-s-lbl">⏱️ 아이들 RPM 보정</span><span class="snd2-s-val" data-dsp-v="idleRpmOffset">0 RPM</span></div>
+                    <input type="range" data-dsp-k="idleRpmOffset" min="-250" max="400" step="10" value="0">
+                  </div>
+                  <div class="snd2-s-card">
+                    <div class="snd2-s-top"><span class="snd2-s-lbl">🎺 고회전 스크림 배음</span><span class="snd2-s-val" data-dsp-v="exoticScream">20%</span></div>
+                    <input type="range" data-dsp-k="exoticScream" min="0.00" max="1.50" step="0.02" value="0.20">
+                  </div>
+                  <div class="snd2-s-card">
+                    <div class="snd2-s-top"><span class="snd2-s-lbl">☀️ 고회전 톤 개방</span><span class="snd2-s-val" data-dsp-v="toneOpen">100%</span></div>
+                    <input type="range" data-dsp-k="toneOpen" min="0.50" max="1.60" step="0.05" value="1.00">
+                  </div>
+                  <div class="snd2-s-card">
+                    <div class="snd2-s-top"><span class="snd2-s-lbl">💥 후적음 음정</span><span class="snd2-s-val" data-dsp-v="popPitchSemis">0st</span></div>
+                    <input type="range" data-dsp-k="popPitchSemis" min="-8" max="8" step="0.5" value="0">
+                  </div>
+                  <div class="snd2-s-card">
+                    <div class="snd2-s-top"><span class="snd2-s-lbl">🔉 저음 포먼트 (체스트)</span><span class="snd2-s-val" data-dsp-v="formantLow">100%</span></div>
+                    <input type="range" data-dsp-k="formantLow" min="0.30" max="1.80" step="0.05" value="1.00">
+                  </div>
+                  <div class="snd2-s-card">
+                    <div class="snd2-s-top"><span class="snd2-s-lbl">🎙️ 중음 포먼트 (코어)</span><span class="snd2-s-val" data-dsp-v="formantMid">100%</span></div>
+                    <input type="range" data-dsp-k="formantMid" min="0.30" max="1.80" step="0.05" value="1.00">
+                  </div>
+                  <div class="snd2-s-card">
+                    <div class="snd2-s-top"><span class="snd2-s-lbl">✨ 고음 포먼트 (메탈릭)</span><span class="snd2-s-val" data-dsp-v="formantHigh">100%</span></div>
+                    <input type="range" data-dsp-k="formantHigh" min="0.30" max="1.80" step="0.05" value="1.00">
+                  </div>
+                  <div class="snd2-s-card">
+                    <div class="snd2-s-top"><span class="snd2-s-lbl">🎚️ 배기 톤 밝기 (LPF)</span><span class="snd2-s-val" data-dsp-v="revLpHz">9500Hz</span></div>
+                    <input type="range" data-dsp-k="revLpHz" min="1800" max="10000" step="100" value="9500">
+                  </div>
+                  <div class="snd2-s-card">
+                    <div class="snd2-s-top"><span class="snd2-s-lbl">↔️ 좌우 뱅크 폭 (Stereo)</span><span class="snd2-s-val" data-dsp-v="stereoWidth">16%</span></div>
+                    <input type="range" data-dsp-k="stereoWidth" min="0.05" max="0.45" step="0.02" value="0.16">
+                  </div>
+                  <div class="snd2-s-card">
+                    <div class="snd2-s-top"><span class="snd2-s-lbl">📈 DSP 프리앰프 게인</span><span class="snd2-s-val" data-dsp-v="dspGain">38%</span></div>
+                    <input type="range" data-dsp-k="dspGain" min="0.15" max="0.75" step="0.01" value="0.38">
+                  </div>
+                </div>
+              </details>
             </div>
           </div>
 
@@ -2293,20 +2347,36 @@
     popFreq: [0.00, 1.40],
     shiftCut: [0.00, 1.30],
     idleGain: [0.00, 1.50],
-    dspGain: [0.10, 0.85]
+    pitchSemis: [-12.0, 12.0],
+    idlePitchSemis: [-12.0, 12.0],
+    idleRpmOffset: [-250, 400],
+    exoticScream: [0.00, 1.50],
+    toneOpen: [0.50, 1.60],
+    formantLow: [0.30, 1.80],
+    formantMid: [0.30, 1.80],
+    formantHigh: [0.30, 1.80],
+    popPitchSemis: [-8.0, 8.0],
+    revLpHz: [1800, 10000],
+    stereoWidth: [0.05, 0.45],
+    dspGain: [0.15, 0.75]
   };
   const DSP2_SPACES = ['open', 'underpass', 'tunnel'];
   const DSP2_FALLBACK_DEFAULTS = {
     masterVol: 0.95, rasp: 0.74, drive: 0.70, grit: 0.58,
     pipeRes: 0.64, subBody: 0.72, airRush: 0.62, reverbWet: 0.24,
     popVol: 0.95, popFreq: 0.85, shiftCut: 0.95, idleGain: 1.05,
+    pitchSemis: 0.0, idlePitchSemis: 0.0, idleRpmOffset: 0,
+    exoticScream: 0.20, toneOpen: 1.00,
+    formantLow: 1.00, formantMid: 1.00, formantHigh: 1.00,
+    popPitchSemis: 0.0, revLpHz: 9500, stereoWidth: 0.16,
     spaceMode: 'open', wallReflectAuto: false, dspGain: 0.38
   };
 
   function getDsp2Defaults(carId) {
     const car = getCarDef(carId);
     const dsp = window.ApexCombustionDSP;
-    const presetDefs = dsp && dsp.PRESETS && dsp.PRESETS[carId] && dsp.PRESETS[carId].defaults;
+    const preset = dsp && dsp.PRESETS && dsp.PRESETS[carId];
+    const presetDefs = preset && preset.defaults;
     const base = Object.assign({}, DSP2_FALLBACK_DEFAULTS);
     if (car && car.induction === 'electric') {
       base.popFreq = 0.0;
@@ -2316,6 +2386,10 @@
       base.pipeRes = 0.80;
       base.shiftCut = 0.95;
       base.idleGain = 0.95;
+    }
+    if (preset) {
+      if (typeof preset.exoticScream === 'number') base.exoticScream = preset.exoticScream;
+      if (typeof preset.stereoWidth === 'number') base.stereoWidth = preset.stereoWidth;
     }
     return presetDefs ? Object.assign(base, presetDefs) : base;
   }
@@ -4536,8 +4610,13 @@
 
       this.engineMix = ctx.createGain();
       this.engineMix.gain.value = this.computeEngineMix();
-      this.engineMix.connect(this.dryBus);
-      this.engineMix.connect(this.revSend);
+      this.toneLp = ctx.createBiquadFilter();
+      this.toneLp.type = 'lowpass';
+      this.toneLp.frequency.value = this.params.revLpHz || 9500;
+      this.toneLp.Q.value = 0.707;
+      this.engineMix.connect(this.toneLp);
+      this.toneLp.connect(this.dryBus);
+      this.toneLp.connect(this.revSend);
 
       this.directTap = ctx.createGain();
       this.directTap.gain.value = 0.42;
@@ -4605,7 +4684,11 @@
             pipeRes: this.params.pipeRes,
             subBody: this.params.subBody,
             airRush: this.params.airRush,
-            idleGain: this.params.idleGain
+            idleGain: this.params.idleGain,
+            pitchSemis: this.params.pitchSemis,
+            idlePitchSemis: this.params.idlePitchSemis,
+            exoticScream: this.params.exoticScream,
+            stereoWidth: this.params.stereoWidth
           });
         };
         sp.connect(this.engineIn);
@@ -4626,7 +4709,7 @@
       }
       this.workletLoading = true;
       try {
-        await this.ctx.audioWorklet.addModule('./js/combustion-worklet.js?v=1');
+        await this.ctx.audioWorklet.addModule('./js/combustion-worklet.js?v=4.9v');
         if (!this.ctx || !this.engineIn) { this.workletLoading = false; return; }
         this.workletNode = new AudioWorkletNode(this.ctx, 'apex-combustion-v10', {
           numberOfInputs: 0,
@@ -4670,6 +4753,9 @@
       if (this.fallbackKernel) {
         try { this.fallbackKernel.configure(cfg); } catch (e) {}
       }
+      if (this.toneLp && this.ctx) {
+        this.toneLp.frequency.setTargetAtTime(this.params.revLpHz || 9500, this.ctx.currentTime, 0.03);
+      }
       if (this.revHp && this.revLp && this.ctx) {
         const now = this.ctx.currentTime;
         const isV10 = !!p.exoticV10;
@@ -4679,10 +4765,13 @@
       }
       if (this.formantFilters.length === 3 && this.ctx) {
         const now = this.ctx.currentTime;
+        const pitchFmt = Math.pow(Math.pow(2, (this.params.pitchSemis || 0) / 12), 0.55);
+        const tOpen = this.params.toneOpen || 1.0;
+        const fMults = [this.params.formantLow || 1.0, this.params.formantMid || 1.0, this.params.formantHigh || 1.0];
         for (let i = 0; i < 3; i++) {
-          this.formantFilters[i].bp.frequency.setTargetAtTime(p.formants[i], now, 0.03);
+          this.formantFilters[i].bp.frequency.setTargetAtTime(p.formants[i] * pitchFmt * tOpen, now, 0.03);
           this.formantFilters[i].bp.Q.setTargetAtTime(p.formantQ[i], now, 0.03);
-          this.formantFilters[i].g.gain.setTargetAtTime(p.formantGain[i], now, 0.03);
+          this.formantFilters[i].g.gain.setTargetAtTime(p.formantGain[i] * fMults[i], now, 0.03);
         }
       }
     }
@@ -4704,8 +4793,9 @@
       this.setSpaceMode(this.spaceMode);
       this.sendKernelConfig();
       const p = this.getPreset(this.carId);
-      this.rpm = clamp(this.rpm, p.idleRpm, p.redline);
-      if (this.rpm < p.idleRpm) this.rpm = p.idleRpm;
+      const effIdle = this.getEffectiveIdleRpm(p);
+      this.rpm = clamp(this.rpm, effIdle, p.redline);
+      if (this.rpm < effIdle) this.rpm = effIdle;
       this.running = true;
       if (this.masterGain && this.ctx) {
         this.masterGain.gain.setTargetAtTime(this.params.masterVol, this.ctx.currentTime, 0.035);
@@ -4713,6 +4803,15 @@
       if (this.engineMix && this.ctx) {
         this.engineMix.gain.setTargetAtTime(this.computeEngineMix(), this.ctx.currentTime, 0.035);
       }
+    }
+
+    getEffectiveIdleRpm(p) {
+      const base = p && typeof p.idleRpm === 'number' ? p.idleRpm : 850;
+      const off = this.params && Number.isFinite(this.params.idleRpmOffset) ? this.params.idleRpmOffset : 0;
+      const redline = p && typeof p.redline === 'number' ? p.redline : 8000;
+      return p && p.evMode
+        ? Math.max(0, base + off)
+        : Math.max(450, Math.min(redline * 0.35, base + off));
     }
 
     stop() {
@@ -4735,18 +4834,19 @@
       this.carId = carId || this.carId;
       this.params = sanitizeDsp2(this.carId, null, dsp2Params);
       const p = this.getPreset(this.carId);
+      const effIdle = this.getEffectiveIdleRpm(p);
       if (changedCar) {
         this.autoPullActive = false;
         this.overrunTimer = 0;
         this.blipTimer = 0;
         this.gear = 0;
-        this.rpm = p.evMode ? Math.max(0, p.idleRpm) : p.idleRpm;
-        this.holdRpmTarget = clamp(this.holdRpmTarget, p.idleRpm, p.redline);
-        if (this.holdRpmTarget > p.redline || this.holdRpmTarget < p.idleRpm) {
+        this.rpm = p.evMode ? Math.max(0, effIdle) : effIdle;
+        this.holdRpmTarget = clamp(this.holdRpmTarget, effIdle, p.redline);
+        if (this.holdRpmTarget > p.redline || this.holdRpmTarget < effIdle) {
           this.holdRpmTarget = Math.round(p.redline * 0.65);
         }
       } else {
-        this.rpm = clamp(this.rpm, p.idleRpm, p.redline);
+        this.rpm = clamp(this.rpm, effIdle, p.redline);
       }
       this.setSpaceMode(this.params.spaceMode || 'open');
       this.sendKernelConfig();
@@ -4758,8 +4858,22 @@
     syncParams(dsp2Params) {
       this.params = sanitizeDsp2(this.carId, null, dsp2Params);
       if (this.params.spaceMode !== this.spaceMode) this.setSpaceMode(this.params.spaceMode);
+      const now = this.ctx ? this.ctx.currentTime : 0;
       if (this.engineMix && this.ctx) {
-        this.engineMix.gain.setTargetAtTime(this.computeEngineMix(), this.ctx.currentTime, 0.03);
+        this.engineMix.gain.setTargetAtTime(this.computeEngineMix(), now, 0.03);
+      }
+      if (this.toneLp && this.ctx) {
+        this.toneLp.frequency.setTargetAtTime(this.params.revLpHz || 9500, now, 0.03);
+      }
+      if (this.formantFilters.length === 3 && this.ctx) {
+        const p = this.getPreset(this.carId);
+        const pitchFmt = Math.pow(Math.pow(2, (this.params.pitchSemis || 0) / 12), 0.55);
+        const tOpen = this.params.toneOpen || 1.0;
+        const fMults = [this.params.formantLow || 1.0, this.params.formantMid || 1.0, this.params.formantHigh || 1.0];
+        for (let i = 0; i < 3; i++) {
+          this.formantFilters[i].bp.frequency.setTargetAtTime(p.formants[i] * pitchFmt * tOpen, now, 0.03);
+          this.formantFilters[i].g.gain.setTargetAtTime(p.formantGain[i] * fMults[i], now, 0.03);
+        }
       }
     }
 
@@ -4850,11 +4964,13 @@
       const amp = Math.min(1.35, (isBang ? 0.92 : 0.44 + Math.random() * 0.28) * vol);
       this.popFlashTimer = Math.max(this.popFlashTimer, isBang ? 0.20 : 0.10);
 
+      const popPitchScale = Math.pow(2, ((this.params.popPitchSemis || 0) + (this.params.pitchSemis || 0) * 0.35) / 12);
+
       const thump = ctx.createOscillator();
       thump.type = 'sine';
-      const fStart = (isBang ? 155 : 190) + Math.random() * 45;
+      const fStart = ((isBang ? 155 : 190) + Math.random() * 45) * popPitchScale;
       thump.frequency.setValueAtTime(fStart, t0);
-      thump.frequency.exponentialRampToValueAtTime(isBang ? 32 : 48, t0 + (isBang ? 0.10 : 0.055));
+      thump.frequency.exponentialRampToValueAtTime(Math.max(20, (isBang ? 32 : 48) * popPitchScale), t0 + (isBang ? 0.10 : 0.055));
       const tGain = ctx.createGain();
       tGain.gain.setValueAtTime(0.001, t0);
       tGain.gain.linearRampToValueAtTime(amp * (isBang ? 0.72 : 0.36), t0 + 0.0025);
@@ -4866,9 +4982,9 @@
       src.buffer = this.noiseBuf;
       const bp = ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      const crackHz = (isBang ? 1450 : 2100) + Math.random() * 900 + this.params.rasp * 600;
+      const crackHz = Math.max(260, Math.min(9000, ((isBang ? 1450 : 2100) + Math.random() * 900 + this.params.rasp * 600) * Math.pow(popPitchScale, 0.72)));
       bp.frequency.setValueAtTime(crackHz, t0);
-      bp.frequency.exponentialRampToValueAtTime(isBang ? 380 : 720, t0 + (isBang ? 0.085 : 0.038));
+      bp.frequency.exponentialRampToValueAtTime(Math.max(120, (isBang ? 380 : 720) * Math.pow(popPitchScale, 0.65)), t0 + (isBang ? 0.085 : 0.038));
       bp.Q.value = isBang ? 1.35 : 2.4;
       const cGain = ctx.createGain();
       cGain.gain.setValueAtTime(0.001, t0);
@@ -4950,6 +5066,7 @@
     step(dt) {
       if (!this.running || !this.ctx) return;
       const p = this.getPreset(this.carId);
+      const effIdleRpm = this.getEffectiveIdleRpm(p);
       if (this.popFlashTimer > 0) this.popFlashTimer = Math.max(0, this.popFlashTimer - dt);
       if (this.shiftFlashTimer > 0) this.shiftFlashTimer = Math.max(0, this.shiftFlashTimer - dt);
 
@@ -4987,7 +5104,7 @@
             this.shiftDown();
             this.autoPullTimer = 0.15;
           }
-          if (this.rpm < p.idleRpm + (p.evMode ? 2200 : 750) && this.gear <= 2) {
+          if (this.rpm < effIdleRpm + (p.evMode ? 2200 : 750) && this.gear <= 2) {
             this.autoPullActive = false;
             this.gear = 0;
           }
@@ -4999,8 +5116,8 @@
         tgtThr = 0.95;
       }
 
-      if (!p.evMode && this.prevThrottle > 0.45 && tgtThr < 0.12 && this.rpm > p.idleRpm + 2100) {
-        const hiFrac = clamp((this.rpm - p.idleRpm) / Math.max(1000, p.redline - p.idleRpm), 0, 1);
+      if (!p.evMode && this.prevThrottle > 0.45 && tgtThr < 0.12 && this.rpm > effIdleRpm + 2100) {
+        const hiFrac = clamp((this.rpm - effIdleRpm) / Math.max(1000, p.redline - effIdleRpm), 0, 1);
         this.overrunTimer = 0.55 + hiFrac * 1.45;
         this.nextPopCd = 0.045;
         if (hiFrac > 0.52) this.triggerExhaustPop(true, 0.02);
@@ -5011,9 +5128,9 @@
       this.throttle += (tgtThr - this.throttle) * Math.min(1, dt * thrRate);
 
       if (this.holdRpmEnabled && !this.autoPullActive && !this.revPressed) {
-        const targetH = clamp(this.holdRpmTarget, p.idleRpm, p.redline);
+        const targetH = clamp(this.holdRpmTarget, effIdleRpm, p.redline);
         this.rpm += (targetH - this.rpm) * Math.min(1, dt * 10);
-        const hFrac = (targetH - p.idleRpm) / Math.max(1000, p.redline - p.idleRpm);
+        const hFrac = (targetH - effIdleRpm) / Math.max(1000, p.redline - effIdleRpm);
         this.throttle = Math.max(this.throttle, 0.28 + hFrac * 0.62);
       } else {
         const gearLoad = this.gear === 0 ? 1.0 : ([1.0, 0.72, 0.54, 0.40, 0.31, 0.25, 0.20, 0.16, 0.14][this.gear] || 0.35);
@@ -5035,12 +5152,12 @@
             if (cutOn && !prevCutOn && this.params.popFreq > 0.05) this.triggerExhaustPop(false, 0);
           }
         }
-        if (this.rpm < p.idleRpm) {
-          this.rpm = p.evMode ? p.idleRpm : (p.idleRpm + Math.sin(this.ctx.currentTime * 11) * (16 + this.params.grit * 24));
+        if (this.rpm < effIdleRpm) {
+          this.rpm = p.evMode ? effIdleRpm : (effIdleRpm + Math.sin(this.ctx.currentTime * 11) * (16 + this.params.grit * 24));
         }
       }
 
-      if (!p.evMode && this.overrunTimer > 0 && this.throttle < 0.15 && this.rpm > p.idleRpm + 750) {
+      if (!p.evMode && this.overrunTimer > 0 && this.throttle < 0.15 && this.rpm > effIdleRpm + 750) {
         this.overrunTimer = Math.max(0, this.overrunTimer - dt);
         this.nextPopCd -= dt;
         const freqScale = this.params.popFreq;
@@ -5054,7 +5171,7 @@
       }
 
       const now = this.ctx.currentTime;
-      const rpmNorm = clamp((this.rpm - p.idleRpm) / Math.max(1000, p.redline - p.idleRpm), 0, 1);
+      const rpmNorm = clamp((this.rpm - effIdleRpm) / Math.max(1000, p.redline - effIdleRpm), 0, 1);
 
       if (this.workletNode && this.workletNode.parameters) {
         const pm = this.workletNode.parameters;
@@ -5080,14 +5197,29 @@
         setP('subBody', this.params.subBody, 0.025);
         setP('airRush', this.params.airRush, 0.025);
         setP('idleGain', this.params.idleGain, 0.025);
+        setP('pitchSemis', this.params.pitchSemis, 0.025);
+        setP('idlePitchSemis', this.params.idlePitchSemis, 0.025);
+        setP('exoticScream', this.params.exoticScream, 0.025);
+        setP('stereoWidth', this.params.stereoWidth, 0.025);
+      }
+
+      if (this.toneLp && this.toneLp.frequency) {
+        this.toneLp.frequency.setTargetAtTime(this.params.revLpHz || 9500, now, 0.03);
       }
 
       if (this.formantFilters.length === 3) {
         const openScale = 0.86 + rpmNorm * 0.34 + this.throttle * 0.14;
-        this.formantFilters[0].bp.frequency.setTargetAtTime(p.formants[0] * (0.92 + rpmNorm * 0.22), now, 0.025);
-        this.formantFilters[1].bp.frequency.setTargetAtTime(p.formants[1] * openScale, now, 0.025);
-        this.formantFilters[2].bp.frequency.setTargetAtTime(p.formants[2] * (0.88 + rpmNorm * 0.36 + this.params.rasp * 0.16), now, 0.025);
-        this.formantFilters[2].g.gain.setTargetAtTime(p.formantGain[2] * (0.55 + Math.pow(rpmNorm, 1.3) * 0.85 + this.params.rasp * 0.55), now, 0.03);
+        const pitchFmt = Math.pow(Math.pow(2, (this.params.pitchSemis || 0) / 12), 0.55);
+        const tOpen = this.params.toneOpen || 1.0;
+        this.formantFilters[0].bp.frequency.setTargetAtTime(p.formants[0] * (0.92 + rpmNorm * 0.22) * pitchFmt * tOpen, now, 0.025);
+        this.formantFilters[1].bp.frequency.setTargetAtTime(p.formants[1] * openScale * pitchFmt * tOpen, now, 0.025);
+        this.formantFilters[2].bp.frequency.setTargetAtTime(p.formants[2] * (0.88 + rpmNorm * 0.36 + this.params.rasp * 0.16) * pitchFmt * tOpen, now, 0.025);
+        this.formantFilters[0].g.gain.setTargetAtTime(p.formantGain[0] * (this.params.formantLow || 1.0), now, 0.03);
+        this.formantFilters[1].g.gain.setTargetAtTime(p.formantGain[1] * (this.params.formantMid || 1.0), now, 0.03);
+        this.formantFilters[2].g.gain.setTargetAtTime(
+          p.formantGain[2] * (this.params.formantHigh || 1.0) * (0.55 + Math.pow(rpmNorm, 1.3) * 0.85 + this.params.rasp * 0.55),
+          now, 0.03
+        );
       }
 
       if (this.masterGain) this.masterGain.gain.setTargetAtTime(this.params.masterVol, now, 0.03);
@@ -5147,19 +5279,39 @@
   const btnSnd2Power = document.getElementById('btnSnd2Power');
   if (btnSnd2Power) btnSnd2Power.onclick = toggleSoundPower;
 
+  function formatDsp2Val(k, v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '0%';
+    if (k === 'pitchSemis' || k === 'idlePitchSemis' || k === 'popPitchSemis') {
+      const txt = Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, '');
+      return (n > 0 ? '+' : '') + txt + 'st';
+    }
+    if (k === 'idleRpmOffset') {
+      const r = Math.round(n);
+      return (r > 0 ? '+' : '') + r + ' RPM';
+    }
+    if (k === 'revLpHz') {
+      return Math.round(n) + 'Hz';
+    }
+    return Math.round(n * 100) + '%';
+  }
+
   function syncDsp2UI() {
     const p = soundMap[activeCarId];
     if (!p) return;
     if (!p.dsp2) p.dsp2 = sanitizeDsp2(activeCarId, null, null);
     const d = p.dsp2;
     const preset = dsp2Engine.getPreset(activeCarId);
+    const effIdle = preset.evMode
+      ? Math.max(0, preset.idleRpm + (Number(d.idleRpmOffset) || 0))
+      : Math.max(450, Math.min(preset.redline * 0.35, preset.idleRpm + (Number(d.idleRpmOffset) || 0)));
 
     document.querySelectorAll('input[data-dsp-k]').forEach((inp) => {
       const k = inp.dataset.dspK;
       if (d[k] !== undefined) {
         inp.value = d[k];
         const lbl = document.querySelector(`[data-dsp-v="${k}"]`);
-        if (lbl) lbl.textContent = Math.round(Number(d[k]) * 100) + '%';
+        if (lbl) lbl.textContent = formatDsp2Val(k, d[k]);
       }
     });
     document.querySelectorAll('#snd2SpaceRow .chip').forEach((b) => {
@@ -5177,10 +5329,10 @@
     const vHold = document.getElementById('vSnd2HoldRpm');
     const chkHold = document.getElementById('chkSnd2HoldRpm');
     if (slHold) {
-      slHold.min = preset.idleRpm;
+      slHold.min = effIdle;
       slHold.max = preset.redline;
       slHold.step = preset.redline > 12000 ? 100 : 50;
-      const curTarget = clamp(dsp2Engine.holdRpmTarget || Math.round(preset.redline * 0.65), preset.idleRpm, preset.redline);
+      const curTarget = clamp(dsp2Engine.holdRpmTarget || Math.round(preset.redline * 0.65), effIdle, preset.redline);
       dsp2Engine.holdRpmTarget = curTarget;
       slHold.value = curTarget;
       if (vHold) vHold.textContent = curTarget.toLocaleString();
@@ -5289,7 +5441,7 @@
   if (elBtnVer2) elBtnVer2.onclick = () => setCarEngineVersion('2.0');
   if (elBtnVer1) elBtnVer1.onclick = () => setCarEngineVersion('1.0');
 
-  // Sound Engine 2.0: 11 sliders
+  // Sound Engine 2.0: 14 main + 10 expert sliders
   document.querySelectorAll('input[data-dsp-k]').forEach((inp) => {
     inp.addEventListener('input', () => {
       const k = inp.dataset.dspK;
@@ -5300,8 +5452,21 @@
       entry.dsp2[k] = v;
       entry.dsp2 = sanitizeDsp2(activeCarId, null, entry.dsp2);
       const lbl = document.querySelector(`[data-dsp-v="${k}"]`);
-      if (lbl) lbl.textContent = Math.round(entry.dsp2[k] * 100) + '%';
+      if (lbl) lbl.textContent = formatDsp2Val(k, entry.dsp2[k]);
       dsp2Engine.syncParams(entry.dsp2);
+      if (k === 'idleRpmOffset') {
+        const preset = dsp2Engine.getPreset(activeCarId);
+        const effIdle = dsp2Engine.getEffectiveIdleRpm(preset);
+        const slHold = document.getElementById('slSnd2HoldRpm');
+        const vHold = document.getElementById('vSnd2HoldRpm');
+        if (slHold) {
+          slHold.min = effIdle;
+          const clampedTgt = clamp(dsp2Engine.holdRpmTarget || Math.round(preset.redline * 0.65), effIdle, preset.redline);
+          dsp2Engine.holdRpmTarget = clampedTgt;
+          slHold.value = clampedTgt;
+          if (vHold) vHold.textContent = clampedTgt.toLocaleString();
+        }
+      }
       if (studioUnlocked && activeTab === 'sound' && !soundMutedByUser && isDsp2Active() && !dsp2Engine.running) {
         dsp2Engine.start(activeCarId, entry.dsp2);
       }
