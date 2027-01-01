@@ -13,7 +13,7 @@
     return a + (b - a) * t;
   }
 
-  // V3.6v Calibrated AI Difficulty Profiles (sweep-optimized on 3.6v smooth steering ramp, 18° corner cap & front-bite physics)
+  // V5.2v Calibrated AI Difficulty Profiles (full-track optimal line + kerb cutting + archetypes + racecraft + rain adaptation)
   const RACE_DIFFICULTIES = {
     beginner: {
       id: 'beginner',
@@ -24,6 +24,7 @@
       profile: {
         paceFactor: 0.72,
         useOptimalLine: false,
+        lineMargin: 1.65,
         apexCut: 0.24,
         entrySwing: 0.08,
         lookBase: 14.5,
@@ -45,82 +46,185 @@
         gripSlipLimit: 7.0,
         gripThrottleCut: 0.60,
         counterGain: 3.0,
-        adaptiveHairpinDrift: false
+        adaptiveHairpinDrift: false,
+        mistakeMinSec: 3.8,
+        mistakeMaxSec: 7.2,
+        mistakeDurMin: 0.50,
+        mistakeDurMax: 0.95,
+        mistakeMag: 1.00,
+        overtakeClearance: 3.05,
+        defendStrength: 0.0,
+        draftHunt: 0.35
       }
     },
     intermediate: {
       id: 'intermediate',
       label: '중급',
       shortLabel: '중급',
-      desc: '속도를 적극적으로 활용하는 아웃-인-아웃 레코드라인 (약간의 연석·벽 접촉 허용)',
-      paceRange: [0.88, 0.91],
+      desc: '속도를 적극적으로 활용하는 아웃-인-아웃 레코드라인 (개성 있는 주행과 추월 배틀)',
+      paceRange: [0.88, 0.92],
       profile: {
-        paceFactor: 0.895,
+        paceFactor: 0.90,
         useOptimalLine: true,
-        lineBlend: 0.84,
-        apexCut: 0.80,
-        entrySwing: 0.26,
+        lineMargin: 1.05,
+        lineBlend: 0.88,
+        apexCut: 0.82,
+        entrySwing: 0.28,
         lookBase: 11.2,
         lookSpeedGain: 0.28,
-        steerGain: 2.60,
-        curvFFGain: 0.68,
-        brakeGain: 0.36,
-        brakeDecel: 16.0,
-        throttleAggro: 0.30,
-        maxThrottle: 0.92,
-        wallMargin: 0.92,
-        edgeMargin: -0.80,
-        edgeBrakeGain: 0.14,
-        laneRate: 7.0,
+        steerGain: 2.64,
+        curvFFGain: 0.70,
+        brakeGain: 0.37,
+        brakeDecel: 16.2,
+        throttleAggro: 0.32,
+        maxThrottle: 0.93,
+        wallMargin: 0.94,
+        edgeMargin: -0.60,
+        edgeBrakeGain: 0.18,
+        laneRate: 7.2,
         yawDampGain: 0.23,
         trailBrakeEase: 0.14,
         hiSpdSteerDamp: 0.97,
         steerSmoothRate: 30.0,
-        gripSlipLimit: 10.8,
-        gripThrottleCut: 0.82,
+        gripSlipLimit: 11.0,
+        gripThrottleCut: 0.83,
         counterGain: 3.1,
-        adaptiveHairpinDrift: false
+        adaptiveHairpinDrift: false,
+        mistakeMinSec: 6.2,
+        mistakeMaxSec: 11.5,
+        mistakeDurMin: 0.36,
+        mistakeDurMax: 0.70,
+        mistakeMag: 0.72,
+        overtakeClearance: 2.75,
+        defendStrength: 0.35,
+        draftHunt: 0.75
       }
     },
     pro: {
       id: 'pro',
       label: '고급',
       shortLabel: 'PRO',
-      desc: '3.6v 조향 램프 역보상 피드포워드 · 최소곡률 레코드라인 · 풀브레이크 홀드 최적화 최단 랩타임',
-      paceRange: [0.955, 0.970],
+      desc: '풀트랙 최소곡률 레코드라인 · 선택적 연석 공략 · 드라이버 개성 · 스마트 추월 및 빗길 대응',
+      paceRange: [0.978, 1.004],
       profile: {
-        paceFactor: 0.965,
+        paceFactor: 0.992,
         useOptimalLine: true,
+        lineMargin: 0.78,
         lineBlend: 1.00,
-        apexCut: 0.95,
-        entrySwing: 0.34,
-        lookBase: 10.4,
-        lookSpeedGain: 0.26,
-        steerGain: 2.75,
-        curvFFGain: 0.72,
-        brakeGain: 0.44,
-        brakeDecel: 18.2,
-        throttleAggro: 0.40,
+        apexCut: 0.96,
+        entrySwing: 0.36,
+        lookBase: 10.2,
+        lookSpeedGain: 0.25,
+        steerGain: 2.86,
+        curvFFGain: 0.76,
+        brakeGain: 0.48,
+        brakeDecel: 18.6,
+        throttleAggro: 0.46,
         maxThrottle: 1.00,
-        wallMargin: 1.18,
-        edgeMargin: 0.36,
+        wallMargin: 0.98,
+        edgeMargin: 0.28,
         edgeBrakeGain: 0.86,
-        laneRate: 8.6,
+        laneRate: 9.0,
         yawDampGain: 0.24,
-        trailBrakeEase: 0.10,
-        hiSpdSteerDamp: 0.985,
-        steerSmoothRate: 34.0,
-        gripSlipLimit: 12.2,
-        gripThrottleCut: 0.90,
-        counterGain: 3.1,
+        trailBrakeEase: 0.08,
+        hiSpdSteerDamp: 0.988,
+        steerSmoothRate: 36.0,
+        gripSlipLimit: 12.8,
+        gripThrottleCut: 0.91,
+        counterGain: 3.15,
         adaptiveHairpinDrift: false,
         hairpinCurvThresh: 0.042,
         hairpinPulse: 0.11,
         hairpinCooldown: 1.50,
-        hairpinTargetSlipDeg: 14.5
+        hairpinTargetSlipDeg: 14.5,
+        mistakeMinSec: 11.5,
+        mistakeMaxSec: 20.0,
+        mistakeDurMin: 0.26,
+        mistakeDurMax: 0.48,
+        mistakeMag: 0.42,
+        overtakeClearance: 2.55,
+        defendStrength: 0.72,
+        draftHunt: 1.00
       }
     }
   };
+
+  // Internal driver archetypes (nameplates remain clean; varies braking, apex timing, kerb attack & exit style)
+  const AI_ARCHETYPES = [
+    {
+      id: 'late_braker',
+      brakeDecelMult: 1.06,
+      brakeGainMult: 1.08,
+      trailBrakeMult: 0.85,
+      apexShiftIdx: 1,
+      lineMarginDelta: 0.04,
+      paceDelta: 0.002,
+      mistakeMagMult: 1.12,
+      laneBiasScale: 1.0
+    },
+    {
+      id: 'smooth_apex',
+      brakeDecelMult: 0.98,
+      throttleAggroMult: 0.96,
+      steerSmoothMult: 1.08,
+      apexShiftIdx: 0,
+      lineMarginDelta: 0.12,
+      paceDelta: 0.007,
+      mistakeMagMult: 0.72,
+      laneBiasScale: 0.55
+    },
+    {
+      id: 'early_exit',
+      throttleAggroMult: 1.12,
+      entrySwingDelta: 0.06,
+      lookBaseMult: 1.05,
+      apexShiftIdx: 1,
+      lineMarginDelta: 0.02,
+      paceDelta: 0.004,
+      mistakeMagMult: 0.95,
+      laneBiasScale: 1.0
+    },
+    {
+      id: 'kerb_hunter',
+      lineMarginDelta: -0.14,
+      edgeMarginDelta: -0.12,
+      edgeBrakeMult: 0.82,
+      apexShiftIdx: 0,
+      paceDelta: 0.006,
+      mistakeMagMult: 1.08,
+      laneBiasScale: 0.75
+    },
+    {
+      id: 'aggressive_entry',
+      steerGainMult: 1.06,
+      gripSlipDelta: 1.2,
+      gripThrCutDelta: 0.03,
+      trailBrakeMult: 1.18,
+      apexShiftIdx: -1,
+      lineMarginDelta: -0.05,
+      paceDelta: 0.003,
+      mistakeMagMult: 1.16,
+      laneBiasScale: 1.2
+    },
+    {
+      id: 'balanced_pro',
+      paceDelta: 0.005,
+      apexShiftIdx: 0,
+      lineMarginDelta: 0.0,
+      mistakeMagMult: 0.68,
+      laneBiasScale: 0.85
+    }
+  ];
+
+  function createSeededRand(seed) {
+    let st = (Number(seed) >>> 0) || 2463534242;
+    return () => {
+      st = (st + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(st ^ (st >>> 15), 1 | st);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
 
   // Style-specific overlays calibrated for zero-wall cleanliness + maximum pace within each discipline
   const STYLE_PROFILE_OVERLAYS = {
@@ -667,18 +771,58 @@
     return spd;
   }
 
-  function buildRaceProfile(difficultyId, slotIndex, rivalCount, styleMode) {
+  function buildRaceProfile(difficultyId, slotIndex, rivalCount, styleMode, raceSeed) {
     const diff = RACE_DIFFICULTIES[difficultyId] || RACE_DIFFICULTIES.intermediate;
     const total = Math.max(1, rivalCount || 1);
-    const t = total > 1 ? clamp(slotIndex / (total - 1), 0, 1) : 0;
+    const idx = Math.max(0, Number(slotIndex) || 0);
+    const t = total > 1 ? clamp(idx / (total - 1), 0, 1) : 0;
     const hi = diff.paceRange[1];
     const lo = diff.paceRange[0];
     const basePace = hi + (lo - hi) * t;
-    const spread = ((slotIndex % 3) - 1) * 0.02;
+    const hasSeed = raceSeed !== undefined && raceSeed !== null;
+    const rngRace = hasSeed ? createSeededRand((Number(raceSeed) >>> 0) ^ 0x9e3779b9) : null;
+    const driverSeed = hasSeed
+      ? (((Number(raceSeed) >>> 0) * 1664525 + (idx + 1) * 1013904223) >>> 0)
+      : ((idx + 1) * 2654435761) >>> 0;
+    const rng = hasSeed ? createSeededRand(driverSeed) : null;
+
+    // Shuffle archetypes per race seed so every grid feels fresh and varied
+    let archIdx = idx % AI_ARCHETYPES.length;
+    if (rngRace) {
+      const order = [0, 1, 2, 3, 4, 5];
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(rngRace() * (i + 1));
+        const tmp = order[i]; order[i] = order[j]; order[j] = tmp;
+      }
+      archIdx = order[idx % order.length];
+    }
+    const arch = AI_ARCHETYPES[archIdx];
+    const jitter = (amp) => (rng ? (rng() * 2 - 1) * amp : (((idx % 3) - 1) * 0.5) * amp);
+
+    const spread = ((idx % 3) - 1) * 0.02;
+    const paceJitAmp = diff.id === 'pro' ? 0.015 : diff.id === 'intermediate' ? 0.022 : 0.028;
+    const baseLineMargin = diff.profile.lineMargin !== undefined ? diff.profile.lineMargin : 1.05;
     const base = Object.assign({}, diff.profile, {
-      paceFactor: basePace,
-      apexCut: clamp(diff.profile.apexCut - t * 0.04 + spread, 0.20, 0.96),
-      entrySwing: clamp(diff.profile.entrySwing - t * 0.03, 0.06, 0.36),
+      archetypeId: arch.id,
+      driverSeed,
+      paceFactor: clamp(basePace + (arch.paceDelta || 0) + jitter(paceJitAmp), 0.64, 1.05),
+      lineMargin: clamp(baseLineMargin + (arch.lineMarginDelta || 0) + jitter(diff.id === 'pro' ? 0.08 : 0.14), 0.56, 2.00),
+      laneBias: jitter(0.44 * (arch.laneBiasScale || 1.0)),
+      apexShiftIdx: arch.apexShiftIdx || 0,
+      apexCut: clamp(diff.profile.apexCut - t * 0.04 + spread + jitter(0.03), 0.20, 0.98),
+      entrySwing: clamp(diff.profile.entrySwing - t * 0.03 + (arch.entrySwingDelta || 0) + jitter(0.03), 0.06, 0.42),
+      lookBase: (diff.profile.lookBase || 11.2) * (arch.lookBaseMult || 1.0) * (1 + jitter(0.04)),
+      steerGain: (diff.profile.steerGain || 2.65) * (arch.steerGainMult || 1.0) * (1 + jitter(0.035)),
+      steerSmoothRate: (diff.profile.steerSmoothRate || 30.0) * (arch.steerSmoothMult || 1.0),
+      brakeDecel: (diff.profile.brakeDecel || 16.0) * (arch.brakeDecelMult || 1.0) * (1 + jitter(0.04)),
+      brakeGain: (diff.profile.brakeGain || 0.36) * (arch.brakeGainMult || 1.0),
+      throttleAggro: (diff.profile.throttleAggro || 0.32) * (arch.throttleAggroMult || 1.0) * (1 + jitter(0.05)),
+      trailBrakeEase: clamp((diff.profile.trailBrakeEase || 0.12) * (arch.trailBrakeMult || 1.0), 0.04, 0.28),
+      edgeMargin: (diff.profile.edgeMargin !== undefined ? diff.profile.edgeMargin : 0.2) + (arch.edgeMarginDelta || 0),
+      edgeBrakeGain: (diff.profile.edgeBrakeGain !== undefined ? diff.profile.edgeBrakeGain : 0.5) * (arch.edgeBrakeMult || 1.0),
+      gripSlipLimit: (diff.profile.gripSlipLimit || 11.0) + (arch.gripSlipDelta || 0),
+      gripThrottleCut: clamp((diff.profile.gripThrottleCut || 0.85) + (arch.gripThrCutDelta || 0), 0.55, 0.96),
+      mistakeMag: (diff.profile.mistakeMag !== undefined ? diff.profile.mistakeMag : 0.5) * (arch.mistakeMagMult || 1.0),
       difficultyId: diff.id
     });
     if (styleMode && STYLE_PROFILE_OVERLAYS[styleMode]) {
@@ -688,10 +832,11 @@
       const origEdgeMargin = base.edgeMargin;
       const origEdgeBrakeGain = base.edgeBrakeGain;
       const origCurvFF = base.curvFFGain;
+      const origPace = base.paceFactor;
       const ov = STYLE_PROFILE_OVERLAYS[styleMode];
       const paceMult = ov.stylePaceMult !== undefined ? ov.stylePaceMult : 1.0;
       Object.assign(base, ov);
-      base.paceFactor = clamp(basePace * paceMult, 0.64, 1.08);
+      base.paceFactor = clamp(origPace * paceMult, 0.64, 1.08);
       if (diff.id === 'beginner') {
         base.apexCut = Math.min(base.apexCut, 0.34);
         base.wallMargin = Math.max(origWallMargin || 2.55, 2.45);
@@ -703,10 +848,10 @@
         base.useOptimalLine = false;
         base.adaptiveHairpinDrift = false;
       } else if (diff.id === 'intermediate') {
-        base.apexCut = Math.min(base.apexCut, 0.80);
-        base.wallMargin = origWallMargin !== undefined ? origWallMargin : 1.35;
-        base.edgeMargin = origEdgeMargin !== undefined ? origEdgeMargin : -0.45;
-        base.edgeBrakeGain = origEdgeBrakeGain !== undefined ? origEdgeBrakeGain : 0.28;
+        base.apexCut = Math.min(base.apexCut, 0.84);
+        base.wallMargin = origWallMargin !== undefined ? origWallMargin : 0.94;
+        base.edgeMargin = origEdgeMargin !== undefined ? origEdgeMargin : -0.60;
+        base.edgeBrakeGain = origEdgeBrakeGain !== undefined ? origEdgeBrakeGain : 0.22;
         base.brakeDecel = Math.min(base.brakeDecel || origBrakeDecel, origBrakeDecel + 0.4);
         base.steerGain = Math.min(base.steerGain || origSteerGain, origSteerGain * 1.08);
         base.curvFFGain = origCurvFF !== undefined ? origCurvFF : 0.80;
@@ -737,14 +882,33 @@
       this.carDrivetrain = o.carDrivetrain || (phys && phys.carDef ? phys.carDef.drivetrain : '');
       this.profile = o.profile || null;
       this.soloEval = !!o.soloEval;
+      this.archetypeId = (this.profile && this.profile.archetypeId) || 'balanced_pro';
 
       const useOptLine = !!(this.profile && this.profile.useOptimalLine);
+      const rawMargin = this.profile && this.profile.lineMargin !== undefined ? this.profile.lineMargin : 0.78;
+      // Snap to 3 cached margins (0.62, 0.78, 1.00) so track builds stay instant & zero-lag
+      const lineMargin = rawMargin < 0.70 ? 0.62 : rawMargin < 0.92 ? 0.78 : 1.00;
       this.racingLine =
-        phys && phys.track && useOptLine ? buildOptimalRacingLine(phys.track, 1.40) : null;
+        phys && phys.track && useOptLine ? buildOptimalRacingLine(phys.track, lineMargin) : null;
       this.speedProfile =
         phys && phys.track
           ? buildCarSpeedProfile(phys.track, phys.carDef, phys.tuning, this.styleMode, !!this.racingLine)
           : null;
+
+      // Per-driver PRNG & state for smart racecraft + subtle human-like micro-mistakes
+      this._rand = createSeededRand((this.profile && this.profile.driverSeed) || 133791);
+      this._passSide = 0;
+      this._passLockTimer = 0;
+      this._defendSide = 0;
+      this._mistakeType = -1;
+      this._mistakeSide = 1;
+      this._mistakeTimer = 0;
+      this._mistakeDur = 0.4;
+      const mMin = (this.profile && this.profile.mistakeMinSec) || 11.5;
+      const mMax = (this.profile && this.profile.mistakeMaxSec) || 20.0;
+      this._mistakeCooldown = mMin + this._rand() * Math.max(1.0, mMax - mMin);
+      this.overtakeCount = 0;
+      this._wasBehindId = null;
 
       this.driftPulseTimer = 0;
       this.driftCooldown = 0;
@@ -812,9 +976,13 @@
       if (this.recoverCooldown > 0) this.recoverCooldown = Math.max(0, this.recoverCooldown - dt);
 
       const prof = this.profile || RACE_DIFFICULTIES.intermediate.profile;
+      const wet = clamp(phys.wetness || 0, 0, 1);
+      const hydro = clamp(phys.hydroplane || 0, 0, 1);
+      const isProDiff = this.difficultyId === 'pro';
       const n = track.samples || (track.points ? track.points.length : 1);
       const ds = Math.max(track.ds || 4, 1);
       const isClosed = !track.isPointToPoint;
+      const totalLen = Math.max(track.totalLength || 100, 100);
       const wc = isClosed ? (i) => ((i % n) + n) % n : (i) => Math.max(0, Math.min(n - 1, i));
       const rl = this.racingLine && this.racingLine.u.length === n ? this.racingLine : null;
       const spdProf =
@@ -822,7 +990,7 @@
 
       const curIdx = typeof tInfo.index === 'number' ? tInfo.index : (phys.splineIndex || 0);
       const advS = (distM) => {
-        const raw = tInfo.s + distM / Math.max(track.totalLength, 100);
+        const raw = tInfo.s + distM / totalLen;
         return track.isPointToPoint ? Math.min(0.998, raw) : ((raw % 1) + 1) % 1;
       };
 
@@ -834,8 +1002,9 @@
       const halfW = track.isOpenArena ? 14 : (track.halfWidth || 7.0);
       const safeMargin = Math.min(prof.wallMargin !== undefined ? prof.wallMargin : 1.45, halfW * 0.42);
       const maxOff = Math.max(0.8, halfW - safeMargin);
+      const signedOff = tInfo.signedOffset || 0;
 
-      // 1. Optimal F1 Minimum-Curvature Racing Line (PRO / Intermediate) or Classic Apex Line (Beginner)
+      // 1. Optimal F1 Minimum-Curvature Racing Line (full-track + selective kerb attack)
       const kHereSigned = rl
         ? rl.curvSmooth[curIdx]
         : (track.curvatures && track.curvatures[curIdx]) || tInfo.curvature || 0;
@@ -851,8 +1020,11 @@
 
       let desiredLane;
       if (rl) {
-        const lBlend = prof.lineBlend !== undefined ? prof.lineBlend : 1.0;
-        desiredLane = rl.u[targetSample.index] * lBlend;
+        const wetLineScale = 1.0 - wet * 0.14 - hydro * 0.10;
+        const lBlend = (prof.lineBlend !== undefined ? prof.lineBlend : 1.0) * wetLineScale;
+        const apexShift = prof.apexShiftIdx || 0;
+        const uIdx = wc(targetSample.index + apexShift);
+        desiredLane = rl.u[uIdx] * lBlend;
       } else {
         const apexSignal = clamp((kNear * 0.65 + kMid * 0.35) * 62.0, -1, 1);
         desiredLane = -apexSignal * (prof.apexCut || 0.5) * maxOff;
@@ -861,22 +1033,208 @@
         }
       }
 
+      // Personal subtle lane bias on straights & gentle sweepers so cars don't run like identical clones
+      const straightFrac = clamp(1.0 - Math.abs(kNear) / 0.018, 0, 1);
+      if (prof.laneBias) {
+        desiredLane += prof.laneBias * (0.28 + 0.72 * straightFrac);
+      }
+
+      // 2. Smart Racecraft: Slipstream hunting, clean side-out overtaking, side-by-side clearance & light inside defense
+      if (this._passLockTimer > 0) this._passLockTimer = Math.max(0, this._passLockTimer - dt);
+      let trafficThrottleCap = 1.0;
+      let trafficBrakeMin = 0.0;
+      let inSideBySide = false;
+      let racecraftActive = false;
+
+      if (!track.isOpenArena && Array.isArray(allCars) && allCars.length > 1) {
+        const myS = tInfo.s;
+        const passClear = prof.overtakeClearance || 2.65;
+        const draftHunt = prof.draftHunt !== undefined ? prof.draftHunt : 0.75;
+        const defendStr = prof.defendStrength || 0;
+        const myLaneMax = Math.max(0.8, halfW - Math.max(0.75, safeMargin * 0.85));
+
+        let closestAhead = null;
+        let closestAheadD = 999;
+        let closestAheadOff = 0;
+        let closestAheadSpd = 0;
+        let closestThreatBehind = null;
+        let closestBehindD = 999;
+        let sideNudge = 0;
+
+        for (let i = 0; i < allCars.length; i++) {
+          const o = allCars[i];
+          if (!o || o === phys || !o.trackInfo) continue;
+          let dS = o.trackInfo.s - myS;
+          if (isClosed) {
+            if (dS > 0.5) dS -= 1.0;
+            else if (dS < -0.5) dS += 1.0;
+          }
+          const dLong = dS * totalLen;
+          if (dLong > 48 || dLong < -20) continue;
+
+          const oOff = o.trackInfo.signedOffset || 0;
+          const dLat = oOff - signedOff;
+          const oSpd = Math.hypot(o.vLong || 0, o.vLat || 0);
+
+          if (dLong > -4.4 && dLong < 4.4 && Math.abs(dLat) < 3.4) {
+            inSideBySide = true;
+            const sep = Math.max(0, 2.55 - Math.abs(dLat));
+            if (sep > 0) {
+              const pushDir = dLat >= 0 ? -1 : 1;
+              sideNudge += pushDir * sep * 0.85;
+              racecraftActive = true;
+            }
+          } else if (dLong >= 4.4 && dLong < closestAheadD) {
+            if (Math.abs(dLat) < 4.8 || Math.abs(oOff - desiredLane) < passClear + 0.8) {
+              closestAhead = o;
+              closestAheadD = dLong;
+              closestAheadOff = oOff;
+              closestAheadSpd = oSpd;
+            }
+          } else if (dLong <= -4.4 && dLong > -18.0 && (-dLong) < closestBehindD) {
+            if (oSpd > speed + 1.0 && Math.abs(dLat) < 4.2) {
+              closestThreatBehind = o;
+              closestBehindD = -dLong;
+            }
+          }
+        }
+
+        if (closestAhead) {
+          const relClose = speed - closestAheadSpd;
+          const wantOvertake =
+            closestAheadD < 25.0 &&
+            (relClose > -1.2 || closestAheadD < 13.5) &&
+            speedKmh > 38;
+          const onDraftStraight =
+            draftHunt > 0.1 &&
+            Math.abs(kHereSigned) < 0.012 &&
+            Math.abs(kNear) < 0.014 &&
+            speedKmh > 72 &&
+            closestAheadD >= 12.0 &&
+            closestAheadD <= 45.0;
+
+          if (wantOvertake) {
+            const leftRoom = (halfW - 0.85) + closestAheadOff; // space toward -right
+            const rightRoom = (halfW - 0.85) - closestAheadOff; // space toward +right
+            let side = this._passSide;
+            if (this._passLockTimer <= 0 || side === 0) {
+              // Prefer inside on upcoming turn if room allows, otherwise whichever side has more space
+              const turnInSide = Math.abs(kNear) > 0.008 ? -Math.sign(kNear) : 0;
+              if (turnInSide < 0 && leftRoom >= passClear + 0.25) side = -1;
+              else if (turnInSide > 0 && rightRoom >= passClear + 0.25) side = 1;
+              else side = leftRoom >= rightRoom ? -1 : 1;
+              this._passSide = side;
+              this._passLockTimer = 0.95;
+            } else if ((side < 0 && leftRoom < passClear * 0.78) || (side > 0 && rightRoom < passClear * 0.78)) {
+              side = -side;
+              this._passSide = side;
+              this._passLockTimer = 0.75;
+            }
+            const passUrg = clamp((25.0 - closestAheadD) / 14.0, 0.35, 1.0);
+            const targetPassLane = clamp(closestAheadOff + side * passClear, -myLaneMax, myLaneMax);
+            desiredLane = lerp(desiredLane, targetPassLane, passUrg);
+            racecraftActive = true;
+
+            // Gentle lift/brake if directly nose-to-tail closing fast (avoids intentional ramming)
+            const latClear = Math.abs(closestAheadOff - signedOff);
+            if (closestAheadD < 8.6 && latClear < 1.95 && relClose > 1.2) {
+              trafficThrottleCap = Math.min(trafficThrottleCap, clamp(0.45 - (8.6 - closestAheadD) * 0.08, 0.0, 0.45));
+              if (relClose > 3.5 && closestAheadD < 7.2) {
+                trafficBrakeMin = Math.max(trafficBrakeMin, clamp((relClose - 3.5) * 0.08, 0.0, 0.42));
+              }
+            }
+          } else if (onDraftStraight && Math.abs(closestAheadOff) < myLaneMax - 0.35) {
+            // Hunt slipstream directly behind the car ahead before pulling out to overtake!
+            const draftBlend = clamp((45.0 - closestAheadD) / 22.0, 0.2, 0.85) * draftHunt;
+            desiredLane = lerp(desiredLane, closestAheadOff, draftBlend);
+            racecraftActive = true;
+          }
+        } else if (this._passLockTimer <= 0) {
+          this._passSide = 0;
+        }
+
+        if (closestThreatBehind && !closestAhead && !inSideBySide && defendStr > 0.05) {
+          // Light single-move inside defense before corner entry (never weaves, respects corridor)
+          if (Math.abs(kNear) > 0.005 || Math.abs(kMid) > 0.008) {
+            const insideDir = -Math.sign(Math.abs(kNear) > 0.005 ? kNear : kMid);
+            const defendTarget = clamp(desiredLane + insideDir * defendStr * 1.15, -myLaneMax, myLaneMax);
+            desiredLane = lerp(desiredLane, defendTarget, 0.55);
+          }
+        }
+
+        if (sideNudge !== 0) {
+          desiredLane = clamp(desiredLane + sideNudge, -myLaneMax, myLaneMax);
+        }
+      }
+
+      // 3. Human-like subtle micro-mistakes (rare & light on PRO, more visible on Intermediate/Beginner)
+      let mistakeLaneOff = 0;
+      let mistakeBrakeMult = 1.0;
+      let mistakeThrMult = 1.0;
+      let mistakeSteerOff = 0;
+      const safeForMistake =
+        !track.isOpenArena &&
+        !this.soloEval &&
+        wet < 0.70 &&
+        speedKmh > 65 &&
+        !inSideBySide &&
+        !racecraftActive &&
+        Math.abs(signedOff) < halfW - 1.95;
+
+      if (this._mistakeTimer > 0) {
+        this._mistakeTimer = Math.max(0, this._mistakeTimer - dt);
+        const prog = 1.0 - this._mistakeTimer / Math.max(0.15, this._mistakeDur);
+        const env = Math.sin(clamp(prog, 0, 1) * Math.PI);
+        const mag = prof.mistakeMag !== undefined ? prof.mistakeMag : 0.42;
+        if (this._mistakeType === 0) {
+          // Slight apex miss / mild wide run
+          mistakeLaneOff = this._mistakeSide * env * 0.95 * mag;
+        } else if (this._mistakeType === 1) {
+          // Late-brake micro-lockup
+          mistakeBrakeMult = 1.0 - env * 0.18 * mag;
+          mistakeLaneOff = this._mistakeSide * env * 0.55 * mag;
+        } else {
+          // Brief exit throttle dip & tiny steering correction
+          mistakeThrMult = 1.0 - env * 0.16 * mag;
+          mistakeSteerOff = this._mistakeSide * env * 0.045 * mag;
+        }
+        if (Math.abs(signedOff) > halfW - 1.45) {
+          this._mistakeTimer = 0;
+          mistakeLaneOff = 0;
+        }
+      } else {
+        this._mistakeCooldown -= dt;
+        if (this._mistakeCooldown <= 0) {
+          const mMin = prof.mistakeMinSec || 11.5;
+          const mMax = prof.mistakeMaxSec || 20.0;
+          this._mistakeCooldown = mMin + this._rand() * Math.max(1.0, mMax - mMin);
+          if (safeForMistake && Math.abs(kNear) > 0.008) {
+            this._mistakeType = Math.floor(this._rand() * 3);
+            this._mistakeSide = Math.sign(kNear) || (this._rand() < 0.5 ? -1 : 1);
+            const dMin = prof.mistakeDurMin || 0.26;
+            const dMax = prof.mistakeDurMax || 0.48;
+            this._mistakeDur = dMin + this._rand() * Math.max(0.08, dMax - dMin);
+            this._mistakeTimer = this._mistakeDur;
+          }
+        }
+      }
+
       const sinH = Math.sin(phys.heading);
       const cosH = Math.cos(phys.heading);
       const rightX = -cosH;
       const rightZ = sinH;
 
-      desiredLane = clamp(desiredLane, -maxOff, maxOff);
+      desiredLane = clamp(desiredLane + mistakeLaneOff, -maxOff, maxOff);
       this.laneOffset += (desiredLane - this.laneOffset) * Math.min(1, dt * (prof.laneRate || 6.0));
 
-      // 3. Predictive Lateral Corridor & Outer-Edge Guard (0.48s lookahead)
-      const signedOff = tInfo.signedOffset || 0;
+      // 4. Predictive Lateral Corridor & Outer-Edge Guard (0.46s lookahead, widened slightly in rain)
       const rVec = tInfo.right || { x: rightX, z: rightZ };
       const vWorldX = phys.vLong * sinH + phys.vLat * rightX;
       const vWorldZ = phys.vLong * cosH + phys.vLat * rightZ;
       const latVelToTrack = vWorldX * rVec.x + vWorldZ * rVec.z;
-      const predSignedOff = signedOff + latVelToTrack * 0.48;
-      const corridorLimit = halfW - (rl ? 0.90 : safeMargin * 0.55);
+      const predSignedOff = signedOff + latVelToTrack * 0.46;
+      const wetCorridorPad = wet * 0.35 + hydro * 0.35;
+      const corridorLimit = halfW - ((rl ? 0.80 : safeMargin * 0.55) + wetCorridorPad);
       let wallCorridorCorr = 0;
       if (!track.isOpenArena && Math.abs(predSignedOff) > corridorLimit) {
         const excess = Math.abs(predSignedOff) - corridorLimit;
@@ -884,7 +1242,7 @@
       }
 
       // Compute outer-edge excursion excess so cars lift/brake BEFORE running wide onto low-grip grass
-      const edgeMargin = prof.edgeMargin !== undefined ? prof.edgeMargin : 0.35;
+      const edgeMargin = (prof.edgeMargin !== undefined ? prof.edgeMargin : 0.35) + wet * 0.48 + hydro * 0.50;
       const edgeLimit = halfW - edgeMargin;
       const predEdgeExcess = !track.isOpenArena ? Math.max(0, Math.abs(predSignedOff) - edgeLimit) : 0;
       const curEdgeExcess = !track.isOpenArena ? Math.max(0, Math.abs(signedOff) - edgeLimit) : 0;
@@ -954,7 +1312,7 @@
       const yawDamp = clamp((phys.yawRate || 0) * (prof.yawDampGain || 0.24), -0.42, 0.42);
       const hiSpdGainScale = speedKmh > 135 ? lerp(1.0, 0.88, clamp((speedKmh - 135) / 110, 0, 1)) : 1.0;
       let rawSteer = clamp(
-        angleErr * (prof.steerGain || 2.65) * hiSpdGainScale + curvFF + yawDamp + counterTerm + wallCorridorCorr * 0.90,
+        angleErr * (prof.steerGain || 2.65) * hiSpdGainScale + curvFF + yawDamp + counterTerm + wallCorridorCorr * 0.90 + mistakeSteerOff,
         -1,
         1
       );
@@ -1029,16 +1387,26 @@
         return { throttle: 0.7, brake: 0, steer: 0, handbrake: 0 };
       }
 
-      // 5. Continuous Forward Braking Scan along True Racing Line Speed Profile (up to 255m)
-      const pace = prof.paceFactor || this.paceFactor;
-      const scanMaxM = clamp((speed * speed) / 10.5 + 32, 55, 255);
+      // 5. Continuous Forward Braking Scan along True Racing Line Speed Profile (up to 265m, curvature-aware rain scaling)
+      const basePace = prof.paceFactor || this.paceFactor;
+      const wetDrop = wet * (isProDiff ? 0.115 : 0.135);
+      const scanMaxM = clamp((speed * speed) / (9.5 - wet * 2.0) + 36, 58, 265);
       const stepM = Math.max(ds * 1.25, 4.5);
-      let minCornerSpd = (spdProf[curIdx] || 40) * pace;
+      const wetHere = wet > 0.01 ? clamp(Math.abs(kHereSigned) / 0.009, 0.08, 1.0) : 0;
+      const curWetMult = Math.max(0.78, 1.0 - wetDrop * wetHere - hydro * 0.10);
+      let minCornerSpd = (spdProf[curIdx] || 40) * basePace * curWetMult;
       let maxReqDecel = 0;
 
       for (let distM = stepM; distM <= scanMaxM; distM += stepM) {
         const idxS = wc(curIdx + Math.round(distM / ds));
-        const vTgt = (spdProf[idxS] || 40) * pace;
+        let wMultS = 1.0;
+        if (wet > 0.01) {
+          const kS = rl
+            ? Math.abs(rl.curvSmooth[idxS] || 0)
+            : Math.abs((track.curvatures && track.curvatures[idxS]) || 0);
+          wMultS = Math.max(0.78, 1.0 - wetDrop * clamp(kS / 0.009, 0.08, 1.0) - hydro * 0.10);
+        }
+        const vTgt = (spdProf[idxS] || 40) * basePace * wMultS;
         if (distM <= lookMeters * 1.15 && vTgt < minCornerSpd) {
           minCornerSpd = vTgt;
         }
@@ -1051,9 +1419,10 @@
       const surfBrkMult = Array.isArray(track.surfaceZones) && track.surfaceZones.length > 0
         ? lerp(1.0, sampleTrackSurfaceGripMult(track, tInfo.s, this.tireOffGrip), 0.80)
         : 1.0;
+      const wetBrakeMult = Math.max(0.56, 1.0 - wet * 0.24 - hydro * 0.18);
       const gradeNow = tInfo && tInfo.tangent ? clamp(tInfo.tangent.y || 0, -0.26, 0.26) : 0;
-      const profBrkScale = clamp((prof.brakeDecel || 16.0) / 18.2, 0.62, 1.05);
-      const brakeCap = Math.max(6.2, this.carMaxBrake * profBrkScale * surfBrkMult + 9.81 * gradeNow);
+      const profBrkScale = clamp((prof.brakeDecel || 16.0) / 18.2, 0.62, 1.08);
+      const brakeCap = Math.max(5.5, this.carMaxBrake * profBrkScale * surfBrkMult * wetBrakeMult + 9.81 * gradeNow);
       const brakeDemand = maxReqDecel / brakeCap;
       const trailScale = 1.0 - Math.abs(steer) * (prof.trailBrakeEase !== undefined ? prof.trailBrakeEase : 0.10);
       const speedErr = minCornerSpd - speed;
@@ -1062,11 +1431,12 @@
       let rawBrake = 0;
       const errBrake = speedErr < -0.5 ? (-speedErr - 0.5) * (prof.brakeGain || 0.36) : 0;
       const decelBrake = brakeDemand > 0.74 ? (brakeDemand - 0.74) * 2.55 : 0;
-      rawBrake = clamp(Math.max(errBrake, decelBrake) * trailScale, 0, 1.0);
+      rawBrake = clamp(Math.max(errBrake, decelBrake) * trailScale * mistakeBrakeMult, 0, 1.0);
+      if (trafficBrakeMin > rawBrake) rawBrake = trafficBrakeMin;
 
       // Predictive outer-edge rescue: lift/brake smoothly before leaving asphalt & hitting outer barrier
       // while allowing brief kerb kisses without killing exit drive!
-      const edgeBrkGain = prof.edgeBrakeGain !== undefined ? prof.edgeBrakeGain : 0.65;
+      const edgeBrkGain = (prof.edgeBrakeGain !== undefined ? prof.edgeBrakeGain : 0.65) + wet * 0.35;
       let edgeThrScale = 1.0;
       if (edgeDanger > 0.12 && headingOutward && speedKmh > 45) {
         const dFrac = clamp((edgeDanger - 0.12) / 2.4, 0, 1);
@@ -1088,7 +1458,8 @@
       } else {
         rawThrottle = clamp(0.92 + speedErr * (prof.throttleAggro || 0.28), 0.22, 1.0);
       }
-      rawThrottle *= edgeThrScale;
+      rawThrottle *= edgeThrScale * mistakeThrMult * (1.0 - hydro * 0.14);
+      if (rawThrottle > trafficThrottleCap) rawThrottle = trafficThrottleCap;
 
       // Also lift slightly on heavy steering lock when pushing wide near the outside edge (skip on steep uphills)
       if (!track.isOpenArena && !isDriftStyle && gradeNow <= 0.04 && Math.abs(steer) > 0.85 && Math.abs(signedOff) > halfW - 2.0 && headingOutward) {

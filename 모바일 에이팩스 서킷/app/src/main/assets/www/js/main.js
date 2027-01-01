@@ -1946,13 +1946,14 @@
     const aiColors = ['#f59e0b', '#10b981', '#e11d48', '#a855f7'];
 
     const aiRenderEntries = [];
+    const mpAiSeed = Math.floor(Math.random() * 1e9);
     for (let i = 0; i < emptySlots.length; i++) {
       const slotIdx = emptySlots[i];
       const def = pool[i % pool.length];
       const color = aiColors[slotIdx % aiColors.length];
       const grid = computeMultiplayerGridSlot(slotIdx, maxSlots);
       const optStyle = ApexGP.AI.resolveOptimalStyle ? ApexGP.AI.resolveOptimalStyle(def, state.track) : 'grip';
-      const profile = ApexGP.AI.buildRaceProfile('intermediate', i, emptySlots.length, optStyle);
+      const profile = ApexGP.AI.buildRaceProfile('intermediate', i, emptySlots.length, optStyle, mpAiSeed);
       const phys = new ApexGP.Physics.CarPhysics(state.track, def, def.defaultTuning);
       phys.isAi = true;
       phys.tcsEnabled = optStyle !== 'drift';
@@ -2817,6 +2818,7 @@
 
     const aiRenderEntries = [];
     state.aiDrivers = [];
+    const aiRaceSeed = Math.floor(Math.random() * 1e9);
     for (let i = 0; i < rivalCount; i++) {
       const def = pool[i % pool.length];
       const color = rivalColors[i % rivalColors.length];
@@ -2824,7 +2826,7 @@
       const lane = grid.lane;
       const sOff = grid.sOff;
       const optStyle = ApexGP.AI.resolveOptimalStyle ? ApexGP.AI.resolveOptimalStyle(def, state.track) : 'grip';
-      const profile = ApexGP.AI.buildRaceProfile(state.raceDifficulty, i, rivalCount, optStyle);
+      const profile = ApexGP.AI.buildRaceProfile(state.raceDifficulty, i, rivalCount, optStyle, aiRaceSeed);
       const aiTuning =
         state.raceDifficulty === 'pro'
           ? Object.assign({}, def.defaultTuning, { tire: optStyle === 'drift' ? 'drift' : 'track' })
