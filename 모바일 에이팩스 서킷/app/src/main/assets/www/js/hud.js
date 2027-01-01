@@ -4527,14 +4527,6 @@
                   `<option value="${escapeHtml(c.id)}"${c.id === slot.carId ? ' selected' : ''}>[${escapeHtml(grpShort[c.group] || '')}] ${escapeHtml(c.name)} (${c.baseHP}HP)</option>`
               )
               .join('');
-            const styleOpts = [
-              ['optimal', '최적(자동)'],
-              ['grip', '그립'],
-              ['drift', '드리프트'],
-              ['hybrid', '혼합']
-            ]
-              .map(([k, lbl]) => `<option value="${k}"${k === slot.styleMode ? ' selected' : ''}>${lbl}</option>`)
-              .join('');
             const diffOpts = [
               ['ace', '에이스 ACE'],
               ['pro', '고급 PRO'],
@@ -4547,7 +4539,6 @@
               <div class="sim-roster-row" data-slot-idx="${idx}">
                 <span class="sim-slot-dot" style="background:${escapeHtml(dotCol)}">${idx + 1}</span>
                 <select class="sim-sel" data-roster-field="carId" data-roster-idx="${idx}" aria-label="차량 선택">${carOpts}</select>
-                <select class="sim-sel" data-roster-field="styleMode" data-roster-idx="${idx}" aria-label="주행 스타일">${styleOpts}</select>
                 <select class="sim-sel" data-roster-field="difficulty" data-roster-idx="${idx}" aria-label="AI 지능">${diffOpts}</select>
                 <button type="button" class="sim-del-btn" data-roster-del="${idx}" ${roster.length <= 1 ? 'disabled' : ''} title="엔트리 삭제">✕</button>
               </div>
@@ -5024,23 +5015,12 @@
       if (this.el.finishGarageBtn) {
         this.el.finishGarageBtn.textContent = '차고로 이동';
       }
-      this.el.finishTitle.textContent = `AI 시뮬레이션 최종 결과 (${report.trackName} · ${report.totalLaps}L)`;
+      this.el.finishTitle.textContent = `AI 시뮬레이션 최종 결과 (${report.trackName} · ${report.totalLaps}L · STOCK)`;
       if (this.el.finishReportWrap) {
         const rowsHtml = (report.rows || [])
           .map((r) => {
-            const reqSt = r.requestedStyle || r.styleMode;
-            const styleLabel =
-              reqSt === 'optimal'
-                ? `최적(${r.styleMode === 'hybrid' ? '혼합' : '그립'})`
-                : r.styleMode === 'drift'
-                  ? '드리프트'
-                  : r.styleMode === 'hybrid'
-                    ? '혼합주행'
-                    : '그립';
-            const styleCls =
-              reqSt === 'optimal' ? 'optimal' : r.styleMode === 'drift' ? 'drift' : r.styleMode === 'hybrid' ? 'hybrid' : 'grip';
             const diffId = r.difficultyId || 'pro';
-            const diffLbl = diffId === 'beginner' ? '초급' : diffId === 'intermediate' ? '중급' : 'PRO';
+            const diffLbl = diffId === 'ace' ? 'ACE' : diffId === 'beginner' ? '초급' : diffId === 'intermediate' ? '중급' : 'PRO';
             const dtTag = r.drivetrain ? ` <span style="opacity:0.65;font-size:10px;">(${escapeHtml(r.drivetrain)})</span>` : '';
             const gapStr = r.rank === 1 ? 'WINNER' : `+${(r.gapSec || 0).toFixed(2)}s`;
             const timeStr = r.finished ? formatTime(r.totalTime) : `${r.lapsDone}/${report.totalLaps}L 진행`;
@@ -5048,7 +5028,6 @@
               <tr class="${r.rank === 1 ? 'winner-row' : ''}">
                 <td><strong>${escapeHtml(r.rank)}위</strong></td>
                 <td><span class="standing-dot" style="display:inline-block;margin-right:5px;background:${escapeHtml(safeCssColor(r.color, '#38bdf8'))}"></span>${escapeHtml(r.name)}${dtTag}</td>
-                <td><span class="rep-style-tag ${escapeHtml(styleCls)}">${escapeHtml(styleLabel)}</span></td>
                 <td><span class="rep-diff-tag ${escapeHtml(diffId)}">${escapeHtml(diffLbl)}</span></td>
                 <td><strong>${escapeHtml(timeStr)}</strong></td>
                 <td>${escapeHtml(gapStr)}</td>
@@ -5065,7 +5044,6 @@
               <tr>
                 <th>순위</th>
                 <th>차량 / 엔트리</th>
-                <th>주행 스타일</th>
                 <th>지능</th>
                 <th>완주 / 진행</th>
                 <th>1위 격차</th>
@@ -8188,9 +8166,8 @@
         if (rankEl) rankEl.textContent = `${ranks[i] || i + 1}위`;
         if (statsEl) statsEl.textContent = `${spd} km/h · SLIP ${slip}°${shiftTxt}`;
         if (subEl) {
-          const stShort = ai.requestedStyle === 'optimal' ? '최적' : ai.styleMode === 'drift' ? '드립' : ai.styleMode === 'hybrid' ? '혼합' : '그립';
-          const dfShort = ai.difficultyId === 'beginner' ? '초' : ai.difficultyId === 'intermediate' ? '중' : 'PRO';
-          subEl.textContent = `${stShort}/${dfShort} · ${lapStr} · ${bestTxt} · 벽 ${m.wallHits}`;
+          const dfShort = ai.difficultyId === 'ace' ? 'ACE' : ai.difficultyId === 'beginner' ? '초급' : ai.difficultyId === 'intermediate' ? '중급' : 'PRO';
+          subEl.textContent = `${dfShort} · ${lapStr} · ${bestTxt} · 벽 ${m.wallHits}`;
         }
         summary.push({
           idx: i,

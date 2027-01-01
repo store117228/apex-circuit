@@ -2055,7 +2055,7 @@
     constructor(track, carDef, tuning, opts) {
       this.track = track;
       this.carDef = carDef;
-      this.tuning = tuning;
+      this.tuning = { ecu: 'stock', tire: 'stock', suspension: 'stock', cg: 'stock' };
       const o = opts || {};
       this.totalRounds = o.totalRounds || 40;
       this.round = 0;
@@ -2612,28 +2612,29 @@
 
   function createCustomSimDrivers(track, fallbackCarDef, fallbackTuning, rosterOrCounts) {
     const slotPalette = ['#ef4444', '#38bdf8', '#22c55e', '#f59e0b', '#a855f7', '#ec4899'];
-    const styleShortMap = { optimal: '최적', grip: '그립', drift: '드리프트', hybrid: '혼합' };
+    const diffShortMap = { ace: 'ACE', pro: 'PRO', intermediate: '중급', beginner: '초급' };
     let roster = [];
 
     if (Array.isArray(rosterOrCounts) && rosterOrCounts.length > 0) {
       roster = rosterOrCounts.slice(0, 6);
     } else {
-      const c = rosterOrCounts || {};
-      const gripN = Math.max(0, Math.min(4, Number(c.grip) || 0));
-      const driftN = Math.max(0, Math.min(4, Number(c.drift) || 0));
-      const hybridN = Math.max(0, Math.min(4, Number(c.hybrid) || 0));
       const cid = (fallbackCarDef && fallbackCarDef.id) || 'gtr';
-      for (let i = 0; i < gripN; i++) roster.push({ carId: cid, styleMode: 'grip', difficulty: 'pro' });
-      for (let i = 0; i < driftN; i++) roster.push({ carId: cid, styleMode: 'drift', difficulty: 'pro' });
-      for (let i = 0; i < hybridN; i++) roster.push({ carId: cid, styleMode: 'hybrid', difficulty: 'pro' });
-      if (roster.length === 0) roster.push({ carId: cid, styleMode: 'optimal', difficulty: 'pro' });
-      roster = roster.slice(0, 6);
+      roster = [
+        { carId: cid, styleMode: 'optimal', difficulty: 'ace' },
+        { carId: cid, styleMode: 'optimal', difficulty: 'pro' },
+        { carId: cid, styleMode: 'optimal', difficulty: 'intermediate' }
+      ];
     }
 
     const carCounts = Object.create(null);
+    const carDiffCounts = Object.create(null);
     roster.forEach((r) => {
+      const d = RACE_DIFFICULTIES[r.difficulty] ? r.difficulty : 'pro';
       carCounts[r.carId] = (carCounts[r.carId] || 0) + 1;
+      const k = `${r.carId}::${d}`;
+      carDiffCounts[k] = (carDiffCounts[k] || 0) + 1;
     });
+    const carDiffSeen = Object.create(null);
     const simCarDefs = roster.map((entry) => (ApexGP.Cars && ApexGP.Cars.get(entry.carId)) || fallbackCarDef);
     const assignedPaints = assignUniqueAiPaints(simCarDefs, []);
 
@@ -2645,14 +2646,11 @@
     for (let i = 0; i < roster.length; i++) {
       const entry = roster[i];
       const carDef = simCarDefs[i];
-      const tuning =
-        ApexGP.Cars && ApexGP.Cars.getTuning
-          ? ApexGP.Cars.getTuning(carDef.id)
-          : fallbackTuning || carDef.defaultTuning;
-      const reqStyle = ['optimal', 'grip', 'drift', 'hybrid'].includes(entry.styleMode)
-        ? entry.styleMode
-        : 'optimal';
-      const resolvedStyle = reqStyle === 'optimal' ? resolveOptimalStyle(carDef, track) : reqStyle;
+      // All AI simulations run strictly on pure stock spec
+      const tuning = { ecu: 'stock', tire: 'stock', suspension: 'stock', cg: 'stock' };
+      // Driving method is always resolved automatically via optimal AI driving (incl. ACE high-angle drift where faster)
+      const reqStyle = 'optimal';
+      const resolvedStyle = resolveOptimalStyle(carDef, track);
       const diffId = RACE_DIFFICULTIES[entry.difficulty] ? entry.difficulty : 'pro';
 
       const prof = buildRaceProfile(diffId, 0, 1, resolvedStyle);
@@ -2665,12 +2663,16 @@
         : ((((roster.length - 1 - i) * 6.5) * lenM) % 1 + 1) % 1;
 
       const phys = new ApexGP.Physics.CarPhysics(track, carDef, tuning);
+      phys.isAi = true;
       phys.tcsEnabled = resolvedStyle !== 'drift';
       phys.driftLogic = 'torque_vector';
       phys.resetToGrid(sOff, lane);
 
-      const styleTag = styleShortMap[reqStyle] || '최적';
-      const label = isDupCar ? `${carDef.name} (${styleTag})` : carDef.name;
+      const diffTag = diffShortMap[diffId] || 'PRO';
+      const dk = `${carDef.id}::${diffId}`;
+      carDiffSeen[dk] = (carDiffSeen[dk] || 0) + 1;
+      const dupSeq = (carDiffCounts[dk] || 0) > 1 ? ` #${carDiffSeen[dk]}` : '';
+      const label = isDupCar ? `${carDef.name} (${diffTag}${dupSeq})` : carDef.name;
 
       const drv = new AIDriver(label, phys, prof.paceFactor, lane, {
         useDrift: resolvedStyle === 'drift',

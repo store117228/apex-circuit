@@ -106,33 +106,34 @@
     const curId = currentCarId || 'gtr';
     if (presetId === 'perf4') {
       return [
-        { carId: 'm4', styleMode: 'optimal', difficulty: 'pro' },
-        { carId: 'exige', styleMode: 'optimal', difficulty: 'pro' },
-        { carId: 'rx7', styleMode: 'optimal', difficulty: 'pro' },
-        { carId: 'boss_v8', styleMode: 'optimal', difficulty: 'pro' }
+        { carId: 'm4', styleMode: 'optimal', difficulty: 'ace' },
+        { carId: 'exige', styleMode: 'optimal', difficulty: 'ace' },
+        { carId: 'rx7', styleMode: 'optimal', difficulty: 'ace' },
+        { carId: 'boss_v8', styleMode: 'optimal', difficulty: 'ace' }
       ];
     }
     if (presetId === 'std4') {
       return [
-        { carId: 'mx5', styleMode: 'optimal', difficulty: 'pro' },
-        { carId: 'gt86', styleMode: 'optimal', difficulty: 'pro' },
-        { carId: 's2k', styleMode: 'optimal', difficulty: 'pro' },
-        { carId: 'avante_n', styleMode: 'optimal', difficulty: 'pro' }
+        { carId: 'mx5', styleMode: 'optimal', difficulty: 'ace' },
+        { carId: 'gt86', styleMode: 'optimal', difficulty: 'ace' },
+        { carId: 's2k', styleMode: 'optimal', difficulty: 'ace' },
+        { carId: 'avante_n', styleMode: 'optimal', difficulty: 'ace' }
       ];
     }
-    if (presetId === 'same_styles') {
+    if (presetId === 'same_diffs' || presetId === 'same_styles') {
       return [
-        { carId: curId, styleMode: 'grip', difficulty: 'pro' },
-        { carId: curId, styleMode: 'drift', difficulty: 'pro' },
-        { carId: curId, styleMode: 'hybrid', difficulty: 'pro' }
+        { carId: curId, styleMode: 'optimal', difficulty: 'ace' },
+        { carId: curId, styleMode: 'optimal', difficulty: 'pro' },
+        { carId: curId, styleMode: 'optimal', difficulty: 'intermediate' },
+        { carId: curId, styleMode: 'optimal', difficulty: 'beginner' }
       ];
     }
-    // Default: extreme4 flagship 4-way battle at max intelligence
+    // Default: extreme4 flagship 4-way battle at max intelligence (ACE)
     return [
-      { carId: 'gtr', styleMode: 'optimal', difficulty: 'pro' },
-      { carId: 'gt3', styleMode: 'optimal', difficulty: 'pro' },
-      { carId: 'huracan', styleMode: 'optimal', difficulty: 'pro' },
-      { carId: 'hellcat', styleMode: 'optimal', difficulty: 'pro' }
+      { carId: 'gtr', styleMode: 'optimal', difficulty: 'ace' },
+      { carId: 'gt3', styleMode: 'optimal', difficulty: 'ace' },
+      { carId: 'huracan', styleMode: 'optimal', difficulty: 'ace' },
+      { carId: 'hellcat', styleMode: 'optimal', difficulty: 'ace' }
     ];
   }
 
@@ -147,8 +148,8 @@
         .slice(0, 6)
         .map((r) => ({
           carId: validIds.has(r.carId) ? r.carId : 'gtr',
-          styleMode: ['optimal', 'grip', 'drift', 'hybrid'].includes(r.styleMode) ? r.styleMode : 'optimal',
-          difficulty: ['beginner', 'intermediate', 'pro'].includes(r.difficulty) ? r.difficulty : 'pro'
+          styleMode: 'optimal',
+          difficulty: ['beginner', 'intermediate', 'pro', 'ace'].includes(r.difficulty) ? r.difficulty : 'ace'
         }));
       return clean.length > 0 ? clean : buildSimRosterPreset('extreme4', 'gtr');
     } catch (e) {
@@ -1124,7 +1125,9 @@
     },
     onSimRosterUpdate(index, field, value) {
       if (!Array.isArray(state.aiSimRoster) || !state.aiSimRoster[index]) return;
+      if (field === 'styleMode') return;
       state.aiSimRoster[index][field] = value;
+      state.aiSimRoster[index].styleMode = 'optimal';
       state.aiSimPresetId = 'custom';
       saveStoredSimRoster(state.aiSimRoster);
       hud.renderGarageOptions(state);
@@ -1141,7 +1144,7 @@
       state.aiSimRoster.push({
         carId: pick ? pick.id : state.carId,
         styleMode: 'optimal',
-        difficulty: 'pro'
+        difficulty: 'ace'
       });
       state.aiSimPresetId = 'custom';
       saveStoredSimRoster(state.aiSimRoster);
@@ -1160,10 +1163,10 @@
       saveStoredSimRoster(state.aiSimRoster);
       hud.renderGarageOptions(state);
       const lbls = {
-        extreme4: '익스트림 4파전 (최고 지능)',
-        perf4: '퍼포먼스 4파전 (최고 지능)',
-        std4: '스탠다드 4파전 (최고 지능)',
-        same_styles: '현재 차량 그립 vs 드리프트 vs 혼합'
+        extreme4: '익스트림 4파전 (ACE · STOCK)',
+        perf4: '퍼포먼스 4파전 (ACE · STOCK)',
+        std4: '스탠다드 4파전 (ACE · STOCK)',
+        same_diffs: '현재 차량 지능전 (ACE · PRO · 중급 · 초급)'
       };
       hud.showToast(`배틀 프리셋 적용: ${lbls[presetId] || presetId}`, 2.0);
     },

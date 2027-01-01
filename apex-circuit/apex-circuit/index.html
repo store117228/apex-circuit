@@ -253,7 +253,7 @@
         <div class="title-top-left">
           <span class="brand-badge">SIMCADE</span>
           <span class="title-top-name">APEX CIRCUIT</span>
-          <span class="version-pill" data-build-ver="5.6v" title="현재 빌드 버전 (KST 업데이트 일시)">5.6v · 27.01.02 01:31</span>
+          <span class="version-pill" data-build-ver="5.7v" title="현재 빌드 버전 (KST 업데이트 일시)">5.7v · 27.01.02 02:22</span>
         </div>
         <div class="title-top-right">
           <button type="button" id="title-driver-pill" class="driver-pill-btn" data-open-nickname title="드라이버 닉네임 변경">👤 <span data-driver-nick>DRIVER</span></button>
@@ -277,7 +277,7 @@
         <section class="title-hero">
           <div class="title-eyebrow">
             <span class="eyebrow-dot"></span>
-            <span data-build-eyebrow="5.6v">BUILD 5.6v · 27.01.02 01:31 · V14 DRIFT ENGINE · 3D SHOWROOM GARAGE</span>
+            <span data-build-eyebrow="5.7v">BUILD 5.7v · 27.01.02 02:22 · V14 DRIFT ENGINE · 3D SHOWROOM GARAGE</span>
           </div>
           <h1 class="title-logo">APEX CIRCUIT</h1>
           <div class="title-logo-bar"></div>
@@ -414,7 +414,7 @@
 
       <!-- Bottom Lobby Footer -->
       <footer class="title-footer">
-        <div class="title-footer-ver">APEX CIRCUIT <strong data-build-ver="5.6v">5.6v · 27.01.02 01:31</strong> · WebGL 3D Simcade Engine</div>
+        <div class="title-footer-ver">APEX CIRCUIT <strong data-build-ver="5.7v">5.7v · 27.01.02 02:22</strong> · WebGL 3D Simcade Engine</div>
         <div class="title-footer-keys">
           <span><kbd>W/S</kbd> 가감속</span>
           <span><kbd>A/D</kbd> 조향</span>
@@ -435,7 +435,7 @@
         <button id="return-title-btn" type="button" class="hud-icon-btn topbar-home-btn" title="타이틀 로비로 이동">메인</button>
         <span class="brand-badge">SIMCADE</span>
         <h1 class="brand-title">APEX CIRCUIT</h1>
-        <span class="version-pill compact" data-build-ver="5.6v" title="현재 빌드 버전 (KST 업데이트 일시)">5.6v · 27.01.02 01:31</span>
+        <span class="version-pill compact" data-build-ver="5.7v" title="현재 빌드 버전 (KST 업데이트 일시)">5.7v · 27.01.02 02:22</span>
       </div>
 
       <div class="topbar-actions">
@@ -555,7 +555,7 @@
                 AI 레이스 <small id="mode-race-laps">2L · 2~8인</small>
               </button>
               <button type="button" class="mode-btn" data-mode="ai_style_battle">
-                AI 시뮬대전 <small>차량별 · 스타일별 배틀</small>
+                AI 시뮬대전 <small>차량별 · AI 지능 배틀 (STOCK)</small>
               </button>
               <button type="button" class="mode-btn" data-mode="free_drive">
                 자율주행 <small>무제한 자유주행</small>
@@ -583,7 +583,7 @@
             </div>
             <div id="ai-sim-options-panel" class="race-options-panel hidden">
               <div class="sim-opt-head">
-                <span class="race-opt-label">AI 시뮬대전 배틀 편성 (1~6대)</span>
+                <span class="race-opt-label">AI 시뮬대전 편성 (1~6대 · STOCK · 최적주행)</span>
                 <div class="sim-head-right">
                   <label class="sim-col-toggle" title="체크 시 AI 차량 간 물리 충돌 적용, 미체크 시 고스팅(비충돌) 최적 주행"><input type="checkbox" id="ai-sim-collision-chk" /> 차량 충돌</label>
                   <span id="ai-sim-total-badge" class="sim-total-badge">총 4대</span>
@@ -594,7 +594,7 @@
                 <button type="button" class="race-opt-btn sim-preset-btn" data-sim-preset="extreme4">익스트림 4파전</button>
                 <button type="button" class="race-opt-btn sim-preset-btn" data-sim-preset="perf4">퍼포먼스 4파전</button>
                 <button type="button" class="race-opt-btn sim-preset-btn" data-sim-preset="std4">스탠다드 4파전</button>
-                <button type="button" class="race-opt-btn sim-preset-btn" data-sim-preset="same_styles">현재차 스타일전</button>
+                <button type="button" class="race-opt-btn sim-preset-btn" data-sim-preset="same_diffs">현재차 지능전</button>
               </div>
               <div id="ai-sim-roster-list" class="sim-roster-list"></div>
             </div>

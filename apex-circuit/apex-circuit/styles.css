@@ -4397,24 +4397,48 @@ button.rm-assist-pill {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 16px;
+  gap: 8px;
+  padding: 8px 12px;
   border-radius: 13px;
   background: rgba(10, 16, 28, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(12px);
+  min-width: 0;
 }
 .title-top-left,
 .title-top-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
+  min-width: 0;
+}
+.title-top-left {
+  flex: 0 1 auto;
+}
+.title-top-right {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+.title-topbar .title-top-right button,
+.title-topbar .studio-link-btn {
+  padding: 5px 8px;
+  font-size: 11px;
+  gap: 4px;
+}
+.title-topbar .driver-pill-btn [data-driver-nick] {
+  max-width: 108px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-block;
+  vertical-align: bottom;
 }
 .title-top-name {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 900;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: #f8fafc;
+  white-space: nowrap;
 }
 
 .title-main {
@@ -6495,7 +6519,7 @@ button.tsc-track:hover {
 }
 .sim-roster-row {
   display: grid;
-  grid-template-columns: 20px 1.45fr 0.85fr 0.72fr 22px;
+  grid-template-columns: 20px 1.6fr 0.95fr 22px;
   align-items: center;
   gap: 4px;
   padding: 4px 6px;
@@ -6564,6 +6588,11 @@ button.tsc-track:hover {
   font-weight: 800;
   background: rgba(148, 163, 184, 0.16);
   color: #cbd5e1;
+}
+.rep-diff-tag.ace {
+  background: rgba(239, 68, 68, 0.26);
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.45);
 }
 .rep-diff-tag.pro {
   background: rgba(234, 88, 12, 0.24);
