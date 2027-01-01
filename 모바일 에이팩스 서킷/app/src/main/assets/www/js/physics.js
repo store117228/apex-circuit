@@ -537,6 +537,12 @@
       this.shiftDuration = 0;
       this.shiftSwapped = true;
       this.shiftDir = 0;
+      const _txInit = this.getTransmissionProfile(this.carDef);
+      this.shiftFeelType = _txInit.shiftFeelType;
+      this.shiftCutFrac = _txInit.cutFrac;
+      this.lastShiftWasWot = false;
+      this.shiftKickTimer = 0;
+      this.shiftKickStrength = 0;
       this.autoOverrideTimer = 0;
       this.autoShiftCooldown = 0;
       this.shiftRejectTimer = 0;
@@ -544,7 +550,9 @@
       this.fuelCutActive = false;
       this.fuelCutPulse = false;
       this.fuelCutPhase = 0;
+      this.driftGearHold = false;
       this.deepDriftGearHold = false;
+      this.driftUpshiftTimer = 0;
       this.deepDriftExitTimer = 0;
       this.deepDriftPopCooldown = 0;
       this.upShiftHoldTimer = 0;
@@ -872,6 +880,12 @@
       this.shiftDuration = 0;
       this.shiftSwapped = true;
       this.shiftDir = 0;
+      const _txInit = this.getTransmissionProfile(this.carDef);
+      this.shiftFeelType = _txInit.shiftFeelType;
+      this.shiftCutFrac = _txInit.cutFrac;
+      this.lastShiftWasWot = false;
+      this.shiftKickTimer = 0;
+      this.shiftKickStrength = 0;
       this.autoOverrideTimer = 0;
       this.autoShiftCooldown = 0;
       this.shiftRejectTimer = 0;
@@ -879,7 +893,9 @@
       this.fuelCutActive = false;
       this.fuelCutPulse = false;
       this.fuelCutPhase = 0;
+      this.driftGearHold = false;
       this.deepDriftGearHold = false;
+      this.driftUpshiftTimer = 0;
       this.deepDriftExitTimer = 0;
       this.deepDriftPopCooldown = 0;
       this.upShiftHoldTimer = 0;
@@ -1006,6 +1022,131 @@
       this.prevThrottle = this.throttle;
     }
 
+    getTransmissionProfile(car) {
+      const c = car || this.carDef || {};
+      if (c === this.carDef && this._txProfile && this._txProfileCar === c && this._txProfileHp === c.baseHP && this._txProfileTq === c.baseTorqueNm) {
+        return this._txProfile;
+      }
+      const id = c.id || '';
+      const ind = c.induction || 'na';
+      const hp = Math.max(80, Number(c.baseHP) || 300);
+      const tq = Math.max(80, Number(c.baseTorqueNm) || 320);
+      const massT = Math.max(0.7, (Number(c.mass) || 1400) / 1000);
+      const tqToHp = tq / hp;
+      const tqPerTon = tq / massT;
+
+      // Classify gearbox personality & shift feel
+      let shiftFeelType = 'mt_sport';
+      let shiftUpDur = 0.160;
+      let shiftDownDur = 0.130;
+      let cutFrac = 0.46;
+      let shiftKick = 0.11;
+      let redlineKissSec = 0.045;
+
+      if (ind === 'electric') {
+        shiftFeelType = 'ev_single';
+        shiftUpDur = 0.080;
+        shiftDownDur = 0.080;
+        cutFrac = 0.30;
+        shiftKick = 0.06;
+        redlineKissSec = 0.0;
+      } else if (id === 'gt3' || id === 'huracan') {
+        shiftFeelType = 'dct_race';
+        shiftUpDur = 0.088;
+        shiftDownDur = 0.090;
+        cutFrac = 0.34;
+        shiftKick = 0.16;
+        redlineKissSec = 0.025;
+      } else if (id === 'gtr' || id === 'avante_n' || id === 'a45' || id === 'm4') {
+        shiftFeelType = 'dct_sport';
+        shiftUpDur = id === 'gtr' ? 0.106 : id === 'a45' ? 0.108 : id === 'avante_n' ? 0.112 : 0.118;
+        shiftDownDur = id === 'm4' ? 0.104 : 0.102;
+        cutFrac = 0.38;
+        shiftKick = 0.14;
+        redlineKissSec = 0.032;
+      } else if (id === 'hellcat') {
+        shiftFeelType = 'at_muscle';
+        shiftUpDur = 0.135;
+        shiftDownDur = 0.125;
+        cutFrac = 0.40;
+        shiftKick = 0.22;
+        redlineKissSec = 0.040;
+      } else if (id === 'rx7') {
+        shiftFeelType = 'mt_rotary';
+        shiftUpDur = 0.168;
+        shiftDownDur = 0.135;
+        cutFrac = 0.46;
+        shiftKick = 0.13;
+        redlineKissSec = 0.050;
+      } else if (id === 'boss_v8') {
+        shiftFeelType = 'mt_muscle';
+        shiftUpDur = 0.178;
+        shiftDownDur = 0.140;
+        cutFrac = 0.48;
+        shiftKick = 0.18;
+        redlineKissSec = 0.048;
+      } else {
+        shiftFeelType = 'mt_sport';
+        shiftUpDur = id === 's2k' ? 0.155 : id === 'mx5' ? 0.156 : id === 'gt86' ? 0.160 : id === 'exige' ? 0.162 : 0.172;
+        shiftDownDur = id === 'wrx' ? 0.134 : 0.128;
+        cutFrac = 0.46;
+        shiftKick = 0.11;
+        redlineKissSec = id === 'exige' || id === 'wrx' ? 0.042 : 0.045;
+      }
+
+      // HP/Torque-differentiated WOT upshift redzone-kiss fraction:
+      // High-rev NA & Rotary climb straight to redline (0.976..0.986);
+      // High-torque Turbo/SC hand off cleanly in meaty powerband (0.950..0.970).
+      let wotUpFrac;
+      if (ind === 'electric') {
+        wotUpFrac = 0.975;
+      } else if (ind === 'na' || id === 'rx7') {
+        wotUpFrac = clamp(0.986 - clamp((tqToHp - 0.90) * 0.024, 0, 0.010), 0.976, 0.986);
+      } else {
+        const scTrim = ind === 'supercharger' && id === 'hellcat' ? 0.014 : 0;
+        wotUpFrac = clamp(0.970 - clamp((tqToHp - 1.05) * 0.042, 0, 0.020) - scTrim, 0.950, 0.970);
+      }
+
+      // Powerband-aware drift gear floors & 1st-gear rolling guard
+      let driftBogFloor;
+      let downLandingCap;
+      let firstGearDriftMaxKmh;
+      if (id === 's2k' || id === 'mx5' || id === 'gt86' || id === 'rx7') {
+        driftBogFloor = id === 's2k' ? 0.62 : id === 'mx5' ? 0.60 : id === 'gt86' ? 0.59 : 0.58;
+        downLandingCap = 0.84;
+        firstGearDriftMaxKmh = id === 's2k' || id === 'mx5' ? 34 : 33;
+      } else if (id === 'hellcat' || id === 'boss_v8' || id === 'm4' || id === 'gtr' || id === 'huracan') {
+        driftBogFloor = id === 'hellcat' ? 0.46 : id === 'boss_v8' || id === 'm4' ? 0.48 : id === 'gtr' ? 0.49 : 0.50;
+        downLandingCap = id === 'hellcat' ? 0.78 : id === 'boss_v8' || id === 'm4' ? 0.79 : 0.80;
+        firstGearDriftMaxKmh = id === 'hellcat' ? 28 : id === 'boss_v8' || id === 'm4' ? 29 : 30;
+      } else {
+        const midNorm = clamp((tqPerTon - 240) / 140, 0, 1);
+        driftBogFloor = lerp(0.55, 0.52, midNorm);
+        downLandingCap = lerp(0.82, 0.81, midNorm);
+        firstGearDriftMaxKmh = Math.round(lerp(31, 29, midNorm));
+      }
+
+      const prof = {
+        shiftFeelType,
+        shiftUpDur,
+        shiftDownDur,
+        cutFrac,
+        shiftKick,
+        redlineKissSec,
+        wotUpFrac,
+        driftBogFloor,
+        downLandingCap,
+        firstGearDriftMaxKmh
+      };
+      if (c === this.carDef) {
+        this._txProfile = prof;
+        this._txProfileCar = c;
+        this._txProfileHp = c.baseHP;
+        this._txProfileTq = c.baseTorqueNm;
+      }
+      return prof;
+    }
+
     getMaxGear() {
       if (ApexGP.Cars && ApexGP.Cars.getMaxGear) {
         return ApexGP.Cars.getMaxGear(this.carDef);
@@ -1086,30 +1227,19 @@
       }
 
       const dir = targetGear > this.gear ? 1 : -1;
+      const tx = this.getTransmissionProfile(this.carDef);
       this.pendingGear = targetGear;
       this.shiftDir = dir;
+      this.shiftFeelType = tx.shiftFeelType;
+      this.shiftCutFrac = tx.cutFrac;
+      this.lastShiftWasWot = dir === 1 ? this.throttle > 0.72 : false;
       const isRapidAutoDown = !isPlayerManual && dir === -1 && (this.brake > 0.15 || this.throttle > 0.72);
-      const conceptShiftUp =
-        this.carDef.induction === 'electric'
-          ? 0.085
-          : this.carDef.concept === 'corner'
-            ? 0.120
-            : this.carDef.concept === 'drift'
-              ? 0.165
-              : this.carDef.concept === 'straight'
-                ? 0.185
-                : 0.145;
-      const conceptShiftDown =
-        this.carDef.induction === 'electric'
-          ? 0.085
-          : this.carDef.concept === 'straight'
-            ? 0.145
-            : this.carDef.concept === 'drift'
-              ? 0.135
-              : 0.115;
-      this.shiftDuration = dir === -1 ? (isRapidAutoDown ? conceptShiftDown * 0.86 : conceptShiftDown) : conceptShiftUp;
+      const isGentleCruiseUp = dir === 1 && this.throttle < 0.45;
+      const upDur = isGentleCruiseUp ? tx.shiftUpDur * 1.12 : tx.shiftUpDur;
+      this.shiftDuration = dir === -1 ? (isRapidAutoDown ? tx.shiftDownDur * 0.88 : tx.shiftDownDur) : upDur;
       this.shiftTimer = this.shiftDuration;
       this.upShiftHoldTimer = 0;
+      this.driftUpshiftTimer = 0;
       this.shiftSwapped = false;
       this.shiftRejectTimer = 0;
       this.shiftRejectReason = '';
@@ -1124,15 +1254,21 @@
       }
       if (!isPlayerManual) {
         if (dir === -1) {
-          this.autoShiftCooldown = this.brake > 0.20 ? 0.09 : (this.throttle > 0.72 ? 0.12 : 0.18);
+          this.autoShiftCooldown = this.driftGearHold
+            ? 0.36
+            : this.brake > 0.20
+              ? 0.09
+              : this.throttle > 0.72
+                ? 0.12
+                : 0.20;
         } else {
-          this.autoShiftCooldown = 0.28;
+          this.autoShiftCooldown = tx.shiftFeelType === 'dct_race' ? 0.20 : 0.26;
         }
       }
 
       const rpmNorm =
         (this.rpm - this.carDef.idleRpm) / (this.carDef.redline - this.carDef.idleRpm);
-      if (dir === 1 && rpmNorm > 0.72) {
+      if (dir === 1 && rpmNorm > 0.72 && this.throttle > 0.55) {
         this.emitPop(0.92 * (this.carDef.popcornIntensity || 0.8), 'shift');
       } else if (dir === -1 && targetGear > 0 && this.vLong > 6) {
         this.emitPop(1.00 * (this.carDef.popcornIntensity || 0.8), 'shift');
@@ -1874,41 +2010,54 @@
         }
       }
 
+      const tx = this.getTransmissionProfile(car);
+      if (this.shiftKickTimer > 0) {
+        this.shiftKickTimer = Math.max(0, this.shiftKickTimer - dt);
+      }
+
       if (this.shiftTimer > 0) {
         this.shiftTimer = Math.max(0, this.shiftTimer - dt);
         const shiftProg = 1 - this.shiftTimer / Math.max(this.shiftDuration, 0.01);
-        if (shiftProg >= 0.45 && !this.shiftSwapped) {
+        const cutFrac = this.shiftCutFrac || tx.cutFrac || 0.42;
+        if (shiftProg >= cutFrac && !this.shiftSwapped) {
           this.gear = this.pendingGear;
           this.shiftSwapped = true;
+          if (this.shiftDir === 1 && this.throttle > 0.72 && this.gear > 1) {
+            this.shiftKickTimer = 0.06;
+            this.shiftKickStrength = tx.shiftKick * clamp((this.throttle - 0.50) / 0.50, 0, 1);
+          }
         }
         const targetWheelRpm = this.getWheelRpmForGear(
           this.pendingGear,
           this.vLong,
           finalDriveRatio
         );
-        if (shiftProg < 0.45) {
-          this.clutchEngagement = lerp(this.clutchEngagement, 0.06, clamp(dt * 38, 0, 1));
+        if (shiftProg < cutFrac) {
+          const dipFloor = tx.shiftFeelType === 'at_muscle' ? 0.10 : tx.shiftFeelType === 'mt_sport' || tx.shiftFeelType === 'mt_rotary' || tx.shiftFeelType === 'mt_muscle' ? 0.04 : 0.05;
+          this.clutchEngagement = lerp(this.clutchEngagement, dipFloor, clamp(dt * 42, 0, 1));
           if (this.shiftDir === -1 && this.pendingGear > 0) {
-            // Rev-match blip on downshift
+            // Crisp rev-match blip on downshift
             this.rpm = lerp(
               this.rpm,
               clamp(targetWheelRpm * 1.04, car.idleRpm, car.redline * 0.995),
               clamp(dt * 28, 0, 1)
             );
           } else {
+            const dropRate = tx.shiftFeelType === 'dct_race' ? 20 : tx.shiftFeelType === 'dct_sport' ? 17 : 13;
             this.rpm = lerp(
               this.rpm,
               clamp(targetWheelRpm, car.idleRpm, car.redline),
-              clamp(dt * 14, 0, 1)
+              clamp(dt * dropRate, 0, 1)
             );
           }
         } else {
-          const reEngage = clamp((shiftProg - 0.45) / 0.55, 0.08, 1.0);
-          this.clutchEngagement = lerp(this.clutchEngagement, reEngage, clamp(dt * 34, 0, 1));
+          const reEngage = clamp((shiftProg - cutFrac) / Math.max(1 - cutFrac, 0.20), 0.08, 1.0);
+          const reRate = tx.shiftFeelType === 'dct_race' ? 40 : tx.shiftFeelType === 'dct_sport' ? 36 : 30;
+          this.clutchEngagement = lerp(this.clutchEngagement, reEngage, clamp(dt * reRate, 0, 1));
           this.rpm = lerp(
             this.rpm,
             clamp(targetWheelRpm, car.idleRpm, car.redline),
-            clamp(dt * 24, 0, 1)
+            clamp(dt * 26, 0, 1)
           );
         }
       } else if (!this.launchControlArmed) {
@@ -1956,17 +2105,24 @@
           this.gear <= 2 && this.longWheelspin > 0.12
             ? this.longWheelspin * (this.gear === 1 ? 920 : 480)
             : 0;
+        // Natural physically-proportional drift wheelspin RPM flare (torque/mass & drivetrain scaled, no artificial 1.028x clamp)
         const absSlipDegRpm = Math.abs(this.slipAngleDeg || 0);
         const driftFlareActive =
           this.gear > 0 &&
           absV > 4.0 &&
-          this.throttle > 0.28 &&
-          absSlipDegRpm > 11.5 &&
+          this.throttle > 0.25 &&
+          absSlipDegRpm > 12.0 &&
           car.induction !== 'electric';
-        const driftFlareFrac = driftFlareActive ? clamp((absSlipDegRpm - 11.5) / 20.0, 0, 1) : 0;
-        const driftThrFrac = driftFlareActive ? clamp((this.throttle - 0.28) / 0.62, 0, 1) : 0;
-        const dtFlareMult = isRWD ? 1.0 : isAWD ? 0.68 : 0.45;
-        const driftRpmFlare = driftFlareFrac * driftThrFrac * dtFlareMult * car.redline * 0.42;
+        const driftFlareFrac = driftFlareActive ? clamp((absSlipDegRpm - 12.0) / 24.0, 0, 1) : 0;
+        const driftThrFrac = driftFlareActive ? clamp((this.throttle - 0.25) / 0.68, 0, 1) : 0;
+        const tqPerTonNow = (car.baseTorqueNm || 320) / Math.max((car.mass || 1400) / 1000, 0.7);
+        const pwrFlareNorm = clamp((tqPerTonNow - 180) / 380, 0, 1);
+        const dtFlareMax = isRWD
+          ? lerp(0.16, 0.24, pwrFlareNorm)
+          : isAWD
+            ? lerp(0.10, 0.15, pwrFlareNorm)
+            : lerp(0.06, 0.10, pwrFlareNorm);
+        const driftRpmFlare = driftFlareFrac * driftThrFrac * car.redline * dtFlareMax;
         const clutchKickFlare =
           this.clutchKickTimer > 0 && isRWD
             ? (this.clutchKickTimer / 0.38) * 650 * this.clutchKickStrength
@@ -1975,24 +2131,13 @@
           this.gear === 1 && absV < 5.5 && this.throttle > 0.1
             ? Math.max(wheelRpm, car.idleRpm + this.throttle * 1650)
             : wheelRpm;
-        let coupledRpm =
+        const coupledRpm =
           lerp(freeRpm, minSlipWheelRpm, this.clutchEngagement) +
           launchRpmFlare +
           wheelspinRpmFlare +
           driftRpmFlare +
           clutchKickFlare;
-        // During sustained mid-high drift on throttle, unloaded rear wheels spin up cleanly toward redline fuel-cut
-        if (this.deepDriftGearHold && this.throttle > 0.35 && car.induction !== 'electric') {
-          const thrDeep = clamp((this.throttle - 0.35) / 0.50, 0, 1);
-          const deepTarget = car.redline * lerp(0.96, 1.028, thrDeep);
-          coupledRpm = Math.max(coupledRpm, lerp(minSlipWheelRpm, deepTarget, Math.max(0.88, driftFlareFrac)));
-        }
-        const rpmCapMult =
-          this.deepDriftGearHold && this.throttle > 0.35
-            ? 1.02
-            : this.launchBoostTimer > 0.75
-              ? 0.985
-              : 1.0;
+        const rpmCapMult = this.launchBoostTimer > 0.75 ? 0.985 : 1.0;
         this.rpm = lerp(
           this.rpm,
           clamp(coupledRpm, car.idleRpm, car.redline * rpmCapMult),
@@ -2005,18 +2150,21 @@
         Math.max(0, this.vLong),
         finalDriveRatio
       );
+      const shiftEvalRpm = Math.max(this.rpm, curGearWheelRpm);
 
-      // Deep-drift lowest-gear hold hysteresis (enter >=21.5°, exit <16.5° for 0.20s or lift-off/low-speed)
+      // Powerband Drift Gear Controller hysteresis (enter >=15.5°, exit <11.5° for >=0.22s or lift/low-speed/EV)
       const prevSlipDegGear = Math.abs(this.slipAngleDeg || 0);
-      if (this.deepDriftGearHold) {
-        if (this.gear <= 0 || this.throttle < 0.14 || speed < 4.5 || car.induction === 'electric') {
-          this.deepDriftGearHold = false;
+      if (this.driftGearHold) {
+        if (this.gear <= 0 || this.throttle < 0.10 || speed < 4.0 || car.induction === 'electric') {
+          this.driftGearHold = false;
           this.deepDriftExitTimer = 0;
-        } else if (prevSlipDegGear < 16.5) {
+          this.driftUpshiftTimer = 0;
+        } else if (prevSlipDegGear < 11.5) {
           this.deepDriftExitTimer += dt;
-          if (this.deepDriftExitTimer >= 0.20) {
-            this.deepDriftGearHold = false;
+          if (this.deepDriftExitTimer >= 0.22) {
+            this.driftGearHold = false;
             this.deepDriftExitTimer = 0;
+            this.driftUpshiftTimer = 0;
           }
         } else {
           this.deepDriftExitTimer = 0;
@@ -2024,16 +2172,19 @@
       } else if (
         this.gear > 0 &&
         speed > 5.0 &&
-        this.throttle > 0.25 &&
-        prevSlipDegGear >= 21.5 &&
+        this.throttle > 0.18 &&
+        prevSlipDegGear >= 15.5 &&
         car.induction !== 'electric'
       ) {
-        this.deepDriftGearHold = true;
+        this.driftGearHold = true;
         this.deepDriftExitTimer = 0;
+        this.driftUpshiftTimer = 0;
       }
+      this.deepDriftGearHold = this.driftGearHold;
 
-      // BMW Steptronic temporary manual override (M·AT) & smart AT shift scheduler
+      // BMW Steptronic temporary manual override (M·AT) & AAA automatic shift scheduler
       if (!this.manualGear && this.gear > 0 && this.shiftTimer <= 0 && isRaceActive) {
+        const isEvCar = car.induction === 'electric';
         if (this.autoOverrideTimer > 0) {
           let decayRate = 1.0;
           if (speed < 0.4) {
@@ -2058,9 +2209,9 @@
           } else if (
             this.gear < maxGear &&
             this.manualDownshiftGrace <= 0 &&
-            this.rpm >= car.redline * 0.985 &&
+            shiftEvalRpm >= car.redline * 0.985 &&
             this.throttle > 0.85 &&
-            !this.isDrifting &&
+            !this.driftGearHold &&
             !handbrakeBtn &&
             this.autoShiftCooldown <= 0
           ) {
@@ -2072,83 +2223,43 @@
             }
           }
         } else if (this.autoShiftCooldown <= 0) {
-          const driftActive =
-            this.isDrifting ||
-            handbrakeBtn > 0.2 ||
-            (Math.abs(this.slipAngleDeg) > 10 && speed > 7);
-          let bestDriftGear = this.gear;
-          if (driftActive && this.gear > 1) {
-            for (let gIdx = this.gear - 1; gIdx >= 1; gIdx--) {
-              const proj = this.getWheelRpmForGear(gIdx, Math.max(0, this.vLong), finalDriveRatio);
-              if (proj <= car.redline * 0.87) {
-                bestDriftGear = gIdx;
-              }
-            }
-          }
-
-          if (this.deepDriftGearHold) {
+          if (this.driftGearHold) {
+            this.upShiftHoldTimer = 0;
             const curVDrift = Math.max(0, this.vLong);
-            let lowestMatchGear = this.gear;
-            if (curVDrift > 1.2) {
-              let found = 0;
-              for (let gIdx = 1; gIdx <= maxGear; gIdx++) {
-                const proj = this.getWheelRpmForGear(gIdx, curVDrift, finalDriveRatio);
-                if (proj <= car.redline * 1.03) {
-                  found = gIdx;
-                  break;
+            const canDownOne = this.gear > 1 &&
+              curGearWheelRpm < car.redline * tx.driftBogFloor &&
+              this.rpm < car.redline * (tx.driftBogFloor + 0.12);
+            let didDriftShift = false;
+            if (canDownOne) {
+              const targetDown = this.gear - 1;
+              const passFirstGuard = targetDown > 1 || speedKmh < tx.firstGearDriftMaxKmh;
+              if (passFirstGuard) {
+                const projLower = this.getWheelRpmForGear(targetDown, curVDrift, finalDriveRatio);
+                if (projLower <= car.redline * tx.downLandingCap) {
+                  this.driftUpshiftTimer = 0;
+                  this.requestShift(targetDown, false);
+                  didDriftShift = true;
                 }
               }
-              if (found === 0) {
-                for (let gIdx = 1; gIdx <= maxGear; gIdx++) {
-                  const proj = this.getWheelRpmForGear(gIdx, curVDrift, finalDriveRatio);
-                  if (proj <= car.redline * 1.08) {
-                    found = gIdx;
-                    break;
-                  }
+            }
+            if (!didDriftShift && this.gear < maxGear) {
+              if (curGearWheelRpm > car.redline * 1.03) {
+                this.driftUpshiftTimer = 0;
+                this.requestShift(this.gear + 1, false);
+              } else if (curGearWheelRpm >= car.redline * 0.992 && prevSlipDegGear < 26.0) {
+                this.driftUpshiftTimer = (this.driftUpshiftTimer || 0) + dt;
+                if (this.driftUpshiftTimer >= 0.25) {
+                  this.driftUpshiftTimer = 0;
+                  this.requestShift(this.gear + 1, false);
                 }
+              } else {
+                this.driftUpshiftTimer = 0;
               }
-              if (found > 0) lowestMatchGear = found;
+            } else if (!didDriftShift) {
+              this.driftUpshiftTimer = 0;
             }
-            if (lowestMatchGear < this.gear) {
-              this.requestShift(lowestMatchGear, false);
-            } else if (lowestMatchGear > this.gear && curGearWheelRpm > car.redline * 1.06) {
-              this.requestShift(lowestMatchGear, false);
-            }
-          } else if (driftActive && this.throttle > 0.12 && bestDriftGear < this.gear && this.rpm < car.redline * 0.78) {
-            this.requestShift(bestDriftGear, false);
-          } else if (
-            this.gear > 1 &&
-            curGearWheelRpm < this.getMinEngagementRpm(this.gear) * 0.94
-          ) {
-            this.requestShift(this.gear - 1, false);
           } else {
-            const holdInCorner =
-              (driftActive || Math.abs(this.latG) > 0.72) &&
-              this.rpm < car.redline * (driftActive ? 0.965 : 0.955);
-            const nextGearRatio = this.gear < maxGear ? this.getGearRatio(this.gear + 1) : 1.0;
-            const isTallOverdriveNext = this.gear < maxGear && nextGearRatio < 0.76 && this.throttle > 0.70;
-            const isEvCar = car.induction === 'electric';
-            const upRpmMax = isEvCar
-              ? 0.975
-              : car.concept === 'drift'
-                ? 0.996
-                : car.concept === 'straight'
-                  ? 0.990
-                  : car.concept === 'corner'
-                    ? 0.986
-                    : 0.982;
-            const holdTargetSec = isEvCar
-              ? 0.0
-              : car.concept === 'drift'
-                ? 0.13
-                : car.concept === 'straight'
-                  ? 0.11
-                  : car.concept === 'corner'
-                    ? 0.045
-                    : 0.065;
-            const upRpm = isTallOverdriveNext
-              ? car.redline * Math.max(0.985, upRpmMax)
-              : lerp(car.redline * 0.64, car.redline * upRpmMax, clamp(this.throttle, 0, 1));
+            this.driftUpshiftTimer = 0;
             const curV = Math.max(0, this.vLong);
             const isActiveBraking = this.brake > 0.12 || (this.longG || 0) < -0.35;
             const isFullKickdown = !isActiveBraking && this.throttle > 0.72;
@@ -2156,16 +2267,63 @@
               !isActiveBraking &&
               this.throttle <= 0.18 &&
               (Math.abs(this.latG || 0) > 0.32 || Math.abs(this.steerAngle || 0) > 0.085);
+            const driftActive =
+              this.isDrifting ||
+              handbrakeBtn > 0.2 ||
+              (prevSlipDegGear > 10 && speed > 7);
 
-            // Predictive Peak-Power Downshift Target (works optimally across all 5 / 6 / 7 / 8 speed real gearboxes!)
+            const nextGearRatio = this.gear < maxGear ? this.getGearRatio(this.gear + 1) : 1.0;
+            const isTallOverdriveNext = this.gear < maxGear && nextGearRatio < 0.76 && this.throttle > 0.70;
+            const upFrac = isEvCar
+              ? tx.wotUpFrac
+              : lerp(0.56, tx.wotUpFrac, Math.pow(clamp(this.throttle, 0, 1), 0.78));
+            const upRpm = isTallOverdriveNext
+              ? car.redline * Math.max(tx.wotUpFrac, 0.968)
+              : car.redline * upFrac;
+
+            // Gentle corner hold releases cleanly at 96.8% so corner-exit WOT never deadlocks
+            const holdInCorner =
+              (driftActive || Math.abs(this.latG) > 0.72) &&
+              shiftEvalRpm < car.redline * 0.968;
+
+            // Predictive Peak-Power Downshift Target (hysteresis-guaranteed >= 10% below upRpm!)
+            const inDriftEntryOrCorner =
+              handbrakeBtn > 0.15 ||
+              this.handbrakeBlend > 0.12 ||
+              this.isDrifting ||
+              this.intentionalDriftLock ||
+              prevSlipDegGear >= 8.0 ||
+              Math.abs(this.latG || 0) > 0.45;
+            const minFirstSpd = inDriftEntryOrCorner ? tx.firstGearDriftMaxKmh : 36;
+            const blockAutoFirst = speedKmh >= minFirstSpd;
+            const minAutoDown = blockAutoFirst ? 2 : 1;
+
             let wantDownGear = this.gear;
-            if (this.gear > 1 && curV > 1.2) {
-              if (isActiveBraking) {
-                // Account for ongoing deceleration over the 0.10s blip shift so apex gear lands right in peak powerband
+            if (this.gear > minAutoDown && curV > 1.2) {
+              if (driftActive && this.throttle > 0.12 && !isActiveBraking) {
+                // Transitional 10..15.5° drift entry: at most 1 gear, only when truly bogging, 1st-gear guarded
+                if (
+                  curGearWheelRpm < car.redline * tx.driftBogFloor &&
+                  this.rpm < car.redline * (tx.driftBogFloor + 0.12)
+                ) {
+                  const targetDown = this.gear - 1;
+                  const passFirstGuard = targetDown > 1 || speedKmh < tx.firstGearDriftMaxKmh;
+                  const projLower = this.getWheelRpmForGear(targetDown, curV, finalDriveRatio);
+                  if (passFirstGuard && projLower <= car.redline * tx.downLandingCap) {
+                    wantDownGear = targetDown;
+                  }
+                }
+              } else if (
+                curGearWheelRpm < this.getMinEngagementRpm(this.gear) * 0.94 &&
+                (this.gear - 1 >= minAutoDown)
+              ) {
+                wantDownGear = this.gear - 1;
+              } else if (isActiveBraking) {
+                // Account for ongoing deceleration over the shift blip so apex gear lands right in peak powerband
                 const predDecel = Math.min(0, (this.longG || 0) * g);
                 const predV = Math.max(0, curV + predDecel * 0.10);
                 const brakeCeil = car.redline * lerp(0.83, 0.875, clamp(this.brake, 0, 1));
-                for (let gIdx = this.gear - 1; gIdx >= 1; gIdx--) {
+                for (let gIdx = this.gear - 1; gIdx >= minAutoDown; gIdx--) {
                   const projPred = this.getWheelRpmForGear(gIdx, predV, finalDriveRatio);
                   const projNow = this.getWheelRpmForGear(gIdx, curV, finalDriveRatio);
                   if (projPred <= brakeCeil && projNow <= car.redline * 0.935) {
@@ -2174,14 +2332,13 @@
                     break;
                   }
                 }
-                // Limit to max 2-gear skip per shift for crisp sequential rev-match audio & chassis poise
                 if (wantDownGear < this.gear - 2) {
                   wantDownGear = this.gear - 2;
                 }
               } else if (isFullKickdown) {
-                // Instant peak-power kickdown (0.855 ceiling leaves wide hysteresis below 0.98+ upshift -> ZERO hunting!)
-                const kickCeil = car.redline * 0.855;
-                for (let gIdx = this.gear - 1; gIdx >= 1; gIdx--) {
+                // Guarantee >= 10% hysteresis gap below upRpm across all 15 cars & gear ratios
+                const kickCeil = car.redline * Math.min(0.835, upFrac - 0.10);
+                for (let gIdx = this.gear - 1; gIdx >= minAutoDown; gIdx--) {
                   const proj = this.getWheelRpmForGear(gIdx, curV, finalDriveRatio);
                   if (proj <= kickCeil) {
                     wantDownGear = gIdx;
@@ -2193,44 +2350,43 @@
                   wantDownGear = this.gear - 2;
                 }
               } else if (isCornerCoast) {
-                // Proactive corner-entry pre-downshift so peak power is already waiting before apex throttle
                 const projLower = this.getWheelRpmForGear(this.gear - 1, curV, finalDriveRatio);
-                if (projLower <= car.redline * 0.78) {
+                if (this.gear - 1 >= minAutoDown && projLower <= car.redline * 0.78) {
                   wantDownGear = this.gear - 1;
                 }
               } else {
-                // Calm straight-line partial throttle / highway lift-off downshift (no unnecessary cruise hunting)
-                const coastCeil = car.redline * lerp(0.56, 0.74, clamp(this.throttle / 0.72, 0, 1));
+                // Calm straight-line partial throttle cruise (wide >= 12% hysteresis -> ZERO hunting)
+                const coastCeil = car.redline * Math.min(lerp(0.54, 0.72, clamp(this.throttle / 0.72, 0, 1)), upFrac - 0.12);
+                const lowRpmTrig = car.redline * Math.min(0.52, upFrac - 0.16);
                 const projLower = this.getWheelRpmForGear(this.gear - 1, curV, finalDriveRatio);
-                if (projLower <= coastCeil && curGearWheelRpm < car.redline * 0.54) {
+                if (this.gear - 1 >= minAutoDown && projLower <= coastCeil && curGearWheelRpm < lowRpmTrig) {
                   wantDownGear = this.gear - 1;
                 }
               }
+            }
+            if (wantDownGear === 1 && blockAutoFirst) {
+              wantDownGear = this.gear;
             }
 
             const holdArmed =
               !isEvCar &&
               this.throttle > 0.85 &&
               this.upShiftHoldTimer > 0 &&
-              (this.fuelCutActive || curGearWheelRpm >= car.redline * 0.955 || this.rpm >= car.redline * 0.94);
+              shiftEvalRpm >= car.redline * 0.955;
             if (wantDownGear < this.gear) {
               this.upShiftHoldTimer = 0;
               this.requestShift(wantDownGear, false);
-            } else if (!holdInCorner && !isActiveBraking && this.gear < maxGear && (this.rpm >= upRpm || holdArmed) && this.throttle > 0.08) {
+            } else if (!holdInCorner && !isActiveBraking && this.gear < maxGear && (shiftEvalRpm >= upRpm || holdArmed) && this.throttle > 0.08) {
               const nextProj = this.getWheelRpmForGear(
                 this.gear + 1,
                 curV,
                 finalDriveRatio
               );
-              if (nextProj >= this.getMinEngagementRpm(this.gear + 1) * 1.15) {
-                const needHold = !isEvCar && this.throttle > 0.85 && holdTargetSec > 0;
-                if (needHold && this.upShiftHoldTimer < holdTargetSec) {
+              const minEngMult = shiftEvalRpm >= car.redline * 0.90 ? 1.0 : 1.15;
+              if (nextProj >= this.getMinEngagementRpm(this.gear + 1) * minEngMult) {
+                const needHold = !isEvCar && this.throttle > 0.85 && tx.redlineKissSec > 0;
+                if (needHold && this.upShiftHoldTimer < tx.redlineKissSec) {
                   this.upShiftHoldTimer += dt;
-                  // Kiss the limiter on drift/straight concepts during WOT hold so shift feels alive & raw
-                  if (!isEvCar && (this.rpm >= car.redline * 0.975 || this.fuelCutActive) && this.deepDriftPopCooldown <= 0 && (car.concept === 'drift' || car.concept === 'straight')) {
-                    this.emitPop(0.84 * (car.popcornIntensity || 0.88), 'limiter');
-                    this.deepDriftPopCooldown = 0.095;
-                  }
                 } else {
                   this.upShiftHoldTimer = 0;
                   this.requestShift(this.gear + 1, false);
@@ -2309,6 +2465,10 @@
       if (!isDisengaged && this.clutchKickTimer > 0 && this.handbrakeBlend < 0.15) {
         const kickFrac = clamp(this.clutchKickTimer / 0.38, 0, 1);
         driveTorque *= 1 + 0.28 * this.clutchKickStrength * kickFrac;
+      }
+      if (!isDisengaged && this.shiftKickTimer > 0 && this.throttle > 0.5 && this.handbrakeBlend < 0.15) {
+        const sKickFrac = clamp(this.shiftKickTimer / 0.06, 0, 1);
+        driveTorque *= 1 + this.shiftKickStrength * sKickFrac * sKickFrac;
       }
 
       // Brake Override System (BOS): hydraulic brakes always overpower engine drive while moving
@@ -2444,36 +2604,35 @@
         clamp(dt * (targetLongSpin > this.longWheelspin ? 24 : 9.5), 0, 1)
       );
       this.deepDriftPopCooldown = Math.max(0, (this.deepDriftPopCooldown || 0) - dt);
+      const inAutoShiftHeadroom =
+        !this.manualGear &&
+        this.gear < maxGear &&
+        !this.driftGearHold &&
+        !(this.autoOverrideTimer > 0 && this.manualDownshiftGrace > 0);
       const isOverRedline =
         this.gear > 0 &&
         this.shiftTimer <= 0 &&
-        (curGearWheelRpm >= car.redline * 0.985 || this.rpm >= car.redline * 0.988);
-      const isDeepDriftLimiter = this.deepDriftGearHold && this.throttle > 0.35 && isOverRedline;
-      const isWotShiftKiss = !isDeepDriftLimiter && this.upShiftHoldTimer > 0 && this.throttle > 0.85 && isOverRedline;
+        !inAutoShiftHeadroom &&
+        (curGearWheelRpm >= car.redline * 0.990 || this.rpm >= car.redline * 0.992);
+      const isDriftLimiter = this.driftGearHold && this.throttle > 0.35 && isOverRedline;
       this.fuelCutActive = isOverRedline;
-      if (isDeepDriftLimiter) {
+      if (isDriftLimiter) {
         this.fuelCutPhase += dt * 78;
         this.fuelCutPulse = Math.sin(this.fuelCutPhase) > -0.15;
-        this.rpm = this.fuelCutPulse ? car.redline * 0.948 : car.redline * 0.996;
-        // Retain strong average peak torque (~84%) fighting mid/high-angle drift drag
-        fDrive *= this.fuelCutPulse ? 0.72 : 0.96;
+        this.rpm = this.fuelCutPulse ? car.redline * 0.958 : car.redline * 0.996;
+        // Retain strong steady torque (~85%) fighting drift drag with rhythmic limiter bounce
+        fDrive *= this.fuelCutPulse ? 0.76 : 0.94;
         if (this.deepDriftPopCooldown <= 0) {
           this.emitPop(0.92 * (car.popcornIntensity || 0.90), 'limiter');
           const nextCd = car.popcornStyle === 'rotary_gunshot' ? 0.105 : 0.085;
           this.deepDriftPopCooldown = nextCd;
           this.revBounceCooldown = Math.max(this.revBounceCooldown || 0, nextCd);
         }
-      } else if (isWotShiftKiss) {
-        this.fuelCutPhase += dt * 84;
-        this.fuelCutPulse = Math.sin(this.fuelCutPhase) > -0.15;
-        this.rpm = this.fuelCutPulse ? car.redline * 0.962 : car.redline * 0.996;
-        // Keep brief WOT limiter kiss alive without dead-stalling forward acceleration
-        fDrive *= this.fuelCutPulse ? 0.42 : 0.78;
       } else if (isOverRedline) {
         this.fuelCutPhase += dt * 92;
         this.fuelCutPulse = Math.sin(this.fuelCutPhase) > -0.15;
         this.rpm = this.fuelCutPulse ? car.redline * 0.968 : car.redline * 0.996;
-        // Hold drive force steadily at 0 on rev-limiter instead of 15 Hz hammering on longitudinal acceleration
+        // Hard fuel cut only in top gear at Vmax or manual mode / Steptronic hold redline
         fDrive = 0;
       } else {
         this.fuelCutPhase = 0;
@@ -2485,7 +2644,7 @@
       if (!this.launchControlArmed && Math.abs(this.vLong) > 0.5 && this.shiftTimer <= 0) {
         let coastFrac = clamp(1 - this.throttle * 1.55, 0, 1);
         let overRevScale = 1.0;
-        if (this.fuelCutActive && curGearWheelRpm > car.redline && !isDeepDriftLimiter) {
+        if (this.fuelCutActive && curGearWheelRpm > car.redline && !isDriftLimiter) {
           coastFrac = Math.max(coastFrac, 0.35);
           overRevScale = 1 + clamp((curGearWheelRpm - car.redline) / (car.redline * 0.2), 0, 0.28);
         }

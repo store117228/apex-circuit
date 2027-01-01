@@ -344,6 +344,32 @@
     };
   }
 
+  // 4.5v AAA Transmission Audio Sync: resolve gearbox personality with safe fallback from car def
+  const VALID_SHIFT_FEELS = {
+    dct_race: true,
+    dct_sport: true,
+    at_muscle: true,
+    mt_sport: true,
+    mt_rotary: true,
+    mt_muscle: true,
+    ev_single: true
+  };
+
+  function resolveShiftFeelType(carPhys, def) {
+    if (carPhys && typeof carPhys.shiftFeelType === 'string' && VALID_SHIFT_FEELS[carPhys.shiftFeelType]) {
+      return carPhys.shiftFeelType;
+    }
+    const id = (def && def.id) || '';
+    const ind = (def && def.induction) || '';
+    if (id === 'ioniq6n' || ind === 'electric') return 'ev_single';
+    if (id === 'gt3' || id === 'huracan') return 'dct_race';
+    if (id === 'gtr' || id === 'avante_n' || id === 'a45' || id === 'm4') return 'dct_sport';
+    if (id === 'hellcat') return 'at_muscle';
+    if (id === 'rx7') return 'mt_rotary';
+    if (id === 'boss_v8') return 'mt_muscle';
+    return 'mt_sport';
+  }
+
   const SOUND_TEMPLATES = {
     i4_na: {
       fireOrder: 2.0, idleWarmth: 235, idleLope: 0.0, idleInterval: 320, distortion: 24, intakeFreq: 720, mechRatio: 7.4,
@@ -644,6 +670,10 @@
       this.dspCutTimer = 0;
       this._dspCutEndTime = 0;
       this.dspCutGate = 1.0;
+      this._dspCutTargetVal = 0.06;
+      this._dspLastShiftCutDur = 0;
+      this._dspLastShiftFeelType = 'mt_sport';
+      this._dspLimiterPopCooldown = 0;
       this._dspPrevGear = 0;
       this._dspShiftCutCooldown = 0;
       this._lastFuelCutPulse = false;
@@ -689,7 +719,8 @@
         engineVersion: this._activeEngineVersion,
         dspActive: false,
         dspMode: 'off',
-        spaceMode: 'open'
+        spaceMode: 'open',
+        shiftFeelType: 'mt_sport'
       };
       this.tireTelemetry = {
         slideAmt: 0,
@@ -1740,40 +1771,89 @@
       }
     }
 
-    triggerDspShiftCut(intensity) {
+    triggerDspShiftCut(intensity, meta) {
       if (!this._isDspActiveNow() || !this.ctx || !this.dspFxBus || this.muted || this.exhaustMuted) return;
       if (this.ctx.state !== 'running') return;
       const dsp = getDspModule();
       const p = dsp && dsp.PRESETS && dsp.PRESETS[this.activeCarId];
       const d2 = resolveDsp2Config(this.dualProfile, p);
       const isEv = !!(p && p.evMode);
+      const m = meta || {};
+      const carDef = m.carDef || this.activeCarDef;
+      const feelType = (typeof m.feelType === 'string' && VALID_SHIFT_FEELS[m.feelType])
+        ? m.feelType
+        : resolveShiftFeelType(m.carPhys, carDef);
+      const rawThr = typeof m.throttle === 'number' && isFinite(m.throttle)
+        ? Math.max(0, Math.min(1, m.throttle))
+        : 0.9;
+      const isWot = typeof m.isWot === 'boolean' ? m.isWot : (rawThr >= 0.45);
+      const shiftDurSec = typeof m.shiftDuration === 'number' && isFinite(m.shiftDuration) && m.shiftDuration > 0.04
+        ? Math.max(0.06, Math.min(0.28, m.shiftDuration))
+        : 0.14;
       const cutAmt = d2.shiftCut;
-      if (cutAmt <= 0.02) return;
+      if (cutAmt <= 0.02 && isWot) return;
 
       const ctx = this.ctx;
       const now = ctx.currentTime;
       if (now < this._dspShiftCutCooldown) return;
       this._dspShiftCutCooldown = now + 0.12;
 
-      const mobScale = this.isMobileAudio ? 0.58 : 0.76;
-      const amp = Math.min(1.25, (intensity || 0.9) * cutAmt) * mobScale;
+      const isGentleCruise = !isWot && rawThr < 0.45 && !isEv;
+      let cutDur = 0.044;
+      let cutVal = 0.06;
+      if (isGentleCruise) {
+        // Gentle partial-throttle cruise shift: smooth brief torque dip, ZERO loud BRAP explosion
+        cutDur = 0.035;
+        cutVal = 0.45;
+      } else if (isEv || feelType === 'ev_single') {
+        cutDur = 0.044;
+        cutVal = 0.06;
+      } else if (feelType === 'dct_race') {
+        cutDur = 0.039; // razor PDK/LDF 36-42ms
+        cutVal = 0.06;
+      } else if (feelType === 'dct_sport') {
+        cutDur = 0.048; // iconic 44-52ms DCT BRAP
+        cutVal = 0.06;
+      } else if (feelType === 'at_muscle') {
+        cutDur = 0.058; // meaty load-transfer torque-converter slam
+        cutVal = 0.14;
+      } else {
+        // mt_sport / mt_rotary / mt_muscle: mechanical clutch-out lift (65-85ms scaled to shiftDuration * 0.48)
+        cutDur = Math.max(0.065, Math.min(0.085, shiftDurSec * 0.48));
+        cutVal = 0.18;
+      }
 
-      // Crisp 44ms DCT / virtual N e-Shift ignition-cut gate pulse
-      this.dspCutTimer = 0.044;
-      this._dspCutEndTime = now + 0.044;
-      this.dspCutGate = 0.06;
-      this._dspParams.cutGate = 0.06;
+      this.dspCutTimer = cutDur;
+      this._dspCutEndTime = now + cutDur;
+      this._dspCutTargetVal = cutVal;
+      this._dspLastShiftCutDur = cutDur;
+      this._dspLastShiftFeelType = feelType;
+      this.dspCutGate = cutVal;
+      this._dspParams.cutGate = cutVal;
+      if (this.engineTelemetry) {
+        this.engineTelemetry.shiftFeelType = feelType;
+      }
 
       if (this.dspWorkletNode && this.dspWorkletNode.parameters && typeof this.dspWorkletNode.parameters.get === 'function') {
         const cutParam = this.dspWorkletNode.parameters.get('cutGate');
         if (cutParam && typeof cutParam.setValueAtTime === 'function') {
-          cutParam.setValueAtTime(0.06, now);
-          cutParam.setValueAtTime(1.0, now + 0.044);
+          cutParam.setValueAtTime(cutVal, now);
+          cutParam.setValueAtTime(1.0, now + cutDur);
         }
       }
 
+      // Skip aggressive bang/bark layers on gentle partial-throttle cruise upshifts
+      if (isGentleCruise) {
+        return;
+      }
+
+      const mobScale = this.isMobileAudio ? 0.58 : 0.76;
+      const amp = Math.min(1.25, (intensity || 0.9) * Math.max(0.35, cutAmt)) * mobScale;
+      const isTurbo = !!(carDef && carDef.induction === 'turbo');
+      const hasBoost = this.dualBoost > 0.28 || ((m.boostPsi || 0) > 0.35);
+
       try {
-        if (isEv) {
+        if (isEv || feelType === 'ev_single') {
           // Futuristic IONIQ 6 N virtual e-Shift pulse: tight electric torque thump + crisp inverter snap
           const thump = ctx.createOscillator();
           thump.type = 'sine';
@@ -1805,40 +1885,109 @@
           return;
         }
 
-        // 1. Hollow chest-punch exhaust pressure dump
+        if (feelType === 'at_muscle') {
+          // Meaty 8AT load-transfer slam: deep 95->34Hz chest punch, warmer less brittle bark
+          const body = ctx.createOscillator();
+          body.type = 'triangle';
+          body.frequency.setValueAtTime(95 + amp * 16, now);
+          body.frequency.exponentialRampToValueAtTime(34, now + 0.095);
+          const bGain = ctx.createGain();
+          bGain.gain.setValueAtTime(0.001, now);
+          bGain.gain.linearRampToValueAtTime(Math.max(0.002, 0.64 * amp), now + 0.005);
+          bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.112);
+          body.connect(bGain);
+          bGain.connect(this.dspFxBus);
+          autoDisconnect(body, [bGain]);
+          body.start(now);
+          body.stop(now + 0.12);
+
+          const noiseBuf = this.whiteNoiseBuf || this.noiseBuf;
+          if (noiseBuf) {
+            const src = ctx.createBufferSource();
+            src.buffer = noiseBuf;
+            const bp = ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime(760 + (d2.rasp || 0.5) * 420, now);
+            bp.frequency.exponentialRampToValueAtTime(260, now + 0.088);
+            bp.Q.value = 1.45;
+            const nGain = ctx.createGain();
+            nGain.gain.setValueAtTime(0.001, now);
+            nGain.gain.linearRampToValueAtTime(Math.max(0.002, 0.38 * amp), now + 0.005);
+            nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+            src.connect(bp);
+            bp.connect(nGain);
+            nGain.connect(this.dspFxBus);
+            autoDisconnect(src, [bp, nGain]);
+            src.start(now, Math.random() * 1.4, 0.105);
+          }
+          return;
+        }
+
+        if (feelType === 'mt_sport' || feelType === 'mt_rotary' || feelType === 'mt_muscle') {
+          // Authentic mechanical clutch-out/engagement thump (no robotic DCT fart!)
+          const bodyHz = feelType === 'mt_muscle' ? 98 : (feelType === 'mt_rotary' ? 128 : 110);
+          const body = ctx.createOscillator();
+          body.type = 'sine';
+          body.frequency.setValueAtTime(bodyHz + amp * 14, now);
+          body.frequency.exponentialRampToValueAtTime(38, now + 0.068);
+          const bGain = ctx.createGain();
+          bGain.gain.setValueAtTime(0.001, now);
+          bGain.gain.linearRampToValueAtTime(Math.max(0.002, (feelType === 'mt_muscle' ? 0.34 : 0.24) * amp), now + 0.008);
+          bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.078);
+          body.connect(bGain);
+          bGain.connect(this.dspFxBus);
+          autoDisconnect(body, [bGain]);
+          body.start(now);
+          body.stop(now + 0.088);
+
+          // Turbo MT cars (wrx, rx7): subtle crisp BOV chirp on high-boost WOT upshift
+          if (isTurbo && hasBoost && now >= this.bovFlutterCooldown) {
+            this._triggerTurboFlutter(0.65);
+            this.bovFlutterCooldown = now + 0.36;
+          }
+          return;
+        }
+
+        // dct_race (razor high-pitched titanium snap) / dct_sport (iconic bassy DCT BRAP + turbo flutter undertone)
+        const isRace = feelType === 'dct_race';
         const body = ctx.createOscillator();
         body.type = 'triangle';
-        body.frequency.setValueAtTime(118 + amp * 26, now);
-        body.frequency.exponentialRampToValueAtTime(38, now + 0.075);
+        body.frequency.setValueAtTime((isRace ? 124 : 116) + amp * (isRace ? 28 : 26), now);
+        body.frequency.exponentialRampToValueAtTime(isRace ? 40 : 36, now + (isRace ? 0.062 : 0.078));
         const bGain = ctx.createGain();
         bGain.gain.setValueAtTime(0.001, now);
-        bGain.gain.linearRampToValueAtTime(Math.max(0.002, 0.56 * amp), now + 0.004);
-        bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.088);
+        bGain.gain.linearRampToValueAtTime(Math.max(0.002, (isRace ? 0.48 : 0.60) * amp), now + 0.0035);
+        bGain.gain.exponentialRampToValueAtTime(0.001, now + (isRace ? 0.072 : 0.090));
         body.connect(bGain);
         bGain.connect(this.dspFxBus);
         autoDisconnect(body, [bGain]);
         body.start(now);
-        body.stop(now + 0.095);
+        body.stop(now + (isRace ? 0.080 : 0.098));
 
-        // 2. Titanium metallic bark snap
         const noiseBuf = this.whiteNoiseBuf || this.noiseBuf;
         if (noiseBuf) {
           const src = ctx.createBufferSource();
           src.buffer = noiseBuf;
           const bp = ctx.createBiquadFilter();
           bp.type = 'bandpass';
-          bp.frequency.setValueAtTime(1350 + (d2.rasp || 0.5) * 950, now);
-          bp.frequency.exponentialRampToValueAtTime(420, now + 0.075);
-          bp.Q.value = 1.9;
+          bp.frequency.setValueAtTime((isRace ? 1580 : 1320) + (d2.rasp || 0.5) * (isRace ? 1100 : 920), now);
+          bp.frequency.exponentialRampToValueAtTime(isRace ? 460 : 410, now + (isRace ? 0.062 : 0.076));
+          bp.Q.value = isRace ? 2.1 : 1.85;
           const nGain = ctx.createGain();
           nGain.gain.setValueAtTime(0.001, now);
-          nGain.gain.linearRampToValueAtTime(Math.max(0.002, 0.72 * amp), now + 0.003);
-          nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.082);
+          nGain.gain.linearRampToValueAtTime(Math.max(0.002, (isRace ? 0.78 : 0.70) * amp), now + 0.0025);
+          nGain.gain.exponentialRampToValueAtTime(0.001, now + (isRace ? 0.070 : 0.084));
           src.connect(bp);
           bp.connect(nGain);
           nGain.connect(this.dspFxBus);
           autoDisconnect(src, [bp, nGain]);
-          src.start(now, Math.random() * 1.4, 0.095);
+          src.start(now, Math.random() * 1.4, isRace ? 0.080 : 0.096);
+        }
+
+        // Subtle turbo flutter undertone on dct_sport turbo cars (gtr, a45, avante_n, m4)
+        if (!isRace && isTurbo && hasBoost && now >= this.bovFlutterCooldown) {
+          this._triggerTurboFlutter(0.42);
+          this.bovFlutterCooldown = now + 0.42;
         }
       } catch (e) {}
     }
@@ -1910,19 +2059,33 @@
       this._activeDsp2 = d2;
       const isEv = !!p.evMode;
 
-      // Forward upshift detection -> DCT 44ms ignition-cut punch (or EV virtual N e-Shift!)
+      // Forward upshift detection -> gearbox-personality ignition cut / clutch lift (or EV virtual N e-Shift!)
       const curGear = typeof carPhys.gear === 'number' ? carPhys.gear : 0;
       const speedKmhNow = typeof carPhys.getSpeedKmh === 'function' ? carPhys.getSpeedKmh() : 0;
-      if (this._dspPrevGear >= 1 && curGear > this._dspPrevGear && speedKmhNow > 2 && !carPhys.garageRevving && (isEv || rpmRatio > 0.40)) {
-        this.triggerDspShiftCut(0.78 + rpmRatio * 0.35);
+      const rawThrNow = Math.max(0, Math.min(1, Number(carPhys.throttle) || 0));
+      const feelTypeNow = resolveShiftFeelType(carPhys, def);
+      if (this.engineTelemetry) {
+        this.engineTelemetry.shiftFeelType = feelTypeNow;
+      }
+      if (this._dspPrevGear >= 1 && curGear > this._dspPrevGear && speedKmhNow > 2 && !carPhys.garageRevving && (isEv || rpmRatio > 0.30)) {
+        const isWotShift = typeof carPhys.lastShiftWasWot === 'boolean' ? carPhys.lastShiftWasWot : (rawThrNow >= 0.45);
+        this.triggerDspShiftCut(0.78 + rpmRatio * 0.35, {
+          carPhys,
+          carDef: def,
+          feelType: feelTypeNow,
+          shiftDuration: carPhys.shiftDuration,
+          isWot: isWotShift,
+          throttle: rawThrNow,
+          boostPsi: carPhys.boostPsi
+        });
       }
       this._dspPrevGear = curGear;
 
-      // Update ignition-cut gate (exact 44ms shift-cut via wall clock, plus ICE-only rhythmic 방방방 fuel-cut / launch / TCS bounce)
+      // Update ignition-cut gate (personality-calibrated shift-cut via wall clock, plus ICE-only rhythmic 방방방 fuel-cut / launch / TCS bounce)
       if (this.dspCutTimer > 0) {
         this.dspCutTimer = Math.max(0, this.dspCutTimer - audioDt);
       }
-      let cutGate = (now < this._dspCutEndTime || this.dspCutTimer > 0) ? 0.06 : 1.0;
+      let cutGate = (now < this._dspCutEndTime || this.dspCutTimer > 0) ? this._dspCutTargetVal : 1.0;
       if (!isEv && carPhys.fuelCutActive) {
         this._lastFuelCutPulse = !!carPhys.fuelCutPulse;
         cutGate = Math.min(cutGate, carPhys.fuelCutPulse ? 0.08 : 1.0);
@@ -2148,12 +2311,13 @@
       src.start(now, Math.random(), 0.2);
     }
 
-    _triggerTurboFlutter() {
+    _triggerTurboFlutter(volScale) {
       if (!this.initialized || !this.ctx || !this.whiteNoiseBuf) return;
       const def = this.activeCarDef;
       if (!def || def.induction !== 'turbo') return;
       const indScale = (this.dualProfile && this.dualProfile.rev && this.dualProfile.rev.inductionGain) ?? 1.0;
-      if (indScale <= 0.02) return;
+      const vScale = (typeof volScale === 'number' && isFinite(volScale)) ? Math.max(0.1, Math.min(1.5, volScale)) : 1.0;
+      if (indScale * vScale <= 0.02) return;
       const now = this.ctx.currentTime;
       const step = def.id === 'rx7' ? 0.052 : 0.064;
       const bAmt = Math.max(0.45, this.dualBoost);
@@ -2167,7 +2331,7 @@
         bp.Q.value = 4.6;
         const g = this.ctx.createGain();
         g.gain.setValueAtTime(0.001, t);
-        g.gain.linearRampToValueAtTime(Math.max(0.01, bAmt * indScale * (0.28 - i * 0.054)), t + 0.013);
+        g.gain.linearRampToValueAtTime(Math.max(0.01, bAmt * indScale * vScale * (0.28 - i * 0.054)), t + 0.013);
         g.gain.exponentialRampToValueAtTime(0.001, t + step * 0.9);
         src.connect(bp);
         bp.connect(g);
@@ -2289,14 +2453,45 @@
       const style = POPCORN_SPECS[styleName] || POPCORN_SPECS.turbo_crackle;
       const kindMult = kind === 'shift' ? 1.12 : kind === 'limiter' ? 1.05 : 1.0;
       const amp = Math.max(0.28, Math.min(1.42, (intensity || 0.85) * kindMult));
+      const now = this.ctx.currentTime;
 
-      // Crisp 44ms DCT / virtual N e-Shift pulse when shifting on Sound Engine 2.0 DSP cars
+      // Gearbox-personality shift cut / clutch lift / N e-Shift pulse on Sound Engine 2.0 DSP cars
       if (kind === 'shift' && dspActive) {
-        this.triggerDspShiftCut(amp);
+        const carDef = (carPhys && carPhys.carDef) || this.activeCarDef;
+        const feelType = resolveShiftFeelType(carPhys, carDef);
+        const rawThr = carPhys && typeof carPhys.throttle === 'number' ? Math.max(0, Math.min(1, carPhys.throttle)) : 0.9;
+        const isWotShift = carPhys && typeof carPhys.lastShiftWasWot === 'boolean' ? carPhys.lastShiftWasWot : (rawThr >= 0.45);
+        this.triggerDspShiftCut(amp, {
+          carPhys,
+          carDef,
+          feelType,
+          shiftDuration: carPhys && carPhys.shiftDuration,
+          isWot: isWotShift,
+          throttle: rawThr,
+          boostPsi: carPhys && carPhys.boostPsi
+        });
         if (isEv && popFreq <= 0.01) {
           this.engineTelemetry.lastPopAmp = amp;
           return;
         }
+        // Gentle partial-throttle cruise shift: torque dip only, skip loud BRAP pop explosion
+        if (!isWotShift && rawThr < 0.45) {
+          return;
+        }
+        // MT clutch shifts stay mechanical; suppress excessive multi-pop DCT bursts on manual shifts
+        if (feelType === 'mt_sport' || feelType === 'mt_rotary' || feelType === 'mt_muscle') {
+          if (popVol <= 0.001 || popFreq <= 0.001) return;
+          if (feelType === 'mt_sport' && popFreq < 0.75) return;
+          this.engineTelemetry.popCount = (this.engineTelemetry.popCount || 0) + 1;
+          this.engineTelemetry.lastPopAmp = amp * 0.82;
+          this._triggerDualCrackle(amp * 0.82, false, 0, carPhys);
+          return;
+        }
+      }
+
+      if (kind === 'limiter') {
+        if (now < this._dspLimiterPopCooldown) return;
+        this._dspLimiterPopCooldown = now + 0.065;
       }
 
       if (popVol <= 0.001 || popFreq <= 0.001) return;
@@ -2585,6 +2780,11 @@
         this.dspCutTimer = 0;
         this._dspCutEndTime = 0;
         this.dspCutGate = 1.0;
+        this._dspCutTargetVal = 0.06;
+        this._dspShiftCutCooldown = 0;
+        this._dspLimiterPopCooldown = 0;
+        this._lastFuelCutPulse = false;
+        this._lastMobileParamTime = 0;
         this._dspParams.cutGate = 1.0;
       }
       this._activeEngineVersion = engVer;
@@ -2857,7 +3057,7 @@
               const pulseNow = !!carPhys.fuelCutPulse;
               if (pulseNow !== this._lastFuelCutPulse) {
                 this._lastFuelCutPulse = pulseNow;
-                const cutVal = (now < this._dspCutEndTime) ? 0.06 : (pulseNow ? 0.08 : 1.0);
+                const cutVal = (now < this._dspCutEndTime) ? this._dspCutTargetVal : (pulseNow ? 0.08 : 1.0);
                 this.dspCutGate = cutVal;
                 this._dspParams.cutGate = cutVal;
                 if (this.dspWorkletNode && this.dspWorkletNode.parameters && typeof this.dspWorkletNode.parameters.get === 'function') {
