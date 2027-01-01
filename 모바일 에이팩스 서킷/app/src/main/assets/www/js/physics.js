@@ -555,6 +555,7 @@
       this.driftUpshiftTimer = 0;
       this.deepDriftExitTimer = 0;
       this.deepDriftPopCooldown = 0;
+      this._driftLimiterDemand = false;
       this.upShiftHoldTimer = 0;
       this.manualDownshiftGrace = 0;
       this.launchControlArmed = false;
@@ -787,8 +788,8 @@
         this.overrunTimer = 0;
       }
 
-      // Rev-limiter staccato bounce bangs
-      if (isRevLimiting && this.throttle > 0.5 && this.revBounceCooldown <= 0) {
+      // Rev-limiter staccato bounce bangs (skip during driftGearHold where 10 Hz rising-edge limiter owns pops 1:1)
+      if (!this.driftGearHold && isRevLimiting && this.throttle > 0.5 && this.revBounceCooldown <= 0) {
         this.emitPop(0.84 * popScale, 'limiter');
         this.revBounceCooldown = pStyle === 'rotary_gunshot' ? 0.105 : 0.085;
       }
@@ -898,6 +899,7 @@
       this.driftUpshiftTimer = 0;
       this.deepDriftExitTimer = 0;
       this.deepDriftPopCooldown = 0;
+      this._driftLimiterDemand = false;
       this.upShiftHoldTimer = 0;
       this.manualDownshiftGrace = 0;
       this.launchControlArmed = false;
@@ -1107,23 +1109,24 @@
         wotUpFrac = clamp(0.970 - clamp((tqToHp - 1.05) * 0.042, 0, 0.020) - scTrim, 0.950, 0.970);
       }
 
-      // Powerband-aware drift gear floors & 1st-gear rolling guard
+      // Active powerband drift gear floors (lands drifts squarely in 75–86% RPM) & torque-band 1st-gear ceiling
       let driftBogFloor;
       let downLandingCap;
       let firstGearDriftMaxKmh;
+      const firstGearLandingCap = 0.86;
       if (id === 's2k' || id === 'mx5' || id === 'gt86' || id === 'rx7') {
-        driftBogFloor = id === 's2k' ? 0.62 : id === 'mx5' ? 0.60 : id === 'gt86' ? 0.59 : 0.58;
-        downLandingCap = 0.84;
-        firstGearDriftMaxKmh = id === 's2k' || id === 'mx5' ? 34 : 33;
+        driftBogFloor = id === 's2k' ? 0.73 : id === 'mx5' ? 0.71 : id === 'gt86' ? 0.70 : 0.69;
+        downLandingCap = 0.88;
+        firstGearDriftMaxKmh = id === 's2k' || id === 'mx5' ? 42 : 44;
       } else if (id === 'hellcat' || id === 'boss_v8' || id === 'm4' || id === 'gtr' || id === 'huracan') {
-        driftBogFloor = id === 'hellcat' ? 0.46 : id === 'boss_v8' || id === 'm4' ? 0.48 : id === 'gtr' ? 0.49 : 0.50;
-        downLandingCap = id === 'hellcat' ? 0.78 : id === 'boss_v8' || id === 'm4' ? 0.79 : 0.80;
-        firstGearDriftMaxKmh = id === 'hellcat' ? 28 : id === 'boss_v8' || id === 'm4' ? 29 : 30;
+        driftBogFloor = id === 'hellcat' ? 0.62 : id === 'boss_v8' ? 0.64 : id === 'm4' ? 0.65 : id === 'gtr' ? 0.66 : 0.68;
+        downLandingCap = id === 'hellcat' ? 0.84 : id === 'boss_v8' || id === 'm4' ? 0.85 : 0.86;
+        firstGearDriftMaxKmh = id === 'hellcat' ? 38 : id === 'boss_v8' || id === 'm4' ? 40 : 42;
       } else {
         const midNorm = clamp((tqPerTon - 240) / 140, 0, 1);
-        driftBogFloor = lerp(0.55, 0.52, midNorm);
-        downLandingCap = lerp(0.82, 0.81, midNorm);
-        firstGearDriftMaxKmh = Math.round(lerp(31, 29, midNorm));
+        driftBogFloor = lerp(0.69, 0.65, midNorm);
+        downLandingCap = lerp(0.87, 0.85, midNorm);
+        firstGearDriftMaxKmh = Math.round(lerp(42, 39, midNorm));
       }
 
       const prof = {
@@ -1136,7 +1139,8 @@
         wotUpFrac,
         driftBogFloor,
         downLandingCap,
-        firstGearDriftMaxKmh
+        firstGearDriftMaxKmh,
+        firstGearLandingCap
       };
       if (c === this.carDef) {
         this._txProfile = prof;
@@ -2060,6 +2064,7 @@
             clamp(dt * 26, 0, 1)
           );
         }
+        this._driftLimiterDemand = false;
       } else if (!this.launchControlArmed) {
         const wheelRpm = this.getWheelRpmForGear(this.gear, this.vLong, finalDriveRatio);
         const absV = Math.abs(this.vLong);
@@ -2105,24 +2110,26 @@
           this.gear <= 2 && this.longWheelspin > 0.12
             ? this.longWheelspin * (this.gear === 1 ? 920 : 480)
             : 0;
-        // Natural physically-proportional drift wheelspin RPM flare (torque/mass & drivetrain scaled, no artificial 1.028x clamp)
+        // 2-Stage angle-proportional drift wheelspin RPM model:
+        //   Stage 1 (12..24°): 80–93% high-rev roar (RWD/AWD), 75–87% (FF) — NO premature fuel-cut
+        //   Stage 2 (25°+ RWD/drift, 28°+ AWD, heavy throttle): climbs smoothly into 97–100% tuner fuel-cut
         const absSlipDegRpm = Math.abs(this.slipAngleDeg || 0);
         const driftFlareActive =
           this.gear > 0 &&
           absV > 4.0 &&
-          this.throttle > 0.25 &&
+          this.throttle > 0.22 &&
           absSlipDegRpm > 12.0 &&
           car.induction !== 'electric';
-        const driftFlareFrac = driftFlareActive ? clamp((absSlipDegRpm - 12.0) / 24.0, 0, 1) : 0;
-        const driftThrFrac = driftFlareActive ? clamp((this.throttle - 0.25) / 0.68, 0, 1) : 0;
+        const stage1 = driftFlareActive ? clamp((absSlipDegRpm - 12.0) / 12.0, 0, 1) : 0;
+        const thrF = driftFlareActive ? clamp((this.throttle - 0.22) / 0.68, 0, 1) : 0;
         const tqPerTonNow = (car.baseTorqueNm || 320) / Math.max((car.mass || 1400) / 1000, 0.7);
         const pwrFlareNorm = clamp((tqPerTonNow - 180) / 380, 0, 1);
         const dtFlareMax = isRWD
-          ? lerp(0.16, 0.24, pwrFlareNorm)
+          ? lerp(0.18, 0.26, pwrFlareNorm)
           : isAWD
-            ? lerp(0.10, 0.15, pwrFlareNorm)
-            : lerp(0.06, 0.10, pwrFlareNorm);
-        const driftRpmFlare = driftFlareFrac * driftThrFrac * car.redline * dtFlareMax;
+            ? lerp(0.14, 0.20, pwrFlareNorm)
+            : lerp(0.08, 0.12, pwrFlareNorm);
+        const driftRpmFlare = stage1 * thrF * car.redline * dtFlareMax;
         const clutchKickFlare =
           this.clutchKickTimer > 0 && isRWD
             ? (this.clutchKickTimer / 0.38) * 650 * this.clutchKickStrength
@@ -2131,18 +2138,43 @@
           this.gear === 1 && absV < 5.5 && this.throttle > 0.1
             ? Math.max(wheelRpm, car.idleRpm + this.throttle * 1650)
             : wheelRpm;
-        const coupledRpm =
+        let coupledRpm =
           lerp(freeRpm, minSlipWheelRpm, this.clutchEngagement) +
           launchRpmFlare +
           wheelspinRpmFlare +
           driftRpmFlare +
           clutchKickFlare;
-        const rpmCapMult = this.launchBoostTimer > 0.75 ? 0.985 : 1.0;
+
+        // Stage 1: ensure mid-angle WOT drifts sing in 80–93% (FF 75–87%) without premature limiter
+        if (driftFlareActive && thrF > 0.15) {
+          const s1FloorFrac = isFF ? lerp(0.75, 0.87, stage1) : lerp(0.80, 0.925, stage1);
+          const s1Target = car.redline * s1FloorFrac;
+          const s1Blended = Math.max(coupledRpm, lerp(coupledRpm, s1Target, stage1 * thrF * 0.88));
+          const s1Cap = Math.max(minSlipWheelRpm, car.redline * (isFF ? 0.895 : 0.942));
+          coupledRpm = Math.min(s1Blended, s1Cap);
+        }
+
+        // Stage 2: high-angle (25°+ RWD/drift, 28°+ AWD) WOT climbs smoothly into redzone fuel-cut
+        const deepStartDeg = (isRWD || car.concept === 'drift') ? 23.5 : isAWD ? 27.0 : 999;
+        const deepAngle = driftFlareActive && deepStartDeg < 900
+          ? clamp((absSlipDegRpm - deepStartDeg) / 4.0, 0, 1)
+          : 0;
+        const deepThr = driftFlareActive ? clamp((this.throttle - 0.58) / 0.32, 0, 1) : 0;
+        const stage2On = this.driftGearHold && deepAngle > 0 && deepThr > 0;
+        if (stage2On) {
+          const s2Rpm = car.redline * lerp(0.942, 1.016, deepAngle * deepThr);
+          coupledRpm = Math.max(coupledRpm, s2Rpm);
+        }
+        this._driftLimiterDemand = stage2On && coupledRpm >= car.redline * 0.992;
+
+        const rpmCapMult = stage2On ? 1.016 : this.launchBoostTimer > 0.75 ? 0.985 : 1.0;
         this.rpm = lerp(
           this.rpm,
           clamp(coupledRpm, car.idleRpm, car.redline * rpmCapMult),
-          clamp(dt * (driftFlareActive ? 16 : 22), 0, 1)
+          clamp(dt * (stage2On ? 20 : driftFlareActive ? 16 : 22), 0, 1)
         );
+      } else {
+        this._driftLimiterDemand = false;
       }
 
       const curGearWheelRpm = this.getWheelRpmForGear(
@@ -2152,19 +2184,22 @@
       );
       const shiftEvalRpm = Math.max(this.rpm, curGearWheelRpm);
 
-      // Powerband Drift Gear Controller hysteresis (enter >=15.5°, exit <11.5° for >=0.22s or lift/low-speed/EV)
+      // Powerband Drift Gear Controller hysteresis (enter >=15.0°, exit <15.0° for >=0.15s or lift/low-speed/EV)
       const prevSlipDegGear = Math.abs(this.slipAngleDeg || 0);
       if (this.driftGearHold) {
         if (this.gear <= 0 || this.throttle < 0.10 || speed < 4.0 || car.induction === 'electric') {
           this.driftGearHold = false;
           this.deepDriftExitTimer = 0;
           this.driftUpshiftTimer = 0;
-        } else if (prevSlipDegGear < 11.5) {
+        } else if (prevSlipDegGear < 15.0) {
           this.deepDriftExitTimer += dt;
-          if (this.deepDriftExitTimer >= 0.22) {
+          if (this.deepDriftExitTimer >= 0.15) {
             this.driftGearHold = false;
             this.deepDriftExitTimer = 0;
             this.driftUpshiftTimer = 0;
+            if (this.rpm >= car.redline * 0.90) {
+              this.autoShiftCooldown = Math.min(this.autoShiftCooldown, 0.04);
+            }
           }
         } else {
           this.deepDriftExitTimer = 0;
@@ -2173,7 +2208,7 @@
         this.gear > 0 &&
         speed > 5.0 &&
         this.throttle > 0.18 &&
-        prevSlipDegGear >= 15.5 &&
+        prevSlipDegGear >= 15.0 &&
         car.induction !== 'electric'
       ) {
         this.driftGearHold = true;
@@ -2226,29 +2261,29 @@
           if (this.driftGearHold) {
             this.upShiftHoldTimer = 0;
             const curVDrift = Math.max(0, this.vLong);
-            const canDownOne = this.gear > 1 &&
-              curGearWheelRpm < car.redline * tx.driftBogFloor &&
-              this.rpm < car.redline * (tx.driftBogFloor + 0.12);
+            const canDownOne = this.gear > 1 && curGearWheelRpm < car.redline * tx.driftBogFloor;
             let didDriftShift = false;
             if (canDownOne) {
               const targetDown = this.gear - 1;
-              const passFirstGuard = targetDown > 1 || speedKmh < tx.firstGearDriftMaxKmh;
-              if (passFirstGuard) {
-                const projLower = this.getWheelRpmForGear(targetDown, curVDrift, finalDriveRatio);
-                if (projLower <= car.redline * tx.downLandingCap) {
-                  this.driftUpshiftTimer = 0;
-                  this.requestShift(targetDown, false);
-                  didDriftShift = true;
-                }
+              const inHandbrake = handbrakeBtn > 0.15 || this.handbrakeBlend > 0.12;
+              const projLower = this.getWheelRpmForGear(targetDown, curVDrift, finalDriveRatio);
+              const landCap = targetDown === 1 ? tx.firstGearLandingCap : tx.downLandingCap;
+              // Allow 1st gear actively in slow hairpins (< firstGearDriftMaxKmh, 38-44 km/h) when 2nd bogs & 1st lands <= 86%
+              const passFirstGuard =
+                targetDown > 1 || (speedKmh < tx.firstGearDriftMaxKmh && (!inHandbrake || speedKmh < 36));
+              if (passFirstGuard && projLower <= car.redline * landCap) {
+                this.driftUpshiftTimer = 0;
+                this.requestShift(targetDown, false);
+                didDriftShift = true;
               }
             }
             if (!didDriftShift && this.gear < maxGear) {
               if (curGearWheelRpm > car.redline * 1.03) {
                 this.driftUpshiftTimer = 0;
                 this.requestShift(this.gear + 1, false);
-              } else if (curGearWheelRpm >= car.redline * 0.992 && prevSlipDegGear < 26.0) {
+              } else if (curGearWheelRpm >= car.redline * 0.992 && prevSlipDegGear < 24.5) {
                 this.driftUpshiftTimer = (this.driftUpshiftTimer || 0) + dt;
-                if (this.driftUpshiftTimer >= 0.25) {
+                if (this.driftUpshiftTimer >= 0.22) {
                   this.driftUpshiftTimer = 0;
                   this.requestShift(this.gear + 1, false);
                 }
@@ -2281,35 +2316,32 @@
               ? car.redline * Math.max(tx.wotUpFrac, 0.968)
               : car.redline * upFrac;
 
-            // Gentle corner hold releases cleanly at 96.8% so corner-exit WOT never deadlocks
+            // Gentle corner hold releases cleanly at min(wotUpFrac, 96.8%) so Turbo/SC cars upshift immediately on drift exit
             const holdInCorner =
               (driftActive || Math.abs(this.latG) > 0.72) &&
-              shiftEvalRpm < car.redline * 0.968;
+              shiftEvalRpm < car.redline * Math.min(tx.wotUpFrac, 0.968);
 
             // Predictive Peak-Power Downshift Target (hysteresis-guaranteed >= 10% below upRpm!)
-            const inDriftEntryOrCorner =
-              handbrakeBtn > 0.15 ||
-              this.handbrakeBlend > 0.12 ||
-              this.isDrifting ||
-              this.intentionalDriftLock ||
-              prevSlipDegGear >= 8.0 ||
-              Math.abs(this.latG || 0) > 0.45;
-            const minFirstSpd = inDriftEntryOrCorner ? tx.firstGearDriftMaxKmh : 36;
-            const blockAutoFirst = speedKmh >= minFirstSpd;
+            const inHandbrake = handbrakeBtn > 0.15 || this.handbrakeBlend > 0.12;
+            const proj1st = this.getWheelRpmForGear(1, curV, finalDriveRatio);
+            const canUseFirst =
+              speedKmh < tx.firstGearDriftMaxKmh &&
+              (!inHandbrake || speedKmh < 36) &&
+              proj1st <= car.redline * tx.firstGearLandingCap &&
+              (driftActive ? curGearWheelRpm < car.redline * tx.driftBogFloor : true);
+            const blockAutoFirst = !canUseFirst;
             const minAutoDown = blockAutoFirst ? 2 : 1;
 
             let wantDownGear = this.gear;
             if (this.gear > minAutoDown && curV > 1.2) {
               if (driftActive && this.throttle > 0.12 && !isActiveBraking) {
-                // Transitional 10..15.5° drift entry: at most 1 gear, only when truly bogging, 1st-gear guarded
-                if (
-                  curGearWheelRpm < car.redline * tx.driftBogFloor &&
-                  this.rpm < car.redline * (tx.driftBogFloor + 0.12)
-                ) {
+                // Transitional 10..15.0° drift entry: at most 1 gear, torque-band 1st-gear allowed when not handbrake-tugging
+                if (curGearWheelRpm < car.redline * tx.driftBogFloor) {
                   const targetDown = this.gear - 1;
-                  const passFirstGuard = targetDown > 1 || speedKmh < tx.firstGearDriftMaxKmh;
+                  const passFirstGuard = targetDown > 1 || canUseFirst;
                   const projLower = this.getWheelRpmForGear(targetDown, curV, finalDriveRatio);
-                  if (passFirstGuard && projLower <= car.redline * tx.downLandingCap) {
+                  const landCap = targetDown === 1 ? tx.firstGearLandingCap : tx.downLandingCap;
+                  if (passFirstGuard && projLower <= car.redline * landCap) {
                     wantDownGear = targetDown;
                   }
                 }
@@ -2609,22 +2641,27 @@
         this.gear < maxGear &&
         !this.driftGearHold &&
         !(this.autoOverrideTimer > 0 && this.manualDownshiftGrace > 0);
+      const hitDriftSpinRedline =
+        this._driftLimiterDemand &&
+        (this.rpm >= car.redline * 0.990 || (this.fuelCutActive && this.rpm >= car.redline * 0.935));
       const isOverRedline =
         this.gear > 0 &&
         this.shiftTimer <= 0 &&
         !inAutoShiftHeadroom &&
-        (curGearWheelRpm >= car.redline * 0.990 || this.rpm >= car.redline * 0.992);
+        (curGearWheelRpm >= car.redline * 0.990 || this.rpm >= car.redline * 0.992 || hitDriftSpinRedline);
       const isDriftLimiter = this.driftGearHold && this.throttle > 0.35 && isOverRedline;
       this.fuelCutActive = isOverRedline;
       if (isDriftLimiter) {
-        this.fuelCutPhase += dt * 78;
-        this.fuelCutPulse = Math.sin(this.fuelCutPhase) > -0.15;
-        this.rpm = this.fuelCutPulse ? car.redline * 0.958 : car.redline * 0.996;
-        // Retain strong steady torque (~85%) fighting drift drag with rhythmic limiter bounce
-        fDrive *= this.fuelCutPulse ? 0.76 : 0.94;
-        if (this.deepDriftPopCooldown <= 0) {
-          this.emitPop(0.92 * (car.popcornIntensity || 0.90), 'limiter');
-          const nextCd = car.popcornStyle === 'rotary_gunshot' ? 0.105 : 0.085;
+        const prevPulse = !!this.fuelCutPulse;
+        this.fuelCutPhase += dt * 63; // ~10.03 Hz authentic tuner "방-방-방" rhythm
+        this.fuelCutPulse = Math.sin(this.fuelCutPhase) > -0.10;
+        this.rpm = this.fuelCutPulse ? car.redline * 0.945 : car.redline * 0.998;
+        // Retain 85–92% average peak torque (~88.5%) fighting drift drag cleanly
+        fDrive *= this.fuelCutPulse ? 0.78 : 0.98;
+        // 1:1 rising-edge pop & flame locked to each tuner cut beat (~100ms)
+        if (this.fuelCutPulse && !prevPulse && this.deepDriftPopCooldown <= 0) {
+          this.emitPop(0.96 * (car.popcornIntensity || 0.92), 'limiter');
+          const nextCd = car.popcornStyle === 'rotary_gunshot' ? 0.095 : 0.080;
           this.deepDriftPopCooldown = nextCd;
           this.revBounceCooldown = Math.max(this.revBounceCooldown || 0, nextCd);
         }
