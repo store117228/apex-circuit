@@ -15,6 +15,208 @@
   <link rel="stylesheet" href="web-touch-pad.css?v=20261225c" />
 </head>
 <body>
+  <!-- Instant 0ms Boot Loading Overlay (independent of external CSS) -->
+  <style id="apex-boot-loader-css">
+    #apex-boot-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background:
+        radial-gradient(circle at 50% 36%, rgba(14, 165, 233, 0.16), transparent 52%),
+        radial-gradient(circle at 50% 80%, rgba(244, 63, 94, 0.08), transparent 48%),
+        #070b14;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans KR', sans-serif;
+      transition: opacity 0.30s ease, visibility 0.30s ease;
+    }
+    #apex-boot-loader.is-done {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .abl-hourglass {
+      width: 48px;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      box-shadow: 0 0 24px rgba(56, 189, 248, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .abl-hourglass svg {
+      width: 28px;
+      height: 28px;
+      animation: apexHgFlip 2.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+      transform-origin: center;
+    }
+    .abl-sand-top {
+      transform-origin: 12px 11px;
+      animation: apexSandTop 2.2s linear infinite;
+    }
+    .abl-sand-bot {
+      transform-origin: 12px 20px;
+      animation: apexSandBot 2.2s linear infinite;
+    }
+    .abl-sand-stream {
+      animation: apexSandStream 2.2s linear infinite;
+    }
+    @keyframes apexHgFlip {
+      0%, 72% { transform: rotate(0deg); }
+      92%, 100% { transform: rotate(180deg); }
+    }
+    @keyframes apexSandTop {
+      0% { transform: scaleY(1); opacity: 1; }
+      72% { transform: scaleY(0.08); opacity: 0.4; }
+      100% { transform: scaleY(0.08); opacity: 0; }
+    }
+    @keyframes apexSandBot {
+      0% { transform: scaleY(0.12); opacity: 0.35; }
+      72% { transform: scaleY(1); opacity: 1; }
+      100% { transform: scaleY(1); opacity: 1; }
+    }
+    @keyframes apexSandStream {
+      0%, 70% { opacity: 0.9; }
+      76%, 100% { opacity: 0; }
+    }
+    .abl-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      color: #f8fafc;
+      text-shadow: 0 2px 12px rgba(56, 189, 248, 0.25);
+    }
+    .abl-badge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #7dd3fc;
+    }
+    .abl-bar-wrap {
+      width: min(300px, 78vw);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .abl-bar-track {
+      position: relative;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      overflow: hidden;
+    }
+    .abl-bar-fill {
+      height: 100%;
+      width: 6%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #0ea5e9 0%, #38bdf8 55%, #a5f3fc 100%);
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.65);
+      transition: width 0.22s ease-out;
+      position: relative;
+    }
+    .abl-bar-fill::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+      animation: apexBarShimmer 1.35s linear infinite;
+    }
+    @keyframes apexBarShimmer {
+      from { transform: translateX(-100%); }
+      to { transform: translateX(100%); }
+    }
+    .abl-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #94a3b8;
+    }
+    .abl-pct {
+      color: #7dd3fc;
+      font-variant-numeric: tabular-nums;
+      font-weight: 900;
+    }
+  </style>
+  <div id="apex-boot-loader" role="status" aria-live="polite" aria-label="게임 데이터 로딩 중">
+    <div class="abl-hourglass" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M6 3h12M6 21h12" stroke="#7dd3fc" stroke-width="2" stroke-linecap="round"/>
+        <path d="M7.5 3v3.2c0 2.5 2 4.3 4.5 5.8-2.5 1.5-4.5 3.3-4.5 5.8V21M16.5 3v3.2c0 2.5-2 4.3-4.5 5.8 2.5 1.5 4.5 3.3 4.5 5.8V21" stroke="#e2e8f0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path class="abl-sand-top" d="M8.8 6.5h6.4L12 11 8.8 6.5z" fill="#38bdf8"/>
+        <path class="abl-sand-bot" d="M8.5 20h7L12 15.2 8.5 20z" fill="#7dd3fc"/>
+        <line class="abl-sand-stream" x1="12" y1="11.2" x2="12" y2="17.8" stroke="#bae6fd" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="abl-brand">APEX CIRCUIT <span class="abl-badge">LOADING</span></div>
+    <div class="abl-bar-wrap">
+      <div class="abl-bar-track"><div id="abl-fill" class="abl-bar-fill"></div></div>
+      <div class="abl-meta">
+        <span id="abl-msg">게임 데이터 불러오는 중...</span>
+        <span id="abl-pct" class="abl-pct">6%</span>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var el = document.getElementById('apex-boot-loader');
+      var fill = document.getElementById('abl-fill');
+      var msg = document.getElementById('abl-msg');
+      var pct = document.getElementById('abl-pct');
+      var cur = 6;
+      var hideTimer = null;
+      var failSafe = setTimeout(function () {
+        if (el) el.classList.add('is-done');
+      }, 6500);
+      function apply(p, text) {
+        if (typeof p === 'number' && isFinite(p)) {
+          cur = Math.max(0, Math.min(100, p));
+          if (fill) fill.style.width = cur + '%';
+          if (pct) pct.textContent = Math.round(cur) + '%';
+        }
+        if (text && msg) msg.textContent = text;
+      }
+      window.__apexBootLoader = {
+        set: function (p, text) {
+          if (typeof p === 'number' && p < cur) return;
+          apply(p, text);
+        },
+        show: function (text, startPct) {
+          if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+          cur = 0;
+          apply(typeof startPct === 'number' ? startPct : 12, text || '데이터 불러오는 중...');
+          if (el) el.classList.remove('is-done');
+        },
+        hide: function (delayMs) {
+          if (failSafe) { clearTimeout(failSafe); failSafe = null; }
+          if (hideTimer) clearTimeout(hideTimer);
+          var wait = typeof delayMs === 'number' ? delayMs : 180;
+          hideTimer = setTimeout(function () {
+            if (el) el.classList.add('is-done');
+          }, wait);
+        },
+        finish: function (text) {
+          apply(100, text || '준비 완료!');
+          this.hide(200);
+        }
+      };
+    })();
+  </script>
   <canvas id="game-canvas"></canvas>
   <canvas id="speed-fx-canvas" class="speed-fx-canvas" aria-hidden="true"></canvas>
   <div id="fps-monitor" class="fps-monitor" aria-hidden="true">-- FPS</div>
@@ -31,7 +233,7 @@
         <div class="title-top-left">
           <span class="brand-badge">SIMCADE</span>
           <span class="title-top-name">APEX CIRCUIT</span>
-          <span class="version-pill" data-build-ver="5.2v" title="현재 빌드 버전 (KST 업데이트 일시)">5.2v · 27.01.01 22:43</span>
+          <span class="version-pill" data-build-ver="5.3v" title="현재 빌드 버전 (KST 업데이트 일시)">5.3v · 27.01.01 22:48</span>
         </div>
         <div class="title-top-right">
           <button type="button" id="title-driver-pill" class="driver-pill-btn" data-open-nickname title="드라이버 닉네임 변경">👤 <span data-driver-nick>DRIVER</span></button>
@@ -54,7 +256,7 @@
         <section class="title-hero">
           <div class="title-eyebrow">
             <span class="eyebrow-dot"></span>
-            <span data-build-eyebrow="5.2v">BUILD 5.2v · 27.01.01 22:43 · V14 DRIFT ENGINE · 3D SHOWROOM GARAGE</span>
+            <span data-build-eyebrow="5.3v">BUILD 5.3v · 27.01.01 22:48 · V14 DRIFT ENGINE · 3D SHOWROOM GARAGE</span>
           </div>
           <h1 class="title-logo">APEX CIRCUIT</h1>
           <div class="title-logo-bar"></div>
@@ -190,7 +392,7 @@
 
       <!-- Bottom Lobby Footer -->
       <footer class="title-footer">
-        <div class="title-footer-ver">APEX CIRCUIT <strong data-build-ver="5.2v">5.2v · 27.01.01 22:43</strong> · WebGL 3D Simcade Engine</div>
+        <div class="title-footer-ver">APEX CIRCUIT <strong data-build-ver="5.3v">5.3v · 27.01.01 22:48</strong> · WebGL 3D Simcade Engine</div>
         <div class="title-footer-keys">
           <span><kbd>W/S</kbd> 가감속</span>
           <span><kbd>A/D</kbd> 조향</span>
@@ -211,7 +413,7 @@
         <button id="return-title-btn" type="button" class="hud-icon-btn topbar-home-btn" title="타이틀 로비로 이동">메인</button>
         <span class="brand-badge">SIMCADE</span>
         <h1 class="brand-title">APEX CIRCUIT</h1>
-        <span class="version-pill compact" data-build-ver="5.2v" title="현재 빌드 버전 (KST 업데이트 일시)">5.2v · 27.01.01 22:43</span>
+        <span class="version-pill compact" data-build-ver="5.3v" title="현재 빌드 버전 (KST 업데이트 일시)">5.3v · 27.01.01 22:48</span>
       </div>
 
       <div class="topbar-actions">
@@ -1626,21 +1828,26 @@
   <script src="js/web-touch-pad.js?v=20261225c"></script>
   <script src="./js/save-sync.js?v=1"></script>
   <script src="./vendor/three.min.js?v=1"></script>
+  <script>window.__apexBootLoader && window.__apexBootLoader.set(26, '3D 그래픽 코어 로드 완료');</script>
   <script src="./js/tracks.js?v=1"></script>
   <script src="./js/cars.js?v=1"></script>
   <script src="./js/cars-config.js?v=1"></script>
   <script src="./js/physics-config.js?v=1"></script>
   <script src="./js/physics.js?v=1"></script>
+  <script>window.__apexBootLoader && window.__apexBootLoader.set(46, '트랙 · 차량 물리 엔진 준비 완료');</script>
   <script src="./js/engine-sound-config.js?v=1"></script>
   <script src="./js/combustion-worklet.js?v=1"></script>
   <script src="./js/audio.js?v=1"></script>
+  <script>window.__apexBootLoader && window.__apexBootLoader.set(60, '듀얼 사운드 엔진 준비 완료');</script>
   <script src="./js/car-fascia-assets.js?v=1"></script>
   <script src="./js/renderer.js?v=20261225c"></script>
+  <script>window.__apexBootLoader && window.__apexBootLoader.set(74, '차량 · 쉐이더 모듈 로드 완료');</script>
   <script src="./js/ai.js?v=1"></script>
   <script src="./js/records.js?v=1"></script>
   <script src="./js/leaderboard-client.js?v=1"></script>
   <script src="./js/multiplayer.js?v=1"></script>
   <script src="./js/hud.js?v=20261225c"></script>
+  <script>window.__apexBootLoader && window.__apexBootLoader.set(84, '인터페이스 · 서버 모듈 준비 중...');</script>
   <script src="./js/main.js?v=20261225c"></script>
 </body>
 </html>

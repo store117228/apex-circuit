@@ -10,6 +10,7 @@
   const sound = new ApexGP.Audio.SoundEngine();
   window.ApexSoundEngine = sound;
   const ghost = new ApexGP.AI.GhostRecorder();
+  if (window.__apexBootLoader) window.__apexBootLoader.set(90, '렌더러 · 오디오 초기화 완료');
 
   const initialCar = ApexGP.Cars.get('gtr');
   const DRIVE_PREFS_KEY = 'apex_circuit_drive_prefs_v1';
@@ -1796,12 +1797,8 @@
     return state.mode === 'multi_race' || state.mode === 'multi_freeroam';
   }
 
-  function enterGarage() {
-    sound.unlock();
-    if (!state.garageLoaded) {
-      loadGarageScene();
-      state.garageLoaded = true;
-    }
+  let _garageLoadingNow = false;
+  function finishEnterGarage() {
     applyEffectiveWeather(true);
     world.setGarageMode(true, state.playerPhys);
     state.screen = 'garage';
@@ -1813,6 +1810,36 @@
     } else {
       syncGhostHud();
     }
+  }
+
+  function enterGarage() {
+    sound.unlock();
+    if (!state.garageLoaded) {
+      if (_garageLoadingNow) return;
+      _garageLoadingNow = true;
+      const bl = window.__apexBootLoader;
+      if (bl && typeof bl.show === 'function') {
+        bl.show('차고지 3D 쇼룸 불러오는 중...', 32);
+      }
+      const runBuild = () => {
+        try {
+          if (bl && typeof bl.set === 'function') bl.set(68, '트랙 · 차량 메시 생성 중...');
+          loadGarageScene();
+          state.garageLoaded = true;
+          finishEnterGarage();
+        } finally {
+          _garageLoadingNow = false;
+          if (bl && typeof bl.finish === 'function') bl.finish('차고지 준비 완료!');
+        }
+      };
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => requestAnimationFrame(runBuild));
+      } else {
+        setTimeout(runBuild, 16);
+      }
+      return;
+    }
+    finishEnterGarage();
   }
 
   function returnToTitle() {
@@ -5530,9 +5557,17 @@
     if (e && e.persisted) refreshCloudStudioIfStale();
   });
 
+  if (window.__apexBootLoader) window.__apexBootLoader.set(95, '최신 설정 동기화 중...');
   syncCloudStudioConfig(true, false, true);
   publishGameSyncState('boot');
   requestAnimationFrame(loop);
+  if (window.__apexBootLoader) {
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        if (window.__apexBootLoader) window.__apexBootLoader.finish('준비 완료!');
+      }, 240);
+    });
+  }
 })();
 
 window.addEventListener('beforeunload', function () { if (window.ApexGP && window.ApexGP.Records) window.ApexGP.Records.flushTelemetry(); });
