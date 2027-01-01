@@ -13,7 +13,7 @@
     return a + (b - a) * t;
   }
 
-  // V5.5v Calibrated AI Difficulty Profiles (smooth steering, low-wobble racecraft, ACE boss tier, sweep-backed optimal drift)
+  // V5.6v Calibrated AI Difficulty Profiles (smooth steering, low-wobble racecraft, ACE 3-stage 2.41G high-angle drift + grip fallback)
   const RACE_DIFFICULTIES = {
     beginner: {
       id: 'beginner',
@@ -680,6 +680,163 @@
     return resolveOptimalMode(carDef, track) === 'adaptive';
   }
 
+  // V5.6v Real-physics verified ACE-only 3-stage 2.41G high-angle drift winners (wall=0 & faster than 5.5v ACE; FF/uphill/grip tracks auto-fallback to grip)
+  const ACE_HIGH_ANGLE_DRIFT_MAP = {
+    seoul_downtown: {
+      gtr: true
+    }
+  };
+
+  const ACE_HIGH_ANGLE_DRIFT_CFG = {
+    curvTrig: 0.031,
+    trigAheadM: 9.8,
+    trigAheadSpd: 0.1035,
+    kickSlipDeg: 44.37,
+    maxHbDur: 0.44,
+    catchSlipDeg: 53.0,
+    hbCooldown: 0.52,
+    holdSteerBias: -0.09,
+    arcAngleGain: 3.15,
+    exitAng: 0.1467,
+    exitCurv: 0.0113,
+    effLatG: 22.8,
+    brakeDecel: 16.99,
+    wallMargin: 1.023,
+    lookBase: 14.0,
+    lookSpd: 0.1808,
+    hbThr: 0.977,
+    edgeBrkGain: 0.244,
+    maxEntryBrake: 1.03
+  };
+
+  function resolveAceHighAngleDrift(carDef, track) {
+    if (!carDef || !track || track.isOpenArena) return false;
+    if (carDef.drivetrain === 'FF') return false;
+    const byTrack = ACE_HIGH_ANGLE_DRIFT_MAP[track.id];
+    return !!(byTrack && byTrack[carDef.id]);
+  }
+
+  function buildAceHighAngleSpeedProfile(track, carDef, tuning, rl, cfg) {
+    if (!track || !Array.isArray(track.points) || track.points.length < 4) {
+      return (track && track.idealSpeed) || [];
+    }
+    const car = carDef || { id: 'default', drivetrain: 'AWD', concept: 'balance', mass: 1400, baseHP: 400, baseFrontGrip: 1.05, baseRearGrip: 1.02, baseAeroDownforce: 50 };
+    const t = tuning || {};
+    const tireId = t.tire || 'stock';
+    const ecuId = t.ecu || 'stock';
+    const pCfg = ApexGP.getEffectivePhysicsForCar ? ApexGP.getEffectivePhysicsForCar(car.id) : (ApexGP.PhysicsConfig || {});
+    const gVeh = pCfg.globalVehicle || {};
+    const dtCfg = pCfg.drivetrain || {};
+    const cacheKey = [
+      'v56ace',
+      track.id,
+      car.id,
+      tireId,
+      ecuId,
+      rl ? 'optL' : 'ctrL',
+      Math.round((car.baseHP || 400) * (gVeh.powerMult || 1)),
+      Math.round((car.baseFrontGrip || 1) * (gVeh.frontGripMult || 1) * 100),
+      Math.round((dtCfg.globalCornerGrip || 14.7) * 10)
+    ].join('|');
+    if (_speedProfileCache[cacheKey]) return _speedProfileCache[cacheKey];
+
+    const n = track.samples || track.points.length;
+    const dsBase = Math.max(track.ds || 4, 1);
+    const isClosed = !track.isPointToPoint;
+    const wc = isClosed ? (i) => ((i % n) + n) % n : (i) => Math.max(0, Math.min(n - 1, i));
+    const tangents = track.tangents;
+    const smoothCurv = track.curvatures || new Array(n).fill(0);
+
+    const opts = ApexGP.Cars && ApexGP.Cars.tuningOptions;
+    const tireOpt = (opts && opts.tire && opts.tire[tireId]) || { peakGrip: 1.10, offtrackGrip: 0.72 };
+    const ecuOpt = (opts && opts.ecu && opts.ecu[ecuId]) || { powerMult: 1.0 };
+
+    const fg = (car.baseFrontGrip || 1.05) * (gVeh.frontGripMult || 1.0);
+    const rg = (car.baseRearGrip || 1.02) * (gVeh.rearGripMult || 1.0);
+    const tirePeak = tireOpt.peakGrip || 1.10;
+    const tireOffGrip = tireOpt.offtrackGrip !== undefined ? tireOpt.offtrackGrip : 0.72;
+    const cfgCornerG = dtCfg.globalCornerGrip !== undefined ? dtCfg.globalCornerGrip : 14.7;
+    const widthMargin = clamp(((track.halfWidth || 7.0) - 4.8) / 3.4, 0, 1);
+    const dtGripFactor =
+      car.drivetrain === 'RR' ? 0.915 : car.drivetrain === 'FF' ? 0.955 : car.drivetrain === 'MR' ? 0.98 : car.drivetrain === 'AWD' ? 0.99 : 0.975;
+    const conceptGripFactor =
+      car.concept === 'corner' ? 1.015 : car.concept === 'straight' ? 0.895 : car.concept === 'drift' ? 0.96 : 0.995;
+    const massGripPenalty = lerp(1.02, 0.95, clamp(((car.mass || 1400) - 1020) / 1180, 0, 1));
+    const limitingGrip = Math.min(fg * 0.985, rg * 1.04);
+
+    const gripLatG =
+      cfgCornerG * limitingGrip * (tirePeak / 1.10) * dtGripFactor * conceptGripFactor * massGripPenalty *
+      (rl ? lerp(1.015, 0.985, widthMargin) : lerp(0.92, 0.95, widthMargin));
+    const driftLatG = cfg.effLatG * clamp((limitingGrip / 1.06) * (tirePeak / 1.10), 0.84, 1.24);
+
+    const effMass = Math.max(650, (car.mass || 1400) * (gVeh.massMult || 1.0));
+    const effHP = (car.baseHP || 400) * (ecuOpt.powerMult || 1.0) * (gVeh.powerMult || 1.0);
+    const hpPerTon = (effHP / effMass) * 1000;
+    const trackMaxV = track.idealSpeed && track.idealSpeed.length ? Math.max.apply(null, track.idealSpeed) : 74;
+    const maxV = Math.min(Math.max(trackMaxV * 1.22, 80), 66.0 + hpPerTon * 0.105);
+    const maxAcc = clamp(5.0 + hpPerTon * 0.017, 5.8, 13.0);
+    const aeroDf = (car.baseAeroDownforce !== undefined ? car.baseAeroDownforce : 50) / 100;
+    const hasSurfaceZones = Array.isArray(track.surfaceZones) && track.surfaceZones.length > 0;
+    const sVals = track.sValues;
+
+    const spd = new Float32Array(n);
+    const surfMultArr = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const sHere = sVals ? sVals[i] : i / Math.max(1, n - 1);
+      surfMultArr[i] = hasSurfaceZones ? sampleTrackSurfaceGripMult(track, sHere, tireOffGrip) : 1.0;
+    }
+
+    for (let i = 0; i < n; i++) {
+      const gHere = tangents && tangents[i] ? clamp(tangents[i].y || 0, -0.26, 0.26) : 0;
+      const ctrFloor = gHere < -0.02 ? 0.90 : 0.72;
+      const kRawAbs = Math.abs(smoothCurv[i] || 0);
+      const kLoc = rl
+        ? Math.max(
+            Math.abs(rl.curvSmooth[i]),
+            Math.abs(rl.curv[i]) * 0.92,
+            Math.abs(rl.curvSmooth[wc(i - 1)]) * 0.86,
+            Math.abs(rl.curvSmooth[wc(i + 1)]) * 0.86,
+            kRawAbs * ctrFloor
+          )
+        : Math.max(kRawAbs, 0.0003);
+      const effK = Math.max(kLoc, 0.00030);
+      const driftBlend = clamp((Math.max(kRawAbs, kLoc) - cfg.curvTrig * 0.65) / (cfg.curvTrig * 0.55), 0, 1);
+      const locLatG = lerp(gripLatG, Math.max(gripLatG, driftLatG), driftBlend) * surfMultArr[i];
+      const vEst = Math.sqrt(locLatG / effK);
+      const aeroBonus = 1.0 + clamp((vEst * vEst) / 4200, 0, 0.30) * (0.28 + aeroDf * 0.92) * (gVeh.aeroMult || 1.0);
+      spd[i] = Math.min(maxV, Math.sqrt((locLatG * aeroBonus) / effK));
+    }
+
+    const baseBrake = cfg.brakeDecel;
+    for (let pass = 0; pass < 6; pass++) {
+      for (let i = n - 1; i >= 0; i--) {
+        if (!isClosed && i === n - 1) continue;
+        const nxt = wc(i + 1);
+        const grade = clamp((tangents[i] && tangents[i].y) || 0, -0.26, 0.26);
+        const downhillSafety = grade < -0.04 ? 1.0 + grade * 2.0 : 1.0;
+        const surfBrk = lerp(1.0, surfMultArr[i], 0.90);
+        const effDecel = Math.max(5.8, baseBrake * surfBrk * Math.max(0.72, downhillSafety) + 9.81 * grade);
+        const segLen = rl ? rl.ds[i] : dsBase;
+        const vAllow = Math.sqrt(spd[nxt] * spd[nxt] + 2.0 * effDecel * segLen);
+        if (vAllow < spd[i]) spd[i] = vAllow;
+      }
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < n; i++) {
+        if (!isClosed && i === 0) continue;
+        const prv = wc(i - 1);
+        const grade = clamp((tangents[i] && tangents[i].y) || 0, -0.26, 0.26);
+        const effAcc = Math.max(2.5, maxAcc - 9.81 * grade);
+        const segLen = rl ? rl.ds[prv] : dsBase;
+        const vAllow = Math.sqrt(spd[prv] * spd[prv] + 2.0 * effAcc * segLen);
+        if (vAllow < spd[i]) spd[i] = vAllow;
+      }
+    }
+
+    _speedProfileCache[cacheKey] = spd;
+    return spd;
+  }
+
   function buildCarSpeedProfile(track, carDef, tuning, styleMode, useOptimalLine) {
     if (!track || !Array.isArray(track.points) || track.points.length < 4) {
       return (track && track.idealSpeed) || [];
@@ -1006,10 +1163,38 @@
       const lineMargin = rawMargin < 0.70 ? 0.62 : rawMargin < 0.92 ? 0.78 : 1.00;
       this.racingLine =
         phys && phys.track && useOptLine ? buildOptimalRacingLine(phys.track, lineMargin) : null;
-      this.speedProfile =
-        phys && phys.track
-          ? buildCarSpeedProfile(phys.track, phys.carDef, phys.tuning, this.styleMode, !!this.racingLine)
-          : null;
+      this.aceHighAngleDrift =
+        this.difficultyId === 'ace' &&
+        this.requestedStyle !== 'grip' &&
+        !!(phys && phys.carDef && phys.track && resolveAceHighAngleDrift(phys.carDef, phys.track));
+      this._aceDriftMode = 0;
+      this._aceHbTimer = 0;
+      this._aceHbCooldown = 0;
+      this._aceDriftDir = 0;
+      this._aceLastDriftDir = 0;
+
+      if (this.aceHighAngleDrift) {
+        this.speedProfile = buildAceHighAngleSpeedProfile(
+          phys.track,
+          phys.carDef,
+          phys.tuning,
+          this.racingLine,
+          ACE_HIGH_ANGLE_DRIFT_CFG
+        );
+        if (this.profile) {
+          this.profile.adaptiveHairpinDrift = false;
+          this.profile.edgeBrakeGain = ACE_HIGH_ANGLE_DRIFT_CFG.edgeBrkGain;
+          this.profile.wallMargin = ACE_HIGH_ANGLE_DRIFT_CFG.wallMargin;
+          this.profile.brakeDecel = ACE_HIGH_ANGLE_DRIFT_CFG.brakeDecel;
+          this.profile.gripSlipLimit = 22.0;
+          this.profile.gripThrottleCut = 0.96;
+        }
+      } else {
+        this.speedProfile =
+          phys && phys.track
+            ? buildCarSpeedProfile(phys.track, phys.carDef, phys.tuning, this.styleMode, !!this.racingLine)
+            : null;
+      }
 
       // Per-driver PRNG & state for smart racecraft + subtle human-like micro-mistakes
       this._rand = createSeededRand((this.profile && this.profile.driverSeed) || 133791);
@@ -1074,6 +1259,7 @@
       this._sampleTarget = mkSample();
       this._sampleMid = mkSample();
       this._sampleFar = mkSample();
+      this._aceSampleAhead = mkSample();
       this._queryOut = {
         centerPoint: { x: 0, y: 0, z: 0 },
         tangent: { x: 0, y: 0, z: 1 },
@@ -1506,6 +1692,9 @@
         this.recoverCooldown = 4.0;
         this.driftPulseTimer = 0;
         this.driftCooldown = 1.0;
+        this._aceDriftMode = 0;
+        this._aceHbTimer = 0;
+        this._aceHbCooldown = 0.8;
         this.prevSteerCmd = 0;
         this.prevBrakeCmd = 0;
         this.prevThrottleCmd = 0.7;
@@ -1604,7 +1793,129 @@
       const nearWall =
         !track.isOpenArena && (Math.abs(predSignedOff) > halfW - 1.38 || Math.abs(signedOff) > halfW - 1.22);
 
-      if (proAdaptiveHairpin || (!isDriftStyle && !isHybrid && prof.adaptiveHairpinDrift && (this.driftPulseTimer > 0 || absSlipNow > 9.5))) {
+      if (this.aceHighAngleDrift) {
+        if (this._aceHbCooldown > 0) this._aceHbCooldown = Math.max(0, this._aceHbCooldown - dt);
+        const aceCfg = ACE_HIGH_ANGLE_DRIFT_CFG;
+        // Auto-fallback to clean grip on wet track or steep uphill
+        if (wet > 0.25 || gradeNow > 0.045) {
+          this._aceDriftMode = 0;
+        } else {
+          const shortPredOff = signedOff + latVelToTrack * 0.24;
+          const aceLookM = aceCfg.lookBase + speed * aceCfg.lookSpd;
+          const aceTgtSmp = track.getPointAtProgress(advS(aceLookM), this._aceSampleAhead);
+          const aceTgtLane = rl ? rl.u[aceTgtSmp.index] : 0;
+          const aTx = aceTgtSmp.point.x + aceTgtSmp.right.x * aceTgtLane;
+          const aTz = aceTgtSmp.point.z + aceTgtSmp.right.z * aceTgtLane;
+          const aDx = aTx - phys.x;
+          const aDz = aTz - phys.z;
+          const aceAngleErr = Math.atan2(aDx * rightX + aDz * rightZ, Math.max(aDx * sinH + aDz * cosH, 1.5));
+          const aceKNear = rl ? rl.curvSmooth[aceTgtSmp.index] : ((track.curvatures && track.curvatures[aceTgtSmp.index]) || 0);
+
+          // Stage 1 trigger: forward peak curvature window [0.40 ~ 1.15 * aheadM]
+          const aheadM = aceCfg.trigAheadM + speed * aceCfg.trigAheadSpd;
+          const d0 = aheadM * 0.40;
+          const d1 = aheadM * 1.15;
+          let peakK = 0;
+          for (let dm = d0; dm <= d1; dm += Math.max(ds, 2.5)) {
+            const smp = track.getPointAtProgress(advS(dm), this._aceSampleAhead);
+            const kRaw = (track.curvatures && track.curvatures[smp.index]) || 0;
+            const kLine = rl ? rl.curvSmooth[smp.index] : kRaw;
+            const kUse = Math.abs(kRaw) > Math.abs(kLine) ? kRaw : kLine;
+            if (Math.abs(kUse) > Math.abs(peakK)) peakK = kUse;
+          }
+          const absPeakK = Math.abs(peakK);
+          const peakDir = peakK !== 0 ? -Math.sign(peakK) : 0;
+          const aceNearWall =
+            Math.abs(shortPredOff) > halfW - aceCfg.wallMargin * 0.90 ||
+            Math.abs(signedOff) > halfW - aceCfg.wallMargin * 0.82;
+          const isSReversal =
+            this._aceLastDriftDir !== 0 && peakDir !== 0 && peakDir !== this._aceLastDriftDir;
+          const effCooldown = isSReversal
+            ? Math.max(0, this._aceHbCooldown - aceCfg.hbCooldown * 0.65)
+            : this._aceHbCooldown;
+          const brakeOk = brake < aceCfg.maxEntryBrake || kHere >= aceCfg.curvTrig * 0.48;
+
+          if (this._aceDriftMode === 0) {
+            if (
+              absPeakK >= aceCfg.curvTrig &&
+              speedKmh > 46 &&
+              speedKmh < 165 &&
+              effCooldown <= 0 &&
+              !aceNearWall &&
+              !inSideBySide &&
+              trafficThrottleCap >= 0.90 &&
+              brakeOk &&
+              absSlipNow < aceCfg.kickSlipDeg * 0.72
+            ) {
+              this._aceDriftMode = 1;
+              this._aceHbTimer = 0;
+              this._aceDriftDir = peakDir;
+              this._aceLastDriftDir = peakDir;
+            }
+          } else if (this._aceDriftMode === 1) {
+            this._aceHbTimer += dt;
+            if ((aceNearWall && headingOutward) || inSideBySide) {
+              this._aceDriftMode = 0;
+              this._aceHbCooldown = aceCfg.hbCooldown * 0.45;
+            } else if (absSlipNow >= aceCfg.kickSlipDeg || this._aceHbTimer >= aceCfg.maxHbDur) {
+              this._aceDriftMode = 2;
+              this._aceHbCooldown = aceCfg.hbCooldown;
+            }
+          } else if (this._aceDriftMode === 2) {
+            const exitReady =
+              (Math.abs(aceAngleErr) < aceCfg.exitAng && Math.abs(aceKNear) < aceCfg.exitCurv) ||
+              (absSlipNow < 8.5 && kHere < aceCfg.exitCurv * 1.4);
+            const sSwitchReady =
+              isSReversal &&
+              peakDir !== this._aceDriftDir &&
+              absPeakK >= aceCfg.curvTrig &&
+              effCooldown <= 0 &&
+              !aceNearWall &&
+              !inSideBySide &&
+              absSlipNow < 30.0 &&
+              kHere < aceCfg.curvTrig * 0.72;
+            if (aceNearWall && headingOutward) {
+              this._aceDriftMode = 0;
+            } else if (sSwitchReady && speedKmh > 46) {
+              this._aceDriftMode = 1;
+              this._aceHbTimer = 0;
+              this._aceDriftDir = peakDir;
+              this._aceLastDriftDir = peakDir;
+            } else if (exitReady) {
+              this._aceDriftMode = 0;
+            }
+          }
+
+          if (this._aceDriftMode === 1) {
+            handbrake = 1;
+            brake = trafficBrakeMin;
+            throttle = Math.min(aceCfg.hbThr, trafficThrottleCap);
+            steer = clamp(this._aceDriftDir + wallCorridorCorr * 0.55, -1, 1);
+          } else if (this._aceDriftMode === 2) {
+            handbrake = 0;
+            brake = trafficBrakeMin;
+            throttle = Math.min(1.0, trafficThrottleCap);
+            if (absSlipNow > aceCfg.catchSlipDeg) {
+              steer = clamp(Math.sign(slipRad) * 1.0 + wallCorridorCorr * 0.50, -1, 1);
+            } else {
+              steer = clamp(
+                aceAngleErr * aceCfg.arcAngleGain +
+                  this._aceDriftDir * aceCfg.holdSteerBias +
+                  wallCorridorCorr * 0.85,
+                -1,
+                1
+              );
+            }
+            const edgeExc = Math.max(0, Math.abs(shortPredOff) - (halfW - aceCfg.wallMargin * 0.95));
+            if (edgeExc > 0.15 && headingOutward) {
+              throttle = Math.min(throttle, lerp(1.0, 0.45, clamp(edgeExc / 1.35, 0, 1)));
+              if (edgeExc > 0.45) {
+                brake = Math.max(brake, clamp((edgeExc - 0.45) * aceCfg.edgeBrkGain, 0, 0.60));
+              }
+            }
+          }
+        }
+      } else if (proAdaptiveHairpin || (!isDriftStyle && !isHybrid && prof.adaptiveHairpinDrift && (this.driftPulseTimer > 0 || absSlipNow > 9.5))) {
         // PRO Adaptive Hairpin Micro-Drift: brief 0.12s rotation flick ONLY on tight hairpins when safe from walls
         if (
           proAdaptiveHairpin &&
