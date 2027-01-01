@@ -2110,9 +2110,10 @@
           this.gear <= 2 && this.longWheelspin > 0.12
             ? this.longWheelspin * (this.gear === 1 ? 920 : 480)
             : 0;
-        // 2-Stage angle-proportional drift wheelspin RPM model:
-        //   Stage 1 (12..24°): 80–93% high-rev roar (RWD/AWD), 75–87% (FF) — NO premature fuel-cut
-        //   Stage 2 (25°+ RWD/drift, 28°+ AWD, heavy throttle): climbs smoothly into 97–100% tuner fuel-cut
+        // 2-Stage angle-proportional drift wheelspin RPM model (physics-bounded by gear leverage & powerband):
+        //   - Prevents unrealistic +4,000 RPM surges when lugging tall gears (e.g. manual 5th @ low RPM)
+        //   - Stage 1 (12..24°): natural wheelspin flare inside powerband without premature fuel-cut
+        //   - Stage 2 (25°+ RWD/drift, 28°+ AWD, heavy throttle): climbs into 97–100% fuel-cut ONLY when gear torque supports it
         const absSlipDegRpm = Math.abs(this.slipAngleDeg || 0);
         const driftFlareActive =
           this.gear > 0 &&
@@ -2124,20 +2125,34 @@
         const thrF = driftFlareActive ? clamp((this.throttle - 0.22) / 0.68, 0, 1) : 0;
         const tqPerTonNow = (car.baseTorqueNm || 320) / Math.max((car.mass || 1400) / 1000, 0.7);
         const pwrFlareNorm = clamp((tqPerTonNow - 180) / 380, 0, 1);
-        const dtFlareMax = isRWD
-          ? lerp(0.18, 0.26, pwrFlareNorm)
-          : isAWD
-            ? lerp(0.14, 0.20, pwrFlareNorm)
-            : lerp(0.08, 0.12, pwrFlareNorm);
-        const driftRpmFlare = stage1 * thrF * car.redline * dtFlareMax;
-        const clutchKickFlare =
-          this.clutchKickTimer > 0 && isRWD
-            ? (this.clutchKickTimer / 0.38) * 650 * this.clutchKickStrength
-            : 0;
         const minSlipWheelRpm =
           this.gear === 1 && absV < 5.5 && this.throttle > 0.1
             ? Math.max(wheelRpm, car.idleRpm + this.throttle * 1650)
             : wheelRpm;
+
+        const wheelRpmFrac = clamp(minSlipWheelRpm / Math.max(car.redline, 1000), 0, 1.05);
+        const effGearRatio = Math.abs(this.getGearRatio(this.gear) || 1.0) * (finalDriveRatio / 3.7);
+        const gearSpinLev = clamp((effGearRatio - 0.55) / 1.05, 0.14, 1.0);
+        const rawBand = clamp((wheelRpmFrac - 0.34) / 0.24, 0, 1);
+        const bandAvail = rawBand * rawBand * (3 - 2 * rawBand);
+        const lowGearBonus = clamp((effGearRatio - 1.55) / 0.90, 0, 0.62);
+        const tallGearDamp = this.gear >= 5 ? 0.42 : this.gear === 4 ? 0.72 : 1.0;
+        const torqueAuthority = clamp(
+          gearSpinLev * Math.max(bandAvail, lowGearBonus) * tallGearDamp * (0.72 + 0.38 * pwrFlareNorm),
+          0,
+          1.0
+        );
+
+        const dtFlareMax = isRWD
+          ? lerp(0.16, 0.24, pwrFlareNorm)
+          : isAWD
+            ? lerp(0.12, 0.18, pwrFlareNorm)
+            : lerp(0.06, 0.10, pwrFlareNorm);
+        const driftRpmFlare = stage1 * thrF * car.redline * dtFlareMax * torqueAuthority;
+        const clutchKickFlare =
+          this.clutchKickTimer > 0 && isRWD
+            ? (this.clutchKickTimer / 0.38) * 650 * this.clutchKickStrength * clamp(torqueAuthority + 0.25, 0.25, 1.0)
+            : 0;
         let coupledRpm =
           lerp(freeRpm, minSlipWheelRpm, this.clutchEngagement) +
           launchRpmFlare +
@@ -2145,33 +2160,51 @@
           driftRpmFlare +
           clutchKickFlare;
 
-        // Stage 1: ensure mid-angle WOT drifts sing in 80–93% (FF 75–87%) without premature limiter
-        if (driftFlareActive && thrF > 0.15) {
+        // Stage 1: only lift RPM toward powerband when gear leverage & wheel RPM physically support wheelspin
+        if (driftFlareActive && thrF > 0.15 && torqueAuthority > 0.20) {
+          const s1Auth = clamp((torqueAuthority - 0.20) / 0.42, 0, 1);
           const s1FloorFrac = isFF ? lerp(0.75, 0.87, stage1) : lerp(0.80, 0.925, stage1);
-          const s1Target = car.redline * s1FloorFrac;
-          const s1Blended = Math.max(coupledRpm, lerp(coupledRpm, s1Target, stage1 * thrF * 0.88));
-          const s1Cap = Math.max(minSlipWheelRpm, car.redline * (isFF ? 0.895 : 0.942));
+          const s1Target = Math.min(
+            car.redline * s1FloorFrac,
+            minSlipWheelRpm + car.redline * 0.32 * torqueAuthority
+          );
+          const s1Blended = Math.max(coupledRpm, lerp(coupledRpm, s1Target, stage1 * thrF * 0.84 * s1Auth));
+          const s1Cap = Math.max(
+            minSlipWheelRpm + car.redline * 0.06 * torqueAuthority,
+            car.redline * (isFF ? 0.895 : 0.942)
+          );
           coupledRpm = Math.min(s1Blended, s1Cap);
         }
 
-        // Stage 2: high-angle (25°+ RWD/drift, 28°+ AWD) WOT climbs smoothly into redzone fuel-cut
+        // Stage 2: high-angle (25°+ RWD/drift, 28°+ AWD) WOT climbs into redzone fuel-cut
+        // ONLY when gear leverage (1st–4th, non-overdrive) and wheel RPM can physically spin the driven tires to redline
         const deepStartDeg = (isRWD || car.concept === 'drift') ? 23.5 : isAWD ? 27.0 : 999;
         const deepAngle = driftFlareActive && deepStartDeg < 900
           ? clamp((absSlipDegRpm - deepStartDeg) / 4.0, 0, 1)
           : 0;
         const deepThr = driftFlareActive ? clamp((this.throttle - 0.58) / 0.32, 0, 1) : 0;
-        const stage2On = this.driftGearHold && deepAngle > 0 && deepThr > 0;
+        const canSpinToRedline =
+          this.gear <= 4 && wheelRpmFrac >= 0.48 && effGearRatio >= 1.12 && torqueAuthority >= 0.38;
+        const stage2On = this.driftGearHold && canSpinToRedline && deepAngle > 0 && deepThr > 0;
         if (stage2On) {
-          const s2Rpm = car.redline * lerp(0.942, 1.016, deepAngle * deepThr);
-          coupledRpm = Math.max(coupledRpm, s2Rpm);
+          const s2Auth = clamp((torqueAuthority - 0.38) / 0.32, 0.45, 1.0);
+          const s2Target = car.redline * lerp(0.942, 1.016, deepAngle * deepThr * s2Auth);
+          const s2Bounded = Math.min(s2Target, minSlipWheelRpm + car.redline * 0.52 * torqueAuthority);
+          coupledRpm = Math.max(coupledRpm, s2Bounded);
         }
         this._driftLimiterDemand = stage2On && coupledRpm >= car.redline * 0.992;
 
         const rpmCapMult = stage2On ? 1.016 : this.launchBoostTimer > 0.75 ? 0.985 : 1.0;
+        const rpmRise = coupledRpm > this.rpm;
+        const rpmRate = stage2On
+          ? (rpmRise ? 13.5 : 15.0)
+          : driftFlareActive
+            ? (rpmRise ? 10.5 : 13.0)
+            : 20.0;
         this.rpm = lerp(
           this.rpm,
           clamp(coupledRpm, car.idleRpm, car.redline * rpmCapMult),
-          clamp(dt * (stage2On ? 20 : driftFlareActive ? 16 : 22), 0, 1)
+          clamp(dt * rpmRate, 0, 1)
         );
       } else {
         this._driftLimiterDemand = false;

@@ -10039,7 +10039,7 @@
 
     ctx.fillStyle = '#93c5fd';
     ctx.font = '800 28px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 4.9v', 540, 278);
+    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 5.0v', 540, 278);
 
     // Outer metallic frame
     ctx.strokeStyle = 'rgba(148, 197, 255, 0.45)';
@@ -10065,7 +10065,7 @@
     ctx.fillRect(0, 0, 512, 44);
     ctx.fillStyle = '#38bdf8';
     ctx.font = '800 18px "JetBrains Mono", monospace';
-    ctx.fillText('DYNO & TELEMETRY LIVE · 4.9v', 22, 28);
+    ctx.fillText('DYNO & TELEMETRY LIVE · 5.0v', 22, 28);
 
     // Dyno grid
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
@@ -14521,17 +14521,36 @@
 
       const rawHopY = Math.max(-0.18, Math.min(0.55, (phys.y - yRoadHere) * 0.45));
       const rawLongG = phys.longG || 0;
+      const rawAgitation = Math.max(
+        0,
+        Math.min(
+          1,
+          (phys.kerbShake || 0) * 0.85 +
+            Math.max(0, Math.abs(phys.yawRate || 0) - 0.50) * 0.42 +
+            Math.min(1, (phys.impactShake || 0) * 0.45)
+        )
+      );
       if (!this.camInit || this.prevFollowPhys !== phys) {
         this.camSlopeGrade = rawSlopeGrade;
         this.camHopY = rawHopY;
         this.camLongGSmooth = 0;
+        this._camAgitation = 0;
+        this._camKerbOffY = 0;
+        this._camKerbOffLat = 0;
+        this._lastIdealCamX = undefined;
+        this._lastIdealCamZ = undefined;
+        if (this._camLagVec) this._camLagVec.set(0, 0, 0);
       } else {
         this.camSlopeGrade += (rawSlopeGrade - this.camSlopeGrade) * (1 - Math.exp(-dt * 4.2));
-        this.camHopY += (rawHopY - this.camHopY) * (1 - Math.exp(-dt * 9.0));
-        const gRate = rawLongG >= (this.camLongGSmooth || 0) ? 3.8 : 2.6;
+        this.camHopY += (rawHopY - this.camHopY) * (1 - Math.exp(-dt * 5.6));
+        const gRate = rawLongG >= (this.camLongGSmooth || 0) ? 4.4 : 3.2;
         this.camLongGSmooth =
           (this.camLongGSmooth || 0) + (rawLongG - (this.camLongGSmooth || 0)) * (1 - Math.exp(-dt * gRate));
+        const agRate = rawAgitation >= (this._camAgitation || 0) ? 7.5 : 2.6;
+        this._camAgitation =
+          (this._camAgitation || 0) + (rawAgitation - (this._camAgitation || 0)) * (1 - Math.exp(-dt * agRate));
       }
+      const ag = this._camAgitation || 0;
       // Zero-lag road elevation + smoothed airborne/suspension hop
       const baseRefY = yRoadHere + (this.camHopY || 0);
 
@@ -14548,14 +14567,14 @@
       const longGVal = this.camLongGSmooth || 0;
       const accelFovPunch =
         !isFreeCam && fxScale > 0.01
-          ? (longGVal >= 0 ? Math.min(2.4, longGVal * 2.2) : Math.max(-0.8, longGVal * 0.65)) * fxScale
+          ? (longGVal >= 0 ? Math.min(3.5, longGVal * 3.1) : Math.max(-1.45, longGVal * 1.15)) * fxScale
           : 0;
       const targetFov = Math.min(
         92,
         baseFov + qLens * 18.0 * fxScale + accelFovPunch + spdNorm * (isFreeCam ? 4.5 : 3.0)
       );
       if (Math.abs(this.camera.fov - targetFov) > 0.05) {
-        this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 4.2);
+        this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 4.6);
         this.camera.updateProjectionMatrix();
       }
 
@@ -14581,10 +14600,10 @@
           );
         } else {
           const targetHoodSurge =
-            longGVal >= 0 ? -Math.min(0.045, longGVal * 0.038) : Math.min(0.025, -longGVal * 0.022);
+            longGVal >= 0 ? -Math.min(0.072, longGVal * 0.058) : Math.min(0.046, -longGVal * 0.038);
           this.camHoodLongOff =
             (this.camHoodLongOff || 0) +
-            (targetHoodSurge - (this.camHoodLongOff || 0)) * (1 - Math.exp(-dt * 4.5));
+            (targetHoodSurge - (this.camHoodLongOff || 0)) * (1 - Math.exp(-dt * 5.0));
           const fwdOff = 0.4 + this.camHoodLongOff;
           const lookDist = 20;
           this.camera.position.set(
@@ -14695,20 +14714,22 @@
             let yawDelta = targetCamYaw - this.camYaw;
             while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
             while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
-            this.camYaw += yawDelta * (1 - Math.exp(-dt * 9.8));
+            const yawTrackRate = 9.4 - ag * 4.2;
+            this.camYaw += yawDelta * (1 - Math.exp(-dt * yawTrackRate));
             if (this.camHeightRel === undefined) this.camHeightRel = targetHeightRel;
-            this.camHeightRel += (targetHeightRel - this.camHeightRel) * (1 - Math.exp(-dt * 7.5));
+            const heightTrackRate = 7.2 - ag * 2.5;
+            this.camHeightRel += (targetHeightRel - this.camHeightRel) * (1 - Math.exp(-dt * heightTrackRate));
             const distScale = dist / 5.0;
             const targetDistOff =
-              (longGVal >= 0 ? Math.min(0.42, longGVal * 0.34) : Math.max(-0.18, longGVal * 0.13)) *
+              (longGVal >= 0 ? Math.min(0.60, longGVal * 0.48) : Math.max(-0.29, longGVal * 0.22)) *
               distScale;
-            const distRate = targetDistOff >= this.camDistOff ? 4.2 : 3.0;
+            const distRate = targetDistOff >= this.camDistOff ? 4.9 : 3.5;
             this.camDistOff += (targetDistOff - this.camDistOff) * (1 - Math.exp(-dt * distRate));
             const targetLongHOff =
-              longGVal >= 0 ? -Math.min(0.04, longGVal * 0.032) : Math.min(0.035, -longGVal * 0.026);
+              longGVal >= 0 ? -Math.min(0.064, longGVal * 0.050) : Math.min(0.056, -longGVal * 0.044);
             this.camLongHeightOff =
               (this.camLongHeightOff || 0) +
-              (targetLongHOff - (this.camLongHeightOff || 0)) * (1 - Math.exp(-dt * 3.8));
+              (targetLongHOff - (this.camLongHeightOff || 0)) * (1 - Math.exp(-dt * 4.4));
             this.camHeightY = baseRefY + this.camHeightRel + this.camLongHeightOff;
             this.camFocusOffset.multiplyScalar(Math.exp(-dt * 8.5));
           }
@@ -14736,25 +14757,57 @@
 
           // Subtle G-force lateral chase offset (horizon roll stays strictly 0; 0 when speedFxLevel === 'off')
           const rawLatG = Math.max(-2.5, Math.min(2.5, phys.latG || 0));
+          const latGRate = ag > 0.25 ? 3.1 : 4.5;
           this._camLatGSmooth =
-            (this._camLatGSmooth || 0) + (rawLatG - (this._camLatGSmooth || 0)) * (1 - Math.exp(-dt * 4.5));
+            (this._camLatGSmooth || 0) + (rawLatG - (this._camLatGSmooth || 0)) * (1 - Math.exp(-dt * latGRate));
           const latShift = Math.max(-0.34, Math.min(0.34, this._camLatGSmooth * 0.18)) * fxScale;
           const camRightX = -cosCam;
           const camRightZ = sinCam;
 
+          const idealCamX = phys.x - sinCam * effDist + camRightX * latShift;
+          const idealCamZ = phys.z - cosCam * effDist + camRightZ * latShift;
+
+          // Gentle elastic trailing lag during kerb chatter / violent yaw snaps (clamped so car stays framed)
+          if (!this._camLagVec) this._camLagVec = new THREE.Vector3();
+          if (this._lastIdealCamX === undefined || Math.hypot(idealCamX - this._lastIdealCamX, idealCamZ - this._lastIdealCamZ) > 12) {
+            this._camLagVec.set(0, 0, 0);
+          } else if (ag > 0.05) {
+            const dxStep = idealCamX - this._lastIdealCamX;
+            const dzStep = idealCamZ - this._lastIdealCamZ;
+            // Absorb a small fraction of lateral jolts relative to camera forward direction
+            const latStep = dxStep * camRightX + dzStep * camRightZ;
+            const absorb = Math.min(0.45, ag * 0.42);
+            this._camLagVec.x -= camRightX * latStep * absorb;
+            this._camLagVec.z -= camRightZ * latStep * absorb;
+            const lagLen = Math.hypot(this._camLagVec.x, this._camLagVec.z);
+            const maxLag = 0.34;
+            if (lagLen > maxLag) {
+              const s = maxLag / lagLen;
+              this._camLagVec.x *= s;
+              this._camLagVec.z *= s;
+            }
+          }
+          this._lastIdealCamX = idealCamX;
+          this._lastIdealCamZ = idealCamZ;
+          const lagDecay = Math.exp(-dt * (10.8 - ag * 4.8));
+          this._camLagVec.x *= lagDecay;
+          this._camLagVec.z *= lagDecay;
+
           this.camPos.set(
-            phys.x - sinCam * effDist + camRightX * latShift + this.camFocusOffset.x,
+            idealCamX + this._camLagVec.x + this.camFocusOffset.x,
             safeCamY + this.camFocusOffset.y,
-            phys.z - cosCam * effDist + camRightZ * latShift + this.camFocusOffset.z
+            idealCamZ + this._camLagVec.z + this.camFocusOffset.z
           );
           // Mode-specific look distance: Near=6.6m (-4.9° downward), Far=9.2m (-6.1° downward)
           const lookFwdDist = isChaseNear ? 6.6 : 9.2;
           const lookYBase = isChaseNear ? 0.98 : 1.05;
           const lookYSlope = this.camSlopeGrade * lookFwdDist * 0.88;
+          const lookYLongOff =
+            longGVal >= 0 ? Math.min(0.095, longGVal * 0.078) : Math.max(-0.075, longGVal * 0.062);
           this.camLook.set(
-            phys.x + sinCam * lookFwdDist + camRightX * (latShift * 0.25),
-            baseRefY + lookYBase + lookYSlope,
-            phys.z + cosCam * lookFwdDist + camRightZ * (latShift * 0.25)
+            phys.x + sinCam * lookFwdDist + camRightX * (latShift * 0.25) + this._camLagVec.x * 0.28,
+            baseRefY + lookYBase + lookYSlope + lookYLongOff,
+            phys.z + cosCam * lookFwdDist + camRightZ * (latShift * 0.25) + this._camLagVec.z * 0.28
           );
 
           this.camera.position.copy(this.camPos);
@@ -14772,17 +14825,29 @@
         const dip = phys.landingCamDip || 0;
         const lSk = phys.landingCamShake || 0;
         const lWave = Math.cos(phys.landingCamPhase || 0);
-        this.camera.position.y -= dip * 0.72 + lSk * 0.042 * lWave;
-        this.camera.position.x += (Math.random() - 0.5) * lSk * 0.032;
+        this.camera.position.y -= dip * 0.56 + lSk * 0.028 * lWave;
+        this.camera.position.x += (Math.random() - 0.5) * lSk * 0.018;
       }
 
-      // Tactile high-frequency sawtooth kerb rumble (vertical + micro-lateral chassis buzz)
+      // Damped, smoothed sawtooth kerb rumble along camera local up/right (tactile, never harsh)
+      let targetKerbY = 0;
+      let targetKerbLat = 0;
       if ((phys.kerbShake || 0) > 0.005 && !this.garageMode) {
         const kSk = phys.kerbShake;
         const kPhase = phys.kerbPhase || 0;
-        const kCamScale = fxScale > 0.01 ? Math.max(0.75, fxScale) : 0.45;
-        this.camera.position.y += Math.sin(kPhase) * kSk * 0.024 * kCamScale;
-        this.camera.position.x += Math.cos(kPhase * 1.37) * kSk * 0.012 * kCamScale;
+        const kCamScale = fxScale > 0.01 ? Math.max(0.40, Math.min(0.95, fxScale)) : 0.22;
+        targetKerbY = Math.sin(kPhase) * kSk * 0.0105 * kCamScale;
+        targetKerbLat = Math.cos(kPhase * 1.37) * kSk * 0.0045 * kCamScale;
+      }
+      const kSmooth = 1 - Math.exp(-dt * 15.0);
+      this._camKerbOffY = (this._camKerbOffY || 0) + (targetKerbY - (this._camKerbOffY || 0)) * kSmooth;
+      this._camKerbOffLat = (this._camKerbOffLat || 0) + (targetKerbLat - (this._camKerbOffLat || 0)) * kSmooth;
+      if (Math.abs(this._camKerbOffY) > 1e-4 || Math.abs(this._camKerbOffLat) > 1e-4) {
+        const kRightX = -Math.cos(this.camYaw || phys.heading || 0);
+        const kRightZ = Math.sin(this.camYaw || phys.heading || 0);
+        this.camera.position.y += this._camKerbOffY;
+        this.camera.position.x += kRightX * this._camKerbOffLat;
+        this.camera.position.z += kRightZ * this._camKerbOffLat;
       }
 
       // Gentle damped collision feedback + micro impact recoil (scales with speedFxScale; 0 when 'off')
