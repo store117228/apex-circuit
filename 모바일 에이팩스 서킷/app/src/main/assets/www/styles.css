@@ -1081,8 +1081,16 @@ body {
 
 .race-diff-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 4px;
+}
+
+.race-opt-btn[data-race-diff="ace"].active,
+.race-opt-btn[data-title-diff="ace"].active {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.92), rgba(245, 158, 11, 0.88));
+  border-color: rgba(254, 215, 170, 0.9);
+  color: #fff;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.45);
 }
 
 .race-grid-row {
@@ -7009,9 +7017,15 @@ button.tsc-track:hover {
 }
 .tmp-diff-pills {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 5px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
   flex: 1;
+}
+.tmp-diff-pills .race-opt-btn {
+  padding-left: 3px;
+  padding-right: 3px;
+  font-size: 10.5px;
+  white-space: nowrap;
 }
 .tmp-go-btn {
   width: 100%;

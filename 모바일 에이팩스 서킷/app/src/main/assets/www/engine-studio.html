@@ -10,7 +10,7 @@
   <script src="./js/cars.js?v=1"></script>
   <script src="./js/cars-config.js?v=1"></script>
   <script src="./js/physics-config.js?v=1"></script>
-  <script src="./js/combustion-worklet.js?v=5.4v"></script>
+  <script src="./js/combustion-worklet.js?v=5.5v"></script>
   <script src="./js/engine-sound-config.js?v=1"></script>
   <script src="./js/car-fascia-assets.js?v=1"></script>
   <script src="./js/renderer.js?v=1"></script>
@@ -652,7 +652,7 @@
   <!-- CLEAN HEADER -->
   <header class="topbar">
     <div class="top-left">
-      <div class="brand">🛠️ APEX 스튜디오 <span data-build-ver="5.4v" title="현재 빌드 버전 (KST 업데이트 일시)" style="font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.45);color:#7dd3fc;margin-left:4px;white-space:nowrap;">5.4v · 27.01.01 22:52</span></div>
+      <div class="brand">🛠️ APEX 스튜디오 <span data-build-ver="5.5v" title="현재 빌드 버전 (KST 업데이트 일시)" style="font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.45);color:#7dd3fc;margin-left:4px;white-space:nowrap;">5.5v · 27.01.01 23:20</span></div>
       <div class="mode-tabs">
         <button class="mode-tab active vehicle" id="tabVehicle">🚗 차량 · 기어비</button>
         <button class="mode-tab design" id="tabDesign">🎨 차량 디자인</button>
@@ -4709,7 +4709,7 @@
       }
       this.workletLoading = true;
       try {
-        await this.ctx.audioWorklet.addModule('./js/combustion-worklet.js?v=5.4v');
+        await this.ctx.audioWorklet.addModule('./js/combustion-worklet.js?v=5.5v');
         if (!this.ctx || !this.engineIn) { this.workletLoading = false; return; }
         this.workletNode = new AudioWorkletNode(this.ctx, 'apex-combustion-v10', {
           numberOfInputs: 0,

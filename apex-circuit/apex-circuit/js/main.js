@@ -228,7 +228,7 @@
     globalGhostMeta: null,
     mpSpectateId: null,
     mode: 'time_attack', // 'time_attack' | 'race' | 'ai_style_battle' | 'free_drive'
-    raceDifficulty: 'intermediate', // 'beginner' | 'intermediate' | 'pro'
+    raceDifficulty: 'intermediate', // 'beginner' | 'intermediate' | 'pro' | 'ace'
     raceGridSize: 4, // 2..8 cars including player
     selectedLaps: (ApexGP.Tracks.get('apex_gp') && ApexGP.Tracks.get('apex_gp').raceLaps) || 2,
     aiSimConfig: { grip: 1, drift: 1, hybrid: 1 },
@@ -1945,6 +1945,76 @@
     return computeGridSlot(state.track, slotIndex, maxSlots);
   }
 
+  const AI_DUPLICATE_PAINT_PALETTE = [
+    '#dc2626', // Rosso Corsa
+    '#2563eb', // Estoril Blue
+    '#eab308', // Racing Yellow
+    '#f8fafc', // Championship White
+    '#16a34a', // Racing Green
+    '#f97316', // Papaya Orange
+    '#7c3aed', // Ultraviolet
+    '#06b6d4', // Miami Blue
+    '#ec4899', // Ruby Star
+    '#64748b', // Nardo Grey
+    '#1e293b', // Obsidian Slate
+    '#b91c1c', // Imola Red
+    '#0ea5e9', // Laguna Blue
+    '#84cc16'  // Signal Green
+  ];
+
+  function assignUniqueAiPaints(carDefs, reservedEntries) {
+    if (ApexGP.AI && typeof ApexGP.AI.assignUniqueAiPaints === 'function') {
+      return ApexGP.AI.assignUniqueAiPaints(carDefs, reservedEntries);
+    }
+    const counts = Object.create(null);
+    const usedByCar = Object.create(null);
+    const markUsed = (cid, hex) => {
+      if (!cid || !hex) return;
+      if (!usedByCar[cid]) usedByCar[cid] = new Set();
+      usedByCar[cid].add(String(hex).trim().toLowerCase());
+    };
+    const reserved = Array.isArray(reservedEntries) ? reservedEntries : [];
+    for (let i = 0; i < reserved.length; i++) {
+      const r = reserved[i];
+      if (!r || !r.carId) continue;
+      counts[r.carId] = (counts[r.carId] || 0) + 1;
+      markUsed(r.carId, r.color);
+    }
+    for (let i = 0; i < carDefs.length; i++) {
+      const d = carDefs[i];
+      if (!d || !d.id) continue;
+      counts[d.id] = (counts[d.id] || 0) + 1;
+    }
+
+    const out = new Array(carDefs.length);
+    for (let i = 0; i < carDefs.length; i++) {
+      const d = carDefs[i];
+      if (!d) {
+        out[i] = AI_DUPLICATE_PAINT_PALETTE[i % AI_DUPLICATE_PAINT_PALETTE.length];
+        continue;
+      }
+      const defColor = d.defaultColor || AI_DUPLICATE_PAINT_PALETTE[i % AI_DUPLICATE_PAINT_PALETTE.length];
+      if ((counts[d.id] || 0) <= 1) {
+        out[i] = defColor;
+        markUsed(d.id, defColor);
+        continue;
+      }
+      const used = usedByCar[d.id] || (usedByCar[d.id] = new Set());
+      const defLow = String(defColor).trim().toLowerCase();
+      if (!used.has(defLow)) {
+        out[i] = defColor;
+        used.add(defLow);
+        continue;
+      }
+      const candidates = AI_DUPLICATE_PAINT_PALETTE.filter((c) => !used.has(c.toLowerCase()));
+      const pool = candidates.length > 0 ? candidates : AI_DUPLICATE_PAINT_PALETTE;
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      out[i] = picked;
+      used.add(picked.toLowerCase());
+    }
+    return out;
+  }
+
   function spawnMultiplayerHostAi(mpState) {
     clearAI();
     if (!mpState || !mpState.fillAi) return;
@@ -1970,14 +2040,20 @@
       const sameGroup = ApexGP.Cars.list.filter((c) => c.group === playerDef.group && c.id !== state.carId);
       pool = sameGroup.length > 0 ? sameGroup : ApexGP.Cars.list;
     }
-    const aiColors = ['#f59e0b', '#10b981', '#e11d48', '#a855f7'];
+
+    const aiDefs = emptySlots.map((_, i) => pool[i % pool.length]);
+    const reserved = players.map((p) => ({
+      carId: p.carId || state.carId,
+      color: p.paintHex || (ApexGP.Cars.get(p.carId || state.carId) || {}).defaultColor
+    }));
+    const aiAssignedColors = assignUniqueAiPaints(aiDefs, reserved);
 
     const aiRenderEntries = [];
     const mpAiSeed = Math.floor(Math.random() * 1e9);
     for (let i = 0; i < emptySlots.length; i++) {
       const slotIdx = emptySlots[i];
-      const def = pool[i % pool.length];
-      const color = aiColors[slotIdx % aiColors.length];
+      const def = aiDefs[i];
+      const color = aiAssignedColors[i];
       const grid = computeMultiplayerGridSlot(slotIdx, maxSlots);
       const optStyle = ApexGP.AI.resolveOptimalStyle ? ApexGP.AI.resolveOptimalStyle(def, state.track) : 'grip';
       const profile = ApexGP.AI.buildRaceProfile('intermediate', i, emptySlots.length, optStyle, mpAiSeed);
@@ -2839,23 +2915,26 @@
     );
     const fallback = ApexGP.Cars.list.filter((c) => c.id !== state.carId);
     const pool = sameGroup.length > 0 ? sameGroup : fallback;
-    const rivalColors = ['#e11d48', '#f59e0b', '#10b981', '#3b82f6', '#a855f7', '#06b6d4', '#ec4899'];
     const gridTotal = Math.max(2, Math.min(8, totalGrid || state.raceGridSize || 4));
     const rivalCount = gridTotal - 1;
+    const aiDefs = Array.from({ length: rivalCount }, (_, i) => pool[i % pool.length]);
+    const aiAssignedColors = assignUniqueAiPaints(aiDefs, [
+      { carId: state.carId, color: state.paintHex || playerDef.defaultColor }
+    ]);
 
     const aiRenderEntries = [];
     state.aiDrivers = [];
     const aiRaceSeed = Math.floor(Math.random() * 1e9);
     for (let i = 0; i < rivalCount; i++) {
-      const def = pool[i % pool.length];
-      const color = rivalColors[i % rivalColors.length];
+      const def = aiDefs[i];
+      const color = aiAssignedColors[i];
       const grid = computeGridSlot(state.track, i, gridTotal);
       const lane = grid.lane;
       const sOff = grid.sOff;
       const optStyle = ApexGP.AI.resolveOptimalStyle ? ApexGP.AI.resolveOptimalStyle(def, state.track) : 'grip';
       const profile = ApexGP.AI.buildRaceProfile(state.raceDifficulty, i, rivalCount, optStyle, aiRaceSeed);
       const aiTuning =
-        state.raceDifficulty === 'pro'
+        state.raceDifficulty === 'pro' || state.raceDifficulty === 'ace'
           ? Object.assign({}, def.defaultTuning, { tire: optStyle === 'drift' ? 'drift' : 'track' })
           : def.defaultTuning;
       const phys = new ApexGP.Physics.CarPhysics(state.track, def, aiTuning);
@@ -3883,7 +3962,7 @@
       for (let i = 0; i < state.aiDrivers.length; i++) {
         const ai = state.aiDrivers[i];
         if (!ai || !ai.phys || !ai.phys.stepLaunchCountdown) continue;
-        if (ai.difficultyId === 'pro') {
+        if (ai.difficultyId === 'pro' || ai.difficultyId === 'ace') {
           ai.phys.stepLaunchCountdown(dt, AI_PRO_LAUNCH_INPUT);
           // Keep AI throttle/brake command history synced so GO frame 1 doesn't ramp from 0 and cancel launch boost
           ai.prevThrottleCmd = 1;
@@ -4609,7 +4688,7 @@
     }
     if (isOverviewZoomActive()) {
       world.resetOverviewCamera();
-      hud.showToast('전체 조감 카메라 배율: 1.0× (초기화)', 1.5);
+      hud.showToast('전체 조감 카메라 각도 · 배율 초기화 (1.0×)', 1.5);
     }
   }
 
@@ -4631,6 +4710,8 @@
       cameraDragMode = 'garage';
     } else if (isFreeCamActive()) {
       cameraDragMode = 'free';
+    } else if (isOverviewZoomActive()) {
+      cameraDragMode = 'overview';
     } else {
       return;
     }
@@ -4678,6 +4759,8 @@
       world.orbitGarageCamera(dx, dy);
     } else if (cameraDragMode === 'free' && isFreeCamActive()) {
       world.orbitFreeCamera(dx, dy);
+    } else if (cameraDragMode === 'overview' && isOverviewZoomActive() && world.orbitOverviewCamera) {
+      world.orbitOverviewCamera(dx, dy);
     }
   });
 

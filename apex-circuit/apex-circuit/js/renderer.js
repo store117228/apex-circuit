@@ -10039,7 +10039,7 @@
 
     ctx.fillStyle = '#93c5fd';
     ctx.font = '800 28px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 5.4v', 540, 278);
+    ctx.fillText('MOTORSPORT GARAGE · SHOWROOM 5.5v', 540, 278);
 
     // Outer metallic frame
     ctx.strokeStyle = 'rgba(148, 197, 255, 0.45)';
@@ -10065,7 +10065,7 @@
     ctx.fillRect(0, 0, 512, 44);
     ctx.fillStyle = '#38bdf8';
     ctx.font = '800 18px "JetBrains Mono", monospace';
-    ctx.fillText('DYNO & TELEMETRY LIVE · 5.4v', 22, 28);
+    ctx.fillText('DYNO & TELEMETRY LIVE · 5.5v', 22, 28);
 
     // Dyno grid
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
@@ -10676,6 +10676,10 @@
       this.garageAutoPauseTimer = 0;
       this.overviewZoom = 1.0;
       this.overviewTargetZoom = 1.0;
+      this.overviewYawOffset = 0.38;
+      this.overviewTargetYawOffset = 0.38;
+      this.overviewPitch = 0.62;
+      this.overviewTargetPitch = 0.62;
       this.freeCamYawOffset = 0.52;
       this.freeCamPitch = 0.28;
       this.freeCamDist = 6.2;
@@ -11731,6 +11735,10 @@
       this.prevFollowPhys = null;
       this.overviewZoom = 1.0;
       this.overviewTargetZoom = 1.0;
+      this.overviewYawOffset = 0.38;
+      this.overviewTargetYawOffset = 0.38;
+      this.overviewPitch = 0.62;
+      this.overviewTargetPitch = 0.62;
 
       // Restore base sky texture before disposing old track so shared cached weather skies stay alive
       if (this._trackBaseEnv && this._trackBaseEnv.sky && this._trackBaseEnv.sky.material && this._trackBaseEnv.baseSkyTex) {
@@ -14081,6 +14089,16 @@
       return -1;
     }
 
+    orbitOverviewCamera(dx, dy) {
+      if (this.overviewTargetYawOffset === undefined) this.overviewTargetYawOffset = 0.38;
+      if (this.overviewTargetPitch === undefined) this.overviewTargetPitch = 0.62;
+      this.overviewTargetYawOffset -= (Number(dx) || 0) * 0.0072;
+      this.overviewTargetPitch = Math.max(
+        0.18,
+        Math.min(1.42, this.overviewTargetPitch + (Number(dy) || 0) * 0.0056)
+      );
+    }
+
     zoomOverviewCamera(deltaY) {
       const norm = Math.max(-1.6, Math.min(1.6, (Number(deltaY) || 0) / 120));
       const factor = Math.pow(1.13, norm);
@@ -14090,6 +14108,8 @@
 
     resetOverviewCamera() {
       this.overviewTargetZoom = 1.0;
+      this.overviewTargetYawOffset = 0.38;
+      this.overviewTargetPitch = 0.62;
       return 1.0;
     }
 
@@ -14124,20 +14144,31 @@
         if (d > spread) spread = d;
       }
 
-      const targetYaw = Math.atan2(avgSin, avgCos) + 0.38;
       if (this.overviewZoom === undefined) this.overviewZoom = 1.0;
       if (this.overviewTargetZoom === undefined) this.overviewTargetZoom = 1.0;
-      this.overviewZoom += (this.overviewTargetZoom - this.overviewZoom) * (1 - Math.exp(-dt * 11));
+      if (this.overviewYawOffset === undefined) this.overviewYawOffset = 0.38;
+      if (this.overviewTargetYawOffset === undefined) this.overviewTargetYawOffset = 0.38;
+      if (this.overviewPitch === undefined) this.overviewPitch = 0.62;
+      if (this.overviewTargetPitch === undefined) this.overviewTargetPitch = 0.62;
+
+      const smoothK = 1 - Math.exp(-dt * 11);
+      this.overviewZoom += (this.overviewTargetZoom - this.overviewZoom) * smoothK;
+      this.overviewYawOffset += (this.overviewTargetYawOffset - this.overviewYawOffset) * smoothK;
+      this.overviewPitch += (this.overviewTargetPitch - this.overviewPitch) * smoothK;
+
       const zScale = this.overviewZoom;
       const baseHeight = Math.max(18, Math.min(48, 16 + spread * 0.42));
       const baseBackDist = Math.max(24, Math.min(62, 22 + spread * 0.55));
-      const height = Math.max(5.5, Math.min(190, baseHeight * zScale));
-      const backDist = Math.max(7.5, Math.min(240, baseBackDist * zScale));
+      const baseRadius = Math.hypot(baseHeight, baseBackDist);
+      const radius = Math.max(9.5, Math.min(265, baseRadius * zScale));
+      const height = Math.max(3.2, Math.sin(this.overviewPitch) * radius);
+      const backDist = Math.max(3.0, Math.cos(this.overviewPitch) * radius);
 
+      const targetYaw = Math.atan2(avgSin, avgCos) + this.overviewYawOffset;
       let yawDelta = targetYaw - this.camYaw;
       while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
       while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
-      this.camYaw += yawDelta * (1 - Math.exp(-dt * 4.5));
+      this.camYaw += yawDelta * (1 - Math.exp(-dt * 6.5));
 
       const desiredPos = (this._tmpOvPos || (this._tmpOvPos = new THREE.Vector3())).set(
         cx - Math.sin(this.camYaw) * backDist,

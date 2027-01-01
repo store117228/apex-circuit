@@ -4536,6 +4536,7 @@
               .map(([k, lbl]) => `<option value="${k}"${k === slot.styleMode ? ' selected' : ''}>${lbl}</option>`)
               .join('');
             const diffOpts = [
+              ['ace', '에이스 ACE'],
               ['pro', '고급 PRO'],
               ['intermediate', '중급'],
               ['beginner', '초급']
@@ -8108,7 +8109,7 @@
         const keyNums = aiDrivers.map((_, i) => String(i + 1)).concat([String(cnt + 1)]).join('·');
         const isFree = !isOv && cameraModeInfo && cameraModeInfo.id === 'free_cam';
         this.el.specCamBadge.textContent = isOv
-          ? `${camName} · 휠 확대/축소 · 더블클릭 1× · ${keyNums} / C`
+          ? `${camName} · 드래그 회전/각도 · 휠·핀치 확대/축소 · 더블클릭 초기화 · ${keyNums} / C`
           : isFree
             ? `${camName} · 드래그 회전 · 휠 확대/축소 · 더블클릭 초기화 · ${keyNums} / C`
             : `${camName} · ${keyNums} / C 시점변경`;

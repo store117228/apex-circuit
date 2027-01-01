@@ -13,7 +13,7 @@
     return a + (b - a) * t;
   }
 
-  // V5.2v Calibrated AI Difficulty Profiles (full-track optimal line + kerb cutting + archetypes + racecraft + rain adaptation)
+  // V5.5v Calibrated AI Difficulty Profiles (smooth steering, low-wobble racecraft, ACE boss tier, sweep-backed optimal drift)
   const RACE_DIFFICULTIES = {
     beginner: {
       id: 'beginner',
@@ -29,7 +29,7 @@
         entrySwing: 0.08,
         lookBase: 14.5,
         lookSpeedGain: 0.36,
-        steerGain: 2.30,
+        steerGain: 2.24,
         curvFFGain: 0.45,
         brakeGain: 0.28,
         brakeDecel: 12.2,
@@ -38,23 +38,24 @@
         wallMargin: 2.55,
         edgeMargin: 0.95,
         edgeBrakeGain: 0.85,
-        laneRate: 3.6,
-        yawDampGain: 0.26,
+        laneRate: 3.0,
+        trafficLaneRate: 2.2,
+        yawDampGain: 0.28,
         trailBrakeEase: 0.20,
-        hiSpdSteerDamp: 0.93,
-        steerSmoothRate: 24.0,
+        hiSpdSteerDamp: 0.92,
+        steerSmoothRate: 20.0,
         gripSlipLimit: 7.0,
         gripThrottleCut: 0.60,
         counterGain: 3.0,
         adaptiveHairpinDrift: false,
-        mistakeMinSec: 3.8,
-        mistakeMaxSec: 7.2,
+        mistakeMinSec: 4.5,
+        mistakeMaxSec: 8.2,
         mistakeDurMin: 0.50,
         mistakeDurMax: 0.95,
-        mistakeMag: 1.00,
+        mistakeMag: 0.75,
         overtakeClearance: 3.05,
         defendStrength: 0.0,
-        draftHunt: 0.35
+        draftHunt: 0.30
       }
     },
     intermediate: {
@@ -70,80 +71,130 @@
         lineBlend: 0.88,
         apexCut: 0.82,
         entrySwing: 0.28,
-        lookBase: 11.2,
-        lookSpeedGain: 0.28,
-        steerGain: 2.64,
+        lookBase: 11.6,
+        lookSpeedGain: 0.29,
+        steerGain: 2.52,
         curvFFGain: 0.70,
         brakeGain: 0.37,
         brakeDecel: 16.2,
         throttleAggro: 0.32,
         maxThrottle: 0.93,
         wallMargin: 0.94,
-        edgeMargin: -0.60,
-        edgeBrakeGain: 0.18,
-        laneRate: 7.2,
-        yawDampGain: 0.23,
+        edgeMargin: -0.55,
+        edgeBrakeGain: 0.20,
+        laneRate: 4.6,
+        trafficLaneRate: 2.9,
+        yawDampGain: 0.25,
         trailBrakeEase: 0.14,
-        hiSpdSteerDamp: 0.97,
-        steerSmoothRate: 30.0,
+        hiSpdSteerDamp: 0.955,
+        steerSmoothRate: 23.0,
         gripSlipLimit: 11.0,
         gripThrottleCut: 0.83,
         counterGain: 3.1,
         adaptiveHairpinDrift: false,
-        mistakeMinSec: 6.2,
-        mistakeMaxSec: 11.5,
+        mistakeMinSec: 7.5,
+        mistakeMaxSec: 13.5,
         mistakeDurMin: 0.36,
-        mistakeDurMax: 0.70,
-        mistakeMag: 0.72,
+        mistakeDurMax: 0.68,
+        mistakeMag: 0.42,
         overtakeClearance: 2.75,
-        defendStrength: 0.35,
-        draftHunt: 0.75
+        defendStrength: 0.18,
+        draftHunt: 0.65
       }
     },
     pro: {
       id: 'pro',
       label: '고급',
       shortLabel: 'PRO',
-      desc: '풀트랙 최소곡률 레코드라인 · 선택적 연석 공략 · 드라이버 개성 · 스마트 추월 및 빗길 대응',
-      paceRange: [0.978, 1.004],
+      desc: '매끄러운 풀트랙 레코드라인 · 검증된 최적 드리프트/혼합 · 안정적 스마트 추월 및 빗길 대응',
+      paceRange: [0.972, 0.992],
       profile: {
-        paceFactor: 0.992,
+        paceFactor: 0.982,
         useOptimalLine: true,
         lineMargin: 0.78,
         lineBlend: 1.00,
         apexCut: 0.96,
         entrySwing: 0.36,
-        lookBase: 10.2,
+        lookBase: 10.4,
         lookSpeedGain: 0.25,
-        steerGain: 2.86,
+        steerGain: 2.78,
         curvFFGain: 0.76,
         brakeGain: 0.48,
         brakeDecel: 18.6,
         throttleAggro: 0.46,
         maxThrottle: 1.00,
-        wallMargin: 0.98,
-        edgeMargin: 0.28,
-        edgeBrakeGain: 0.86,
-        laneRate: 9.0,
-        yawDampGain: 0.24,
+        wallMargin: 1.02,
+        edgeMargin: 0.34,
+        edgeBrakeGain: 0.90,
+        laneRate: 6.6,
+        trafficLaneRate: 3.4,
+        yawDampGain: 0.25,
         trailBrakeEase: 0.08,
-        hiSpdSteerDamp: 0.988,
-        steerSmoothRate: 36.0,
-        gripSlipLimit: 12.8,
-        gripThrottleCut: 0.91,
+        hiSpdSteerDamp: 0.978,
+        steerSmoothRate: 30.0,
+        gripSlipLimit: 12.6,
+        gripThrottleCut: 0.90,
         counterGain: 3.15,
         adaptiveHairpinDrift: false,
-        hairpinCurvThresh: 0.042,
-        hairpinPulse: 0.11,
-        hairpinCooldown: 1.50,
-        hairpinTargetSlipDeg: 14.5,
-        mistakeMinSec: 11.5,
-        mistakeMaxSec: 20.0,
-        mistakeDurMin: 0.26,
-        mistakeDurMax: 0.48,
-        mistakeMag: 0.42,
+        hairpinCurvThresh: 0.024,
+        hairpinPulse: 0.14,
+        hairpinCooldown: 1.25,
+        hairpinTargetSlipDeg: 15.0,
+        mistakeMinSec: 14.0,
+        mistakeMaxSec: 24.0,
+        mistakeDurMin: 0.24,
+        mistakeDurMax: 0.44,
+        mistakeMag: 0.20,
         overtakeClearance: 2.55,
-        defendStrength: 0.72,
+        defendStrength: 0.32,
+        draftHunt: 0.95
+      }
+    },
+    ace: {
+      id: 'ace',
+      label: '에이스',
+      shortLabel: 'ACE',
+      desc: '캠페인 보스급 극한 페이스 · 최소 실수 · 차종×트랙 실물리 최적 드리프트/그립 자동 선택',
+      paceRange: [1.006, 1.016],
+      profile: {
+        paceFactor: 1.012,
+        useOptimalLine: true,
+        lineMargin: 0.72,
+        lineBlend: 1.00,
+        apexCut: 0.97,
+        entrySwing: 0.36,
+        lookBase: 10.2,
+        lookSpeedGain: 0.24,
+        steerGain: 2.86,
+        curvFFGain: 0.78,
+        brakeGain: 0.50,
+        brakeDecel: 18.8,
+        throttleAggro: 0.52,
+        maxThrottle: 1.00,
+        wallMargin: 1.02,
+        edgeMargin: 0.38,
+        edgeBrakeGain: 0.96,
+        laneRate: 7.4,
+        trafficLaneRate: 3.8,
+        yawDampGain: 0.24,
+        trailBrakeEase: 0.06,
+        hiSpdSteerDamp: 0.985,
+        steerSmoothRate: 32.0,
+        gripSlipLimit: 13.4,
+        gripThrottleCut: 0.93,
+        counterGain: 3.20,
+        adaptiveHairpinDrift: false,
+        hairpinCurvThresh: 0.024,
+        hairpinPulse: 0.14,
+        hairpinCooldown: 1.25,
+        hairpinTargetSlipDeg: 15.0,
+        mistakeMinSec: 26.0,
+        mistakeMaxSec: 42.0,
+        mistakeDurMin: 0.18,
+        mistakeDurMax: 0.32,
+        mistakeMag: 0.06,
+        overtakeClearance: 2.48,
+        defendStrength: 0.22,
         draftHunt: 1.00
       }
     }
@@ -255,12 +306,13 @@
       stylePaceMult: 1.0,
       apexCut: 0.88,
       entrySwing: 0.30,
-      steerGain: 3.25,
+      steerGain: 3.16,
       curvFFGain: 0.90,
       brakeDecel: 13.4,
-      wallMargin: 1.45,
-      laneRate: 7.6,
-      yawDampGain: 0.10,
+      wallMargin: 1.38,
+      laneRate: 6.8,
+      trafficLaneRate: 3.5,
+      yawDampGain: 0.12,
       gripSlipLimit: 11.2,
       gripThrottleCut: 0.84,
       hybridCurvThresh: 0.020,
@@ -570,24 +622,62 @@
     return res;
   }
 
-  function resolveOptimalStyle(carDef, track) {
-    if (!carDef) return 'grip';
-    let peakCurv = 0;
-    if (track && Array.isArray(track.curvatures)) {
-      for (let i = 0; i < track.curvatures.length; i += 2) {
-        const c = Math.abs(track.curvatures[i] || 0);
-        if (c > peakCurv) peakCurv = c;
-      }
+  // V5.5v Real-physics 9-track × 15-car sweep winners (405 runs at 120Hz; >= 0.15s faster than grip & <= +1 wall hit)
+  const OPTIMAL_STYLE_MAP = {
+    apex_gp: {
+      exige: 'hybrid',
+      ioniq6n: 'hybrid',
+      gt3: 'hybrid',
+      hellcat: 'adaptive'
+    },
+    seoul_downtown: {
+      gt3: 'hybrid',
+      exige: 'hybrid',
+      ioniq6n: 'hybrid',
+      gtr: 'adaptive'
+    },
+    coastal_bay: {
+      exige: 'hybrid',
+      gt3: 'hybrid',
+      boss_v8: 'adaptive',
+      gtr: 'adaptive',
+      hellcat: 'adaptive',
+      huracan: 'adaptive'
+    },
+    alpine_rally: {
+      gtr: 'hybrid',
+      exige: 'hybrid',
+      mx5: 'hybrid',
+      ioniq6n: 'adaptive',
+      m4: 'hybrid'
+    },
+    sunset_touge: {
+      exige: 'adaptive',
+      gt3: 'adaptive',
+      hellcat: 'adaptive',
+      boss_v8: 'adaptive'
+    },
+    pibanryeong_downhill: {
+      ioniq6n: 'adaptive',
+      gtr: 'adaptive',
+      a45: 'adaptive'
     }
-    const isTightTechnical = peakCurv > 0.036 || (track && (track.halfWidth || 7) < 6.5);
-    if (
-      isTightTechnical &&
-      carDef.concept === 'drift' &&
-      (carDef.drivetrain === 'FR' || carDef.drivetrain === 'MR')
-    ) {
-      return 'hybrid';
-    }
+    // pibanryeong_uphill, seoul_ring, winding_pass: pure 'grip' beat drift/hybrid for every car
+  };
+
+  function resolveOptimalMode(carDef, track) {
+    if (!carDef || !track) return 'grip';
+    const byTrack = OPTIMAL_STYLE_MAP[track.id];
+    if (byTrack && byTrack[carDef.id]) return byTrack[carDef.id];
     return 'grip';
+  }
+
+  function resolveOptimalStyle(carDef, track) {
+    return resolveOptimalMode(carDef, track) === 'hybrid' ? 'hybrid' : 'grip';
+  }
+
+  function resolveOptimalAdaptive(carDef, track) {
+    return resolveOptimalMode(carDef, track) === 'adaptive';
   }
 
   function buildCarSpeedProfile(track, carDef, tuning, styleMode, useOptimalLine) {
@@ -800,34 +890,42 @@
     const jitter = (amp) => (rng ? (rng() * 2 - 1) * amp : (((idx % 3) - 1) * 0.5) * amp);
 
     const spread = ((idx % 3) - 1) * 0.02;
-    const paceJitAmp = diff.id === 'pro' ? 0.015 : diff.id === 'intermediate' ? 0.022 : 0.028;
+    const paceJitAmp =
+      diff.id === 'ace' ? 0.006 : diff.id === 'pro' ? 0.012 : diff.id === 'intermediate' ? 0.018 : 0.024;
     const baseLineMargin = diff.profile.lineMargin !== undefined ? diff.profile.lineMargin : 1.05;
+    const laneBiasBase = diff.id === 'ace' ? 0.06 : 0.18;
     const base = Object.assign({}, diff.profile, {
       archetypeId: arch.id,
       driverSeed,
-      paceFactor: clamp(basePace + (arch.paceDelta || 0) + jitter(paceJitAmp), 0.64, 1.05),
-      lineMargin: clamp(baseLineMargin + (arch.lineMarginDelta || 0) + jitter(diff.id === 'pro' ? 0.08 : 0.14), 0.56, 2.00),
-      laneBias: jitter(0.44 * (arch.laneBiasScale || 1.0)),
-      apexShiftIdx: arch.apexShiftIdx || 0,
-      apexCut: clamp(diff.profile.apexCut - t * 0.04 + spread + jitter(0.03), 0.20, 0.98),
-      entrySwing: clamp(diff.profile.entrySwing - t * 0.03 + (arch.entrySwingDelta || 0) + jitter(0.03), 0.06, 0.42),
-      lookBase: (diff.profile.lookBase || 11.2) * (arch.lookBaseMult || 1.0) * (1 + jitter(0.04)),
-      steerGain: (diff.profile.steerGain || 2.65) * (arch.steerGainMult || 1.0) * (1 + jitter(0.035)),
-      steerSmoothRate: (diff.profile.steerSmoothRate || 30.0) * (arch.steerSmoothMult || 1.0),
-      brakeDecel: (diff.profile.brakeDecel || 16.0) * (arch.brakeDecelMult || 1.0) * (1 + jitter(0.04)),
+      paceFactor: clamp(basePace + (arch.paceDelta || 0) + jitter(paceJitAmp), 0.64, 1.06),
+      lineMargin: clamp(
+        baseLineMargin +
+          (diff.id === 'ace' ? (arch.lineMarginDelta || 0) * 0.4 : (arch.lineMarginDelta || 0)) +
+          jitter(diff.id === 'ace' ? 0.03 : diff.id === 'pro' ? 0.06 : 0.12),
+        0.56,
+        2.00
+      ),
+      laneBias: jitter(laneBiasBase * (arch.laneBiasScale || 1.0)),
+      apexShiftIdx: diff.id === 'ace' ? 0 : (arch.apexShiftIdx || 0),
+      apexCut: clamp(diff.profile.apexCut - t * 0.04 + spread + jitter(0.025), 0.20, 0.99),
+      entrySwing: clamp(diff.profile.entrySwing - t * 0.03 + (arch.entrySwingDelta || 0) + jitter(0.025), 0.06, 0.42),
+      lookBase: (diff.profile.lookBase || 11.2) * (arch.lookBaseMult || 1.0) * (1 + jitter(0.03)),
+      steerGain: (diff.profile.steerGain || 2.65) * (arch.steerGainMult || 1.0) * (1 + jitter(0.025)),
+      steerSmoothRate: (diff.profile.steerSmoothRate || 25.0) * (arch.steerSmoothMult || 1.0),
+      brakeDecel: (diff.profile.brakeDecel || 16.0) * (arch.brakeDecelMult || 1.0) * (1 + jitter(0.03)),
       brakeGain: (diff.profile.brakeGain || 0.36) * (arch.brakeGainMult || 1.0),
-      throttleAggro: (diff.profile.throttleAggro || 0.32) * (arch.throttleAggroMult || 1.0) * (1 + jitter(0.05)),
+      throttleAggro: (diff.profile.throttleAggro || 0.32) * (arch.throttleAggroMult || 1.0) * (1 + jitter(0.04)),
       trailBrakeEase: clamp((diff.profile.trailBrakeEase || 0.12) * (arch.trailBrakeMult || 1.0), 0.04, 0.28),
       edgeMargin: (diff.profile.edgeMargin !== undefined ? diff.profile.edgeMargin : 0.2) + (arch.edgeMarginDelta || 0),
       edgeBrakeGain: (diff.profile.edgeBrakeGain !== undefined ? diff.profile.edgeBrakeGain : 0.5) * (arch.edgeBrakeMult || 1.0),
       gripSlipLimit: (diff.profile.gripSlipLimit || 11.0) + (arch.gripSlipDelta || 0),
       gripThrottleCut: clamp((diff.profile.gripThrottleCut || 0.85) + (arch.gripThrCutDelta || 0), 0.55, 0.96),
-      mistakeMag: (diff.profile.mistakeMag !== undefined ? diff.profile.mistakeMag : 0.5) * (arch.mistakeMagMult || 1.0),
+      mistakeMag: (diff.profile.mistakeMag !== undefined ? diff.profile.mistakeMag : 0.4) * (arch.mistakeMagMult || 1.0),
       difficultyId: diff.id
     });
     if (styleMode && STYLE_PROFILE_OVERLAYS[styleMode]) {
       const origBrakeDecel = base.brakeDecel || 13.0;
-      const origSteerGain = base.steerGain || 2.9;
+      const origSteerGain = base.steerGain || 2.7;
       const origWallMargin = base.wallMargin;
       const origEdgeMargin = base.edgeMargin;
       const origEdgeBrakeGain = base.edgeBrakeGain;
@@ -850,7 +948,7 @@
       } else if (diff.id === 'intermediate') {
         base.apexCut = Math.min(base.apexCut, 0.84);
         base.wallMargin = origWallMargin !== undefined ? origWallMargin : 0.94;
-        base.edgeMargin = origEdgeMargin !== undefined ? origEdgeMargin : -0.60;
+        base.edgeMargin = origEdgeMargin !== undefined ? origEdgeMargin : -0.55;
         base.edgeBrakeGain = origEdgeBrakeGain !== undefined ? origEdgeBrakeGain : 0.22;
         base.brakeDecel = Math.min(base.brakeDecel || origBrakeDecel, origBrakeDecel + 0.4);
         base.steerGain = Math.min(base.steerGain || origSteerGain, origSteerGain * 1.08);
@@ -880,9 +978,27 @@
       this.label = o.label || name;
       this.carName = o.carName || (phys && phys.carDef ? phys.carDef.name : name);
       this.carDrivetrain = o.carDrivetrain || (phys && phys.carDef ? phys.carDef.drivetrain : '');
-      this.profile = o.profile || null;
+      this.profile = o.profile ? Object.assign({}, o.profile) : null;
       this.soloEval = !!o.soloEval;
       this.archetypeId = (this.profile && this.profile.archetypeId) || 'balanced_pro';
+
+      // Auto-enable sweep-verified adaptive hairpin drift on PRO/ACE when car×track won via 'adaptive'
+      if (
+        this.profile &&
+        (this.difficultyId === 'pro' || this.difficultyId === 'ace') &&
+        this.requestedStyle !== 'grip' &&
+        this.styleMode === 'grip' &&
+        phys &&
+        phys.carDef &&
+        phys.track &&
+        resolveOptimalAdaptive(phys.carDef, phys.track)
+      ) {
+        this.profile.adaptiveHairpinDrift = true;
+        this.profile.hairpinCurvThresh = 0.024;
+        this.profile.hairpinPulse = 0.14;
+        this.profile.hairpinCooldown = 1.25;
+        this.profile.hairpinTargetSlipDeg = 15.0;
+      }
 
       const useOptLine = !!(this.profile && this.profile.useOptimalLine);
       const rawMargin = this.profile && this.profile.lineMargin !== undefined ? this.profile.lineMargin : 0.78;
@@ -900,6 +1016,7 @@
       this._passSide = 0;
       this._passLockTimer = 0;
       this._defendSide = 0;
+      this._wallCorrSmooth = 0;
       this._mistakeType = -1;
       this._mistakeSide = 1;
       this._mistakeTimer = 0;
@@ -978,7 +1095,7 @@
       const prof = this.profile || RACE_DIFFICULTIES.intermediate.profile;
       const wet = clamp(phys.wetness || 0, 0, 1);
       const hydro = clamp(phys.hydroplane || 0, 0, 1);
-      const isProDiff = this.difficultyId === 'pro';
+      const isProDiff = this.difficultyId === 'pro' || this.difficultyId === 'ace';
       const n = track.samples || (track.points ? track.points.length : 1);
       const ds = Math.max(track.ds || 4, 1);
       const isClosed = !track.isPointToPoint;
@@ -1081,7 +1198,7 @@
             const sep = Math.max(0, 2.55 - Math.abs(dLat));
             if (sep > 0) {
               const pushDir = dLat >= 0 ? -1 : 1;
-              sideNudge += pushDir * sep * 0.85;
+              sideNudge += pushDir * sep * 0.40;
               racecraftActive = true;
             }
           } else if (dLong >= 4.4 && dLong < closestAheadD) {
@@ -1102,7 +1219,7 @@
         if (closestAhead) {
           const relClose = speed - closestAheadSpd;
           const wantOvertake =
-            closestAheadD < 25.0 &&
+            closestAheadD < 26.0 &&
             (relClose > -1.2 || closestAheadD < 13.5) &&
             speedKmh > 38;
           const onDraftStraight =
@@ -1124,13 +1241,13 @@
               else if (turnInSide > 0 && rightRoom >= passClear + 0.25) side = 1;
               else side = leftRoom >= rightRoom ? -1 : 1;
               this._passSide = side;
-              this._passLockTimer = 0.95;
-            } else if ((side < 0 && leftRoom < passClear * 0.78) || (side > 0 && rightRoom < passClear * 0.78)) {
+              this._passLockTimer = 1.45;
+            } else if ((side < 0 && leftRoom < passClear * 0.62) || (side > 0 && rightRoom < passClear * 0.62)) {
               side = -side;
               this._passSide = side;
-              this._passLockTimer = 0.75;
+              this._passLockTimer = 1.25;
             }
-            const passUrg = clamp((25.0 - closestAheadD) / 14.0, 0.35, 1.0);
+            const passUrg = clamp((26.0 - closestAheadD) / 18.0, 0.18, 0.90);
             const targetPassLane = clamp(closestAheadOff + side * passClear, -myLaneMax, myLaneMax);
             desiredLane = lerp(desiredLane, targetPassLane, passUrg);
             racecraftActive = true;
@@ -1145,7 +1262,7 @@
             }
           } else if (onDraftStraight && Math.abs(closestAheadOff) < myLaneMax - 0.35) {
             // Hunt slipstream directly behind the car ahead before pulling out to overtake!
-            const draftBlend = clamp((45.0 - closestAheadD) / 22.0, 0.2, 0.85) * draftHunt;
+            const draftBlend = clamp((45.0 - closestAheadD) / 26.0, 0.14, 0.62) * draftHunt;
             desiredLane = lerp(desiredLane, closestAheadOff, draftBlend);
             racecraftActive = true;
           }
@@ -1157,8 +1274,9 @@
           // Light single-move inside defense before corner entry (never weaves, respects corridor)
           if (Math.abs(kNear) > 0.005 || Math.abs(kMid) > 0.008) {
             const insideDir = -Math.sign(Math.abs(kNear) > 0.005 ? kNear : kMid);
-            const defendTarget = clamp(desiredLane + insideDir * defendStr * 1.15, -myLaneMax, myLaneMax);
-            desiredLane = lerp(desiredLane, defendTarget, 0.55);
+            const defendTarget = clamp(desiredLane + insideDir * defendStr * 0.90, -myLaneMax, myLaneMax);
+            desiredLane = lerp(desiredLane, defendTarget, 0.28);
+            racecraftActive = true;
           }
         }
 
@@ -1225,7 +1343,11 @@
       const rightZ = sinH;
 
       desiredLane = clamp(desiredLane + mistakeLaneOff, -maxOff, maxOff);
-      this.laneOffset += (desiredLane - this.laneOffset) * Math.min(1, dt * (prof.laneRate || 6.0));
+      const effLaneRate =
+        (racecraftActive || inSideBySide) && prof.trafficLaneRate
+          ? prof.trafficLaneRate
+          : (prof.laneRate || 5.2);
+      this.laneOffset += (desiredLane - this.laneOffset) * Math.min(1, dt * effLaneRate);
 
       // 4. Predictive Lateral Corridor & Outer-Edge Guard (0.46s lookahead, widened slightly in rain)
       const rVec = tInfo.right || { x: rightX, z: rightZ };
@@ -1235,11 +1357,14 @@
       const predSignedOff = signedOff + latVelToTrack * 0.46;
       const wetCorridorPad = wet * 0.35 + hydro * 0.35;
       const corridorLimit = halfW - ((rl ? 0.80 : safeMargin * 0.55) + wetCorridorPad);
-      let wallCorridorCorr = 0;
+      let rawWallCorr = 0;
       if (!track.isOpenArena && Math.abs(predSignedOff) > corridorLimit) {
         const excess = Math.abs(predSignedOff) - corridorLimit;
-        wallCorridorCorr = -Math.sign(predSignedOff) * clamp(excess / 1.75, 0, 1.0);
+        rawWallCorr = -Math.sign(predSignedOff) * clamp(excess / 1.75, 0, 1.0);
       }
+      const wcRate = Math.abs(rawWallCorr) > Math.abs(this._wallCorrSmooth || 0) ? 14.0 : 8.5;
+      this._wallCorrSmooth = (this._wallCorrSmooth || 0) + (rawWallCorr - (this._wallCorrSmooth || 0)) * Math.min(1, dt * wcRate);
+      const wallCorridorCorr = this._wallCorrSmooth;
 
       // Compute outer-edge excursion excess so cars lift/brake BEFORE running wide onto low-grip grass
       const edgeMargin = (prof.edgeMargin !== undefined ? prof.edgeMargin : 0.35) + wet * 0.48 + hydro * 0.50;
@@ -2107,6 +2232,73 @@
     }
   }
 
+  const AI_DUPLICATE_PAINT_PALETTE = [
+    '#dc2626', // Rosso Corsa
+    '#2563eb', // Estoril Blue
+    '#eab308', // Racing Yellow
+    '#f8fafc', // Championship White
+    '#16a34a', // Racing Green
+    '#f97316', // Papaya Orange
+    '#7c3aed', // Ultraviolet
+    '#06b6d4', // Miami Blue
+    '#ec4899', // Ruby Star
+    '#64748b', // Nardo Grey
+    '#1e293b', // Obsidian Slate
+    '#b91c1c', // Imola Red
+    '#0ea5e9', // Laguna Blue
+    '#84cc16'  // Signal Green
+  ];
+
+  function assignUniqueAiPaints(carDefs, reservedEntries) {
+    const counts = Object.create(null);
+    const usedByCar = Object.create(null);
+    const markUsed = (cid, hex) => {
+      if (!cid || !hex) return;
+      if (!usedByCar[cid]) usedByCar[cid] = new Set();
+      usedByCar[cid].add(String(hex).trim().toLowerCase());
+    };
+    const reserved = Array.isArray(reservedEntries) ? reservedEntries : [];
+    for (let i = 0; i < reserved.length; i++) {
+      const r = reserved[i];
+      if (!r || !r.carId) continue;
+      counts[r.carId] = (counts[r.carId] || 0) + 1;
+      markUsed(r.carId, r.color);
+    }
+    for (let i = 0; i < carDefs.length; i++) {
+      const d = carDefs[i];
+      if (!d || !d.id) continue;
+      counts[d.id] = (counts[d.id] || 0) + 1;
+    }
+
+    const out = new Array(carDefs.length);
+    for (let i = 0; i < carDefs.length; i++) {
+      const d = carDefs[i];
+      if (!d) {
+        out[i] = AI_DUPLICATE_PAINT_PALETTE[i % AI_DUPLICATE_PAINT_PALETTE.length];
+        continue;
+      }
+      const defColor = d.defaultColor || AI_DUPLICATE_PAINT_PALETTE[i % AI_DUPLICATE_PAINT_PALETTE.length];
+      if ((counts[d.id] || 0) <= 1) {
+        out[i] = defColor;
+        markUsed(d.id, defColor);
+        continue;
+      }
+      const used = usedByCar[d.id] || (usedByCar[d.id] = new Set());
+      const defLow = String(defColor).trim().toLowerCase();
+      if (!used.has(defLow)) {
+        out[i] = defColor;
+        used.add(defLow);
+        continue;
+      }
+      const candidates = AI_DUPLICATE_PAINT_PALETTE.filter((c) => !used.has(c.toLowerCase()));
+      const pool = candidates.length > 0 ? candidates : AI_DUPLICATE_PAINT_PALETTE;
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      out[i] = picked;
+      used.add(picked.toLowerCase());
+    }
+    return out;
+  }
+
   function createCustomSimDrivers(track, fallbackCarDef, fallbackTuning, rosterOrCounts) {
     const slotPalette = ['#ef4444', '#38bdf8', '#22c55e', '#f59e0b', '#a855f7', '#ec4899'];
     const styleShortMap = { optimal: '최적', grip: '그립', drift: '드리프트', hybrid: '혼합' };
@@ -2131,6 +2323,8 @@
     roster.forEach((r) => {
       carCounts[r.carId] = (carCounts[r.carId] || 0) + 1;
     });
+    const simCarDefs = roster.map((entry) => (ApexGP.Cars && ApexGP.Cars.get(entry.carId)) || fallbackCarDef);
+    const assignedPaints = assignUniqueAiPaints(simCarDefs, []);
 
     const lenM = 1 / Math.max(track.totalLength, 100);
     const laneX = Math.min(2.4, Math.max(1.75, (track.halfWidth || 7) - 2.6));
@@ -2139,7 +2333,7 @@
 
     for (let i = 0; i < roster.length; i++) {
       const entry = roster[i];
-      const carDef = (ApexGP.Cars && ApexGP.Cars.get(entry.carId)) || fallbackCarDef;
+      const carDef = simCarDefs[i];
       const tuning =
         ApexGP.Cars && ApexGP.Cars.getTuning
           ? ApexGP.Cars.getTuning(carDef.id)
@@ -2152,7 +2346,7 @@
 
       const prof = buildRaceProfile(diffId, 0, 1, resolvedStyle);
       const isDupCar = (carCounts[carDef.id] || 0) > 1;
-      const color = isDupCar ? slotPalette[i % slotPalette.length] : (carDef.defaultColor || slotPalette[i % slotPalette.length]);
+      const color = assignedPaints[i] || carDef.defaultColor || slotPalette[i % slotPalette.length];
 
       const lane = roster.length === 1 ? 0 : (i % 2 === 0 ? -laneX : laneX);
       const sOff = track.isPointToPoint
@@ -2192,10 +2386,14 @@
     StyleBattleOptimizer,
     GhostRecorder,
     RACE_DIFFICULTIES,
+    OPTIMAL_STYLE_MAP,
+    AI_DUPLICATE_PAINT_PALETTE,
+    assignUniqueAiPaints,
     buildRaceProfile,
     buildOptimalRacingLine,
     buildCarSpeedProfile,
     resolveOptimalStyle,
+    resolveOptimalAdaptive,
     createCustomSimDrivers,
     loadBestLapTime,
     saveBestLapTime,
