@@ -12,26 +12,26 @@
   const MAX_PLAYERS = 4;
 
   const DEFAULT_MP_API_BASE = 'https://apex-circuit-leaderboard-967099380629.asia-east1.run.app';
-  const WS_KEEPALIVE_INTERVAL_MS = 15000;
+  const WS_KEEPALIVE_INTERVAL_MS = 2500;
   const WS_PROBE_TIMEOUT_MS = 3500;
   const WS_RECONNECT_DELAYS_MS = [400, 1000, 2000, 3500, 5000, 7000, 10000];
   const WS_MAX_RECONNECT_ATTEMPTS = 8;
 
-  const TELEMETRY_INTERVAL_MS = 30; // ~33.3 Hz
-  const RELAY_INTERVAL_MS = 30;     // ~33.3 Hz host broadcast tick
+  const TELEMETRY_INTERVAL_MS = 25; // 40 Hz compact telemetry
+  const RELAY_INTERVAL_MS = 25;     // 40 Hz host broadcast fallback (legacy servers)
   const HEARTBEAT_INTERVAL_MS = 2000;
   const PEER_TIMEOUT_MS = 20000;
   const CLIENT_RACE_TIMEOUT_MS = 22000;
   const JOIN_TIMEOUT_MS = 25000;
   const HELLO_RETRY_INTERVAL_MS = 1200;
   const HELLO_MAX_RETRIES = 16;
-  const INTERP_DELAY_MS = 55; // base adaptive delay (55..160ms)
-  const INTERP_EXPECTED_STEP_MS = 50;
+  const INTERP_DELAY_MS = 36; // base adaptive delay (36..130ms, ~1.44x 25ms step)
+  const INTERP_EXPECTED_STEP_MS = 25;
   const MAX_JITTER_MS = 120;
-  const MAX_ADAPTIVE_DELAY_MS = 160;
+  const MAX_ADAPTIVE_DELAY_MS = 130;
   const STALE_PEER_MS = 500;
   const MAX_EXTRAPOLATION_MS = 250;
-  const MAX_COLLISION_LEAD_MS = 140;
+  const MAX_COLLISION_LEAD_MS = 120;
   const MAX_BUFFER_SAMPLES = 12;
   const COUNTDOWN_SECONDS = 3;
   const SCENE_READY_TIMEOUT_MS = 4500;
@@ -242,6 +242,101 @@
     return base;
   }
 
+  function r2(v) {
+    return Math.round(v * 100) / 100;
+  }
+
+  function r3(v) {
+    return Math.round(v * 1000) / 1000;
+  }
+
+  function r4(v) {
+    return Math.round(v * 10000) / 10000;
+  }
+
+  function encodeCompactTelemetry(pkt) {
+    return [
+      pkt.seq | 0,
+      r2(pkt.x),
+      pkt.y === null ? null : r2(pkt.y),
+      r2(pkt.z),
+      r3(pkt.heading),
+      r2(pkt.speed),
+      r2(pkt.vx),
+      r2(pkt.vz),
+      r3(pkt.yawRate),
+      r3(pkt.steer),
+      r2(pkt.wheelSpin),
+      r2(pkt.brake),
+      r2(pkt.drift),
+      Math.round(pkt.rpm),
+      r2(pkt.throttle),
+      pkt.gear | 0,
+      pkt.popSeq | 0,
+      pkt.lap | 0,
+      r4(pkt.lapProgress),
+      r2(pkt.ghostTimer),
+      r3(pkt.lapTime),
+      pkt.bestLap === null ? null : r3(pkt.bestLap),
+      r3(pkt.totalTime),
+      pkt.finished ? 1 : 0,
+      pkt.finishTime === null ? null : r3(pkt.finishTime)
+    ];
+  }
+
+  function unpackTelemetry(id, raw) {
+    if (!Array.isArray(raw)) {
+      return packTelemetry(id, raw);
+    }
+    return {
+      id: id || '',
+      t: Date.now(),
+      seq: num(raw[0], 0),
+      x: num(raw[1], 0),
+      y: typeof raw[2] === 'number' && Number.isFinite(raw[2]) ? raw[2] : null,
+      z: num(raw[3], 0),
+      heading: num(raw[4], 0),
+      speed: num(raw[5], 0),
+      vx: num(raw[6], 0),
+      vz: num(raw[7], 0),
+      yawRate: num(raw[8], 0),
+      steer: num(raw[9], 0),
+      wheelSpin: num(raw[10], 0),
+      brake: num(raw[11], 0),
+      drift: num(raw[12], 0),
+      rpm: num(raw[13], 900),
+      throttle: num(raw[14], 0),
+      gear: num(raw[15], 1),
+      popSeq: num(raw[16], 0),
+      lap: num(raw[17], 1),
+      lapProgress: num(raw[18], 0),
+      ghostTimer: Math.max(0, num(raw[19], 0)),
+      lapTime: num(raw[20], 0),
+      bestLap: typeof raw[21] === 'number' && Number.isFinite(raw[21]) ? raw[21] : null,
+      totalTime: num(raw[22], 0),
+      finished: !!raw[23],
+      finishTime: typeof raw[24] === 'number' && Number.isFinite(raw[24]) ? raw[24] : null
+    };
+  }
+
+  function encodeCompactAiState(ai) {
+    return [ai.id, ai.name, ai.carId, ai.paintHex, ai.slotIndex | 0].concat(encodeCompactTelemetry(ai));
+  }
+
+  function unpackAiState(raw, idx) {
+    if (!Array.isArray(raw)) {
+      return packAiState(raw, idx);
+    }
+    const id = raw[0] ? String(raw[0]) : 'ai_' + idx;
+    const base = unpackTelemetry(id, raw.slice(5));
+    base.name = sanitizeName(raw[1], 'AI ' + (idx + 1));
+    base.carId = raw[2] || 'gtr';
+    base.paintHex = sanitizeHex(raw[3], '#38bdf8');
+    base.slotIndex = num(raw[4], idx);
+    base.isAi = true;
+    return base;
+  }
+
   function computeStandings(players) {
     return (players || [])
       .map(clonePlayer)
@@ -405,6 +500,9 @@
   let wsLastPongMono = 0;
   let helloRetryTimer = null;
   let activeJoinHelloPayload = null;
+  let serverDirectRelay = false;
+  let localServerRttMs = 0;
+  let hasServerRttSync = false;
 
   function clearWsReconnect() {
     if (wsReconnectTimer) {
@@ -456,12 +554,22 @@
     };
   }
 
+  function sendWsPingNow() {
+    return wsSend({
+      op: 'ws_ping',
+      t: Date.now(),
+      m: Math.round(nowMono() * 10) / 10,
+      rtt: localServerRttMs || 0
+    });
+  }
+
   function startWsKeepalive() {
     clearWsKeepalive();
     wsLastPongMono = nowMono();
+    sendWsPingNow();
     wsKeepaliveTimer = setInterval(() => {
       if (isClosing || !ws || ws.readyState !== 1) return;
-      wsSend({ op: 'ws_ping', t: Date.now() });
+      sendWsPingNow();
     }, WS_KEEPALIVE_INTERVAL_MS);
   }
 
@@ -758,8 +866,10 @@
       if (!samples || samples.length === 0) continue;
       const last = samples[samples.length - 1];
       const ageMs = Math.max(0, tNow - last.recvMs);
-      const halfRttMs = clamp((buf.meta.pingMs || 0) * 0.5, 0, 90);
-      const leadSec = clamp((ageMs + halfRttMs) / 1000, 0, MAX_COLLISION_LEAD_MS / 1000);
+      const peerHalf = clamp((buf.meta.pingMs || 0) * 0.5, 0, 70);
+      const localHalf = hasServerRttSync ? clamp((localServerRttMs || 0) * 0.5, 0, 70) : 0;
+      const oneWayMs = clamp(peerHalf + localHalf, 0, 100);
+      const leadSec = clamp((ageMs + oneWayMs) / 1000, 0, MAX_COLLISION_LEAD_MS / 1000);
 
       let vx = last.vx;
       let vz = last.vz;
@@ -974,6 +1084,7 @@
     stopLoops();
 
     relayTimer = setInterval(() => {
+      if (serverDirectRelay) return;
       if (role !== 'host' || !lobbyState || hostClients.size === 0) return;
       if (lobbyState.phase !== 'racing' && lobbyState.phase !== 'countdown' && lobbyState.phase !== 'finish') {
         return;
@@ -1229,8 +1340,8 @@
           entry.pendingPings.delete(msg.seq);
           const rtt = Math.max(1, Math.round(Date.now() - sentAt));
           const p = getPlayerById(remoteId);
-          if (p) {
-            // Smooth RTT slightly with EMA
+          if (p && !hasServerRttSync) {
+            // Smooth RTT slightly with EMA (legacy fallback when server RTT is unavailable)
             p.pingMs = p.pingMs > 0 ? Math.round(p.pingMs * 0.6 + rtt * 0.4) : rtt;
             const buf = remoteBuffers.get(remoteId);
             if (buf) buf.meta.pingMs = p.pingMs;
@@ -1441,8 +1552,14 @@
         const hostNow = num(msg.hostNowMs, Date.now());
         const startAt = num(msg.startAtHostMs, hostNow + COUNTDOWN_SECONDS * 1000);
         const localMe = getPlayerById(localPlayerId);
-        const halfRtt = localMe ? (localMe.pingMs || 0) * 0.5 : 0;
-        const remainingMs = clamp(startAt - hostNow - halfRtt, 250, (msg.seconds || COUNTDOWN_SECONDS) * 1000);
+        let oneWayMs = localMe ? (localMe.pingMs || 0) * 0.5 : 0;
+        if (hasServerRttSync) {
+          const hostP = getPlayerById(lobbyState && lobbyState.hostId);
+          const hostHalf = hostP && hostP.pingMs ? hostP.pingMs * 0.5 : 0;
+          const localHalf = (localServerRttMs || (localMe && localMe.pingMs) || 0) * 0.5;
+          oneWayMs = hostHalf + localHalf;
+        }
+        const remainingMs = clamp(startAt - hostNow - oneWayMs, 250, (msg.seconds || COUNTDOWN_SECONDS) * 1000);
         scheduleLocalCountdown(msg.seconds || COUNTDOWN_SECONDS, remainingMs, false);
         break;
       }
@@ -1533,8 +1650,14 @@
       case 'ping': {
         if (typeof msg.hostNowMs === 'number') {
           const localMe = getPlayerById(localPlayerId);
-          const halfRtt = localMe ? (localMe.pingMs || 0) * 0.5 : 0;
-          clockOffsetMs = msg.hostNowMs + halfRtt - Date.now();
+          let oneWayMs = localMe ? (localMe.pingMs || 0) * 0.5 : 0;
+          if (hasServerRttSync) {
+            const hostP = getPlayerById(lobbyState && lobbyState.hostId);
+            const hostHalf = hostP && hostP.pingMs ? hostP.pingMs * 0.5 : 0;
+            const localHalf = (localServerRttMs || (localMe && localMe.pingMs) || 0) * 0.5;
+            oneWayMs = hostHalf + localHalf;
+          }
+          clockOffsetMs = msg.hostNowMs + oneWayMs - Date.now();
         }
         safeSend(hostConn, {
           type: 'pong',
@@ -1545,7 +1668,7 @@
       }
 
       case 'pings': {
-        if (lobbyState && msg.pings && typeof msg.pings === 'object') {
+        if (!hasServerRttSync && lobbyState && msg.pings && typeof msg.pings === 'object') {
           for (let i = 0; i < lobbyState.players.length; i++) {
             const p = lobbyState.players[i];
             if (typeof msg.pings[p.id] === 'number') {
@@ -1649,6 +1772,9 @@
     clockOffsetMs = 0;
     lastLocalTelemetrySentMono = 0;
     lastHostAiSentMono = 0;
+    serverDirectRelay = false;
+    localServerRttMs = 0;
+    hasServerRttSync = false;
     isClosing = false;
   }
 
@@ -1662,6 +1788,83 @@
         wsProbeTimer = null;
       }
       wsLastPongMono = nowMono();
+      if (typeof env.m === 'number' && Number.isFinite(env.m)) {
+        const sampleRtt = clamp(Math.round(wsLastPongMono - env.m), 1, 9999);
+        localServerRttMs = localServerRttMs > 0
+          ? Math.round(localServerRttMs * 0.6 + sampleRtt * 0.4)
+          : sampleRtt;
+      }
+      if (env.pings && typeof env.pings === 'object') {
+        hasServerRttSync = true;
+        if (lobbyState && Array.isArray(lobbyState.players)) {
+          for (let i = 0; i < lobbyState.players.length; i++) {
+            const p = lobbyState.players[i];
+            if (!p) continue;
+            if (p.id === localPlayerId && localServerRttMs > 0) {
+              p.pingMs = localServerRttMs;
+            } else if (typeof env.pings[p.id] === 'number' && env.pings[p.id] > 0) {
+              p.pingMs = env.pings[p.id];
+            }
+            const buf = remoteBuffers.get(p.id);
+            if (buf) buf.meta.pingMs = p.pingMs;
+          }
+        }
+      }
+      return;
+    }
+
+    if (op === 't') {
+      const remoteId = env.from;
+      if (!remoteId || remoteId === localPlayerId || env.p === undefined || env.p === null) return;
+      if (role === 'host') {
+        const entry = hostClients.get(remoteId);
+        if (entry) entry.lastSeenMono = nowMono();
+      } else if (role === 'client' && lobbyState && remoteId === lobbyState.hostId) {
+        clientLastHostHeardMono = nowMono();
+      }
+      const pkt = unpackTelemetry(remoteId, env.p);
+      const p = getPlayerById(remoteId);
+      if (role === 'host') {
+        const prev = hostLatestTelemetry.get(remoteId);
+        if (prev && prev.seq > 0 && pkt.seq > 0 && pkt.seq <= prev.seq && (prev.seq - pkt.seq) < 200) {
+          return;
+        }
+        hostLatestTelemetry.set(remoteId, pkt);
+        if (p) {
+          if (pkt.lap > 1 && pkt.lap - 1 > p.lapsCompleted) {
+            p.lapsCompleted = pkt.lap - 1;
+          }
+          if (pkt.bestLap !== null && (p.bestLap === null || pkt.bestLap < p.bestLap)) {
+            p.bestLap = pkt.bestLap;
+          }
+        }
+      }
+      pushRemoteSample(remoteId, pkt, p ? {
+        name: p.name,
+        carId: p.carId,
+        paintHex: p.paintHex,
+        isAi: false,
+        slotIndex: p.slotIndex,
+        pingMs: p.pingMs
+      } : { isAi: false });
+      return;
+    }
+
+    if (op === 'at') {
+      if (role !== 'client' || !Array.isArray(env.a)) return;
+      clientLastHostHeardMono = nowMono();
+      for (let i = 0; i < env.a.length; i++) {
+        const ai = unpackAiState(env.a[i], i);
+        if (!ai || !ai.id) continue;
+        pushRemoteSample(ai.id, ai, {
+          name: ai.name,
+          carId: ai.carId,
+          paintHex: ai.paintHex,
+          isAi: true,
+          slotIndex: num(ai.slotIndex, i),
+          pingMs: 0
+        });
+      }
       return;
     }
 
@@ -1717,6 +1920,7 @@
 
     if (op === 'reclaimed') {
       clearWsReconnect();
+      serverDirectRelay = !!env.directRelay;
       if (typeof env.serverNowMs === 'number') {
         wsLastPongMono = nowMono();
       }
@@ -1852,7 +2056,7 @@
     }
     if (ws.readyState === 1) {
       if (wsProbeTimer) clearTimeout(wsProbeTimer);
-      const sentOk = wsSend({ op: 'ws_ping', t: Date.now() });
+      const sentOk = sendWsPingNow();
       if (!sentOk) {
         clearWsReconnect();
         reconnectWsNow();
@@ -1955,6 +2159,7 @@
             const peerId = env.peerId;
             role = 'host';
             localPlayerId = peerId;
+            serverDirectRelay = !!env.directRelay;
             wsSession = {
               roomCode: roomCode,
               peerId: peerId,
@@ -2152,6 +2357,7 @@
           joinedRoom = true;
           role = 'client';
           localPlayerId = env.peerId || clientId;
+          serverDirectRelay = !!env.directRelay;
           wsSession = {
             roomCode: env.roomCode || code,
             peerId: localPlayerId,
@@ -2437,11 +2643,19 @@
           me.bestLap = pkt.bestLap;
         }
       }
+      if (serverDirectRelay && hostClients.size > 0) {
+        return wsSend({ op: 'telem', p: encodeCompactTelemetry(pkt) });
+      }
       return true;
     }
 
-    if (role === 'client' && hostConn && hostConn.open) {
-      return safeSend(hostConn, { type: 'telemetry', data: pkt });
+    if (role === 'client') {
+      if (serverDirectRelay && ws && ws.readyState === 1) {
+        return wsSend({ op: 'telem', p: encodeCompactTelemetry(pkt) });
+      }
+      if (hostConn && hostConn.open) {
+        return safeSend(hostConn, { type: 'telemetry', data: pkt });
+      }
     }
     return false;
   }
@@ -2470,6 +2684,9 @@
       if (aiStates[i]) packed.push(packAiState(aiStates[i], i));
     }
     hostLatestAiStates = packed;
+    if (serverDirectRelay && hostClients.size > 0 && lobbyState.fillAi) {
+      wsSend({ op: 'ai_telem', a: packed.map(encodeCompactAiState) });
+    }
     return true;
   }
 
@@ -2561,7 +2778,10 @@
     const tNow = nowMono();
     let rttSum = 0;
     let rttCount = 0;
-    if (role === 'client') {
+    if (hasServerRttSync && localServerRttMs > 0) {
+      rttSum = localServerRttMs;
+      rttCount = 1;
+    } else if (role === 'client') {
       const me = getPlayerById(localPlayerId);
       if (me && typeof me.pingMs === 'number' && Number.isFinite(me.pingMs)) {
         rttSum = me.pingMs;

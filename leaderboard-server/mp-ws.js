@@ -429,7 +429,32 @@ function attachMpWebSocket(httpServer) {
   const handleJson = (ws, msg) => {
     const op = msg.op;
     if (op === 'ws_ping') {
-      ws.sendJson({ op: 'ws_pong', t: msg.t || Date.now(), serverNowMs: Date.now() }, false);
+      const resp = { op: 'ws_pong', t: msg.t || Date.now(), serverNowMs: Date.now() };
+      if (typeof msg.m === 'number' && Number.isFinite(msg.m)) {
+        resp.m = msg.m;
+      }
+      if (ws.meta) {
+        const room = rooms.get(ws.meta.roomCode);
+        if (room) {
+          room.lastActivityAt = Date.now();
+          if (typeof msg.rtt === 'number' && Number.isFinite(msg.rtt) && msg.rtt > 0) {
+            const clampedRtt = Math.max(1, Math.min(9999, Math.round(msg.rtt)));
+            if (ws.meta.role === 'host') {
+              room.hostRttMs = clampedRtt;
+            } else {
+              const c = room.clients.get(ws.meta.peerId);
+              if (c) c.rttMs = clampedRtt;
+            }
+          }
+          const pings = Object.create(null);
+          pings[room.hostId] = room.hostRttMs || 0;
+          for (const [cid, c] of room.clients.entries()) {
+            pings[cid] = c.rttMs || 0;
+          }
+          resp.pings = pings;
+        }
+      }
+      ws.sendJson(resp, false);
       return;
     }
 
@@ -461,6 +486,7 @@ function attachMpWebSocket(httpServer) {
         hostId,
         hostToken,
         hostWs: ws,
+        hostRttMs: 0,
         hostGraceTimer: null,
         pendingToHost: [],
         clients: new Map(),
@@ -474,6 +500,7 @@ function attachMpWebSocket(httpServer) {
         roomCode,
         peerId: hostId,
         token: hostToken,
+        directRelay: true,
         serverNowMs: now,
       }, false);
       return;
@@ -512,6 +539,7 @@ function attachMpWebSocket(httpServer) {
         peerId: clientId,
         token,
         ws,
+        rttMs: 0,
         graceTimer: null,
         pendingToClient: [],
       };
@@ -525,6 +553,7 @@ function attachMpWebSocket(httpServer) {
         peerId: clientId,
         token,
         hostOnline: !!(room.hostWs && room.hostWs.isOpen),
+        directRelay: true,
         serverNowMs: now,
       }, false);
 
@@ -571,6 +600,7 @@ function attachMpWebSocket(httpServer) {
           peerId: room.hostId,
           role: 'host',
           activeClients: Array.from(room.clients.keys()),
+          directRelay: true,
           serverNowMs: now,
         }, false);
         if (room.pendingToHost.length > 0) {
@@ -610,6 +640,7 @@ function attachMpWebSocket(httpServer) {
         role: 'client',
         hostId: room.hostId,
         hostOnline: !!(room.hostWs && room.hostWs.isOpen),
+        directRelay: true,
         serverNowMs: now,
       }, false);
       if (client.pendingToClient.length > 0) {
@@ -665,6 +696,54 @@ function attachMpWebSocket(httpServer) {
           client.ws.sendFrame(frame, droppable);
         } else if (isControl) {
           pushQueued(client.pendingToClient, env);
+        }
+      }
+      return;
+    }
+
+    if (op === 'telem') {
+      const meta = ws.meta;
+      if (!meta || msg.p === undefined || msg.p === null) return;
+      const room = rooms.get(meta.roomCode);
+      if (!room) return;
+      room.lastActivityAt = Date.now();
+
+      let frame = null;
+      try {
+        frame = encodeTextFrame(JSON.stringify({ op: 't', from: meta.peerId, p: msg.p }));
+      } catch (_) {
+        return;
+      }
+
+      if (meta.role !== 'host' && room.hostWs && room.hostWs.isOpen) {
+        room.hostWs.sendFrame(frame, true);
+      }
+      for (const [cid, client] of room.clients.entries()) {
+        if (cid === meta.peerId) continue;
+        if (client.ws && client.ws.isOpen) {
+          client.ws.sendFrame(frame, true);
+        }
+      }
+      return;
+    }
+
+    if (op === 'ai_telem') {
+      const meta = ws.meta;
+      if (!meta || meta.role !== 'host' || !Array.isArray(msg.a)) return;
+      const room = rooms.get(meta.roomCode);
+      if (!room) return;
+      room.lastActivityAt = Date.now();
+
+      let frame = null;
+      try {
+        frame = encodeTextFrame(JSON.stringify({ op: 'at', a: msg.a }));
+      } catch (_) {
+        return;
+      }
+
+      for (const [, client] of room.clients.entries()) {
+        if (client.ws && client.ws.isOpen) {
+          client.ws.sendFrame(frame, true);
         }
       }
       return;
