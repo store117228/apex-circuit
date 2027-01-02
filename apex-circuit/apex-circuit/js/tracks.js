@@ -401,6 +401,7 @@
       width: 12.6,
       runoffWidth: 1.8,
       wallOffset: 8.4,
+      noOfftrack: true,
       samples: 400,
       maxCruise: 68,
       brakingZones: [
@@ -971,6 +972,7 @@
       kerbWidth,
       runoffWidth: def.runoffWidth,
       wallOffset: def.wallOffset,
+      noOfftrack: !!def.noOfftrack,
       samples: n,
       totalLength,
       ds,
@@ -1136,13 +1138,15 @@
         let surface = track.getSurfaceTypeAt(sNorm);
         let offDepth = 0;
         if (absLat > localHalfW + kerbWidth) {
-          surface = 'offtrack';
-          const penM = onKerb ? (absLat - (localHalfW + kerbWidth)) : (absLat - localHalfW);
-          offDepth = Math.max(0.35, Math.min(1.0, 0.35 + (penM / 0.55) * 0.65));
+          if (!def.noOfftrack) {
+            surface = 'offtrack';
+            const penM = onKerb ? (absLat - (localHalfW + kerbWidth)) : (absLat - localHalfW);
+            offDepth = Math.max(0.35, Math.min(1.0, 0.35 + (penM / 0.55) * 0.65));
+          }
         } else if (absLat > localHalfW - 0.15) {
           if (onKerb) {
             surface = 'kerb';
-          } else if (absLat > localHalfW) {
+          } else if (absLat > localHalfW && !def.noOfftrack) {
             surface = 'offtrack';
             const penM = absLat - localHalfW;
             offDepth = Math.max(0.35, Math.min(1.0, 0.35 + (penM / 0.55) * 0.65));
@@ -1464,10 +1468,10 @@
         const localWallOff = wallOffsets[bestIdx];
         let surface = track.getSurfaceTypeAt(sInterp);
         if (distFromCenter > localHalfW + kerbWidth) {
-          surface = 'offtrack';
+          if (!def.noOfftrack) surface = 'offtrack';
         } else if (distFromCenter > localHalfW - 0.15) {
           const onKerb = signedOffset > 0 ? kerbRight[bestIdx] : kerbLeft[bestIdx];
-          surface = onKerb ? 'kerb' : (distFromCenter > localHalfW ? 'offtrack' : surface);
+          surface = onKerb ? 'kerb' : (!def.noOfftrack && distFromCenter > localHalfW ? 'offtrack' : surface);
         }
         const surfaceDensity = (surface === 'sand' || surface === 'gravel')
           ? track.getSurfaceDensityAt(sInterp)
