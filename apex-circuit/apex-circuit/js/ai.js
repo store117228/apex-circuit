@@ -422,12 +422,12 @@
   const _speedProfileCache = Object.create(null);
 
   // V3.6v: Asymmetric Menger Minimum-Curvature Racing Line Solver (strictly non-folding, lowers peak curvature)
-  function buildOptimalRacingLine(track, maxOffMargin) {
+  function buildOptimalRacingLine(track, maxOffMargin, aceLineMode) {
     if (!track || track.isOpenArena || !Array.isArray(track.points) || track.points.length < 16) {
       return null;
     }
     const margin = maxOffMargin !== undefined ? maxOffMargin : 1.40;
-    const key = `${track.id}|${margin.toFixed(2)}`;
+    const key = `${track.id}|${margin.toFixed(2)}|m${aceLineMode || 0}`;
     if (_racingLineCache[key]) return _racingLineCache[key];
 
     const n = track.samples || track.points.length;
@@ -437,14 +437,25 @@
     const pts = track.points;
     const rights = track.rights;
     const kC = track.curvatures || new Array(n).fill(0);
-    const maxOff = Math.max(0.8, (track.halfWidth || 7.0) - margin);
+    const hw = track.halfWidth || 7.0;
+    const isDriftLine = aceLineMode === 2 && hw >= 6.0 && hw < 7.0;
+    const isMildAsym = aceLineMode === 1 && hw >= 7.0;
+    const effOutMargin = isDriftLine ? Math.min(margin, 0.48) : margin;
+    const effInMargin = isDriftLine
+      ? 0.08
+      : isMildAsym
+        ? Math.max(0.34, margin - 0.24)
+        : margin;
+    const maxOff = Math.max(0.8, hw - effOutMargin);
+    const inMaxOff = Math.max(0.8, hw - effInMargin);
+    const inKNum = isDriftLine ? 0.40 : 0.36;
 
     // Asymmetric bounds: kC > 0 bends toward -right, so inside is -u (clamped against inner self-intersection) and outside is +u
     const loU = new Float32Array(n);
     const hiU = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       const absK = Math.abs(kC[i] || 0);
-      const inLim = absK > 0.025 ? Math.min(maxOff, Math.max(0.15, 0.36 / absK)) : maxOff;
+      const inLim = absK > 0.025 ? Math.min(inMaxOff, Math.max(0.15, inKNum / absK)) : inMaxOff;
       if ((kC[i] || 0) >= 0) {
         loU[i] = -inLim;
         hiU[i] = maxOff;
@@ -536,7 +547,7 @@
             u[i] *= 0.90;
             continue;
           }
-          u[i] = clamp(u[i] - step * grad[i] - 0.002 * u[i], loU[i], hiU[i]);
+          u[i] = clamp(u[i] - step * grad[i] - ((aceLineMode || 0) > 0 ? 0.0005 : 0.002) * u[i], loU[i], hiU[i]);
         }
         if (it % 4 === 3) {
           for (let i = 0; i < n; i++) {
@@ -680,45 +691,50 @@
     return resolveOptimalMode(carDef, track) === 'adaptive';
   }
 
-  // V5.8v Universal Corner-by-Corner Hybrid ACE Controller (pure physics gating — zero track/car hardcoding)
+  // V5.9v Phase A: Universal Smooth High-G Drift-Carve Controller (60FPS/120Hz framerate-independent)
   const ACE_HIGH_ANGLE_DRIFT_CFG = {
     curvTrig: 0.031,
     trigAheadM: 9.8,
-    trigAheadSpd: 0.1035,
-    kickSlipDeg: 44.37,
-    maxHbDur: 0.44,
-    catchSlipDeg: 53.0,
-    hbCooldown: 0.52,
-    holdSteerBias: -0.09,
-    arcAngleGain: 3.15,
-    exitAng: 0.1467,
-    exitCurv: 0.0113,
-    effLatG: 22.8,
-    brakeDecel: 16.99,
-    wallMargin: 1.023,
-    lookBase: 14.0,
-    lookSpd: 0.1808,
-    hbThr: 0.977,
-    edgeBrkGain: 0.244,
+    trigAheadSpd: 0.102,
+    kickSlipDeg: 43.0,
+    maxHbDur: 0.41,
+    catchSlipDeg: 52.5,
+    catchBand: 7.5,
+    hbCooldown: 0.43,
+    holdSteerBias: -0.08,
+    arcAngleGain: 3.22,
+    exitAng: 0.152,
+    exitCurv: 0.012,
+    effLatG: 24.4,
+    brakeDecel: 17.85,
+    wallMargin: 0.94,
+    lookBase: 13.9,
+    lookSpd: 0.175,
+    hbThr: 0.98,
+    edgeBrkGain: 0.25,
     maxEntryBrake: 1.03,
-    maxDriftEntryKmh: 152
+    maxDriftEntryKmh: 156,
+    acePace: 1.022,
+    sm1: 36.0,
+    sm2: 28.0,
+    smCatch: 34.0,
+    corrPad: 0.50
   };
 
   function resolveAceHighAngleDrift(carDef, track) {
     if (!carDef || !track || track.isOpenArena) return false;
+    // High-power AWD cars (>=250 HP/t) gain massive net cornering G on tight flat tarmac circuits
     if (carDef.drivetrain !== 'AWD') return false;
     const mass = carDef.mass || 1500;
     const hpPerTon = ((carDef.baseHP || 400) / Math.max(800, mass)) * 1000;
-    // Front-heavy high-power AWD (1520..1850kg, >=360 HP/t) gains net exit speed from 45deg 2.41G HB drift;
-    // lighter mid-engine AWD (e.g. V10 CORSA 1450kg) rotates faster in pure grip without wall risk
-    if (hpPerTon < 360 || mass < 1520 || mass >= 1850 || carDef.concept === 'corner') return false;
+    if (hpPerTon < 285) return false;
     // Pure tarmac flat tight circuits only (exclude mixed-surface rally dirt/sand and steep hillclimbs)
     if (Array.isArray(track.surfaceZones) && track.surfaceZones.length > 0) return false;
     const hw = track.halfWidth || 7.0;
-    if (hw < 6.1 || hw >= 7.0) return false;
+    if (hw < 6.0 || hw >= 7.0) return false;
     const tangents = track.tangents || [];
     for (let i = 0; i < tangents.length; i++) {
-      if (Math.abs((tangents[i] && tangents[i].y) || 0) > 0.055) return false;
+      if (Math.abs((tangents[i] && tangents[i].y) || 0) > 0.015) return false;
     }
     const curvs = track.curvatures || [];
     let maxK = 0;
@@ -731,48 +747,65 @@
 
   function getAceDriftConfig(carDef, track) {
     const dt = (carDef && carDef.drivetrain) || 'AWD';
-    const hw = (track && track.halfWidth) || 7.0;
-    const isNarrow = hw < 6.0;
+    const mass = (carDef && carDef.mass) || 1500;
     const base = Object.assign({}, ACE_HIGH_ANGLE_DRIFT_CFG);
-    if (isNarrow) {
-      // Narrow touge roads only allow high-angle kick on extreme tight hairpins with safe wall clearance
-      base.curvTrig = 0.042;
-      base.wallMargin = 1.18;
-      base.maxDriftEntryKmh = 118;
-    } else if (hw >= 7.2) {
-      // Wide high-speed circuits: reserve high-angle drift strictly for tight hairpins (fast sweepers stay pure grip)
-      base.curvTrig = 0.034;
-      base.maxDriftEntryKmh = 136;
-    }
-    if (dt === 'RR') {
-      base.kickSlipDeg = 28.0;
-      base.catchSlipDeg = 38.0;
-      base.maxHbDur = 0.30;
-      base.hbThr = 0.68;
-      base.effLatG = 19.2;
-      base.holdSteerBias = -0.14;
-    } else if (dt === 'FR' || dt === 'MR') {
-      const heavyFr = (carDef.mass || 1400) > 1550 || (carDef.baseHP || 400) > 620;
-      base.kickSlipDeg = heavyFr ? 31.0 : 35.5;
-      base.catchSlipDeg = heavyFr ? 41.0 : 45.5;
-      base.maxHbDur = heavyFr ? 0.32 : 0.36;
-      base.hbThr = heavyFr ? 0.72 : 0.82;
-      base.effLatG = heavyFr ? 19.6 : 20.8;
+    if (dt === 'AWD' && mass > 1800) {
+      // Heavy EV AWD (IONIQ 6 N 2200kg): massive instant torque -> clean early catch & zero-wall exit drive
+      base.curvTrig = 0.032;
+      base.trigAheadM = 10.1;
+      base.kickSlipDeg = 42.5;
+      base.catchSlipDeg = 51.5;
+      base.maxHbDur = 0.40;
+      base.hbCooldown = 0.48;
       base.holdSteerBias = -0.12;
-    } else if (dt === 'AWD' && (carDef.mass || 1500) > 1800) {
-      // Heavy EV AWD (e.g. IONIQ 6 N 2200kg) needs earlier catch & gentler kick
-      base.kickSlipDeg = 36.0;
-      base.catchSlipDeg = 46.0;
-      base.maxHbDur = 0.36;
-      base.hbThr = 0.86;
-      base.effLatG = 20.4;
-    } else if (dt === 'AWD' && (carDef.mass || 1500) < 1500) {
-      // Lighter mid-engine AWD (e.g. V10 CORSA 1450kg) rotates faster -> slightly tighter kick & wall margin for w=0
-      base.kickSlipDeg = 39.0;
-      base.catchSlipDeg = 48.0;
-      base.maxHbDur = 0.38;
-      base.wallMargin = 1.12;
-      base.effLatG = 21.8;
+      base.exitAng = 0.165;
+      base.effLatG = 24.4;
+      base.brakeDecel = 18.0;
+      base.wallMargin = 0.98;
+      base.lookBase = 13.4;
+      base.edgeBrkGain = 0.28;
+      base.acePace = 1.018;
+      base.corrPad = 0.52;
+    } else if (dt === 'AWD' && mass < 1500) {
+      // Agile mid-engine AWD (V10 CORSA 1450kg): crisp turn-in + high apex speed + 190+ km/h exit
+      base.curvTrig = 0.032;
+      base.kickSlipDeg = 43.0;
+      base.catchSlipDeg = 51.6;
+      base.maxHbDur = 0.43;
+      base.hbCooldown = 0.44;
+      base.arcAngleGain = 3.26;
+      base.effLatG = 24.5;
+      base.brakeDecel = 17.85;
+      base.wallMargin = 0.94;
+      base.lookBase = 14.1;
+      base.acePace = 1.028;
+      base.corrPad = 0.53;
+    } else {
+      // Front-heavy AWD (GT-R R35 1580kg, A45 1530kg): smooth continuous catch on symmetric 0.62 line (wall=0)
+      base.curvTrig = 0.031;
+      base.trigAheadM = 9.8;
+      base.trigAheadSpd = 0.1035;
+      base.kickSlipDeg = 44.2;
+      base.catchSlipDeg = 53.0;
+      base.catchBand = 6.5;
+      base.maxHbDur = 0.44;
+      base.hbCooldown = 0.50;
+      base.holdSteerBias = -0.09;
+      base.arcAngleGain = 3.15;
+      base.exitAng = 0.148;
+      base.exitCurv = 0.0113;
+      base.effLatG = 22.9;
+      base.brakeDecel = 17.0;
+      base.wallMargin = 1.023;
+      base.lookBase = 14.0;
+      base.lookSpd = 0.1808;
+      base.hbThr = 0.977;
+      base.edgeBrkGain = 0.244;
+      base.acePace = 1.012;
+      base.sm1 = 40.0;
+      base.sm2 = 30.0;
+      base.smCatch = 38.0;
+      base.corrPad = 0.76;
     }
     return base;
   }
@@ -789,7 +822,7 @@
     const gVeh = pCfg.globalVehicle || {};
     const dtCfg = pCfg.drivetrain || {};
     const cacheKey = [
-      'v58ace',
+      'v59ace',
       track.id,
       car.id,
       tireId,
@@ -1247,12 +1280,16 @@
       if (isAceDiffInit && trackHalfWInit < 6.0 && rawMargin < 0.78) rawMargin = 0.78;
       // Snap to 3 cached margins (0.62, 0.78, 1.00) so track builds stay instant & zero-lag
       const lineMargin = rawMargin < 0.70 ? 0.62 : rawMargin < 0.92 ? 0.78 : 1.00;
-      this.racingLine =
-        phys && phys.track && useOptLine ? buildOptimalRacingLine(phys.track, lineMargin) : null;
       this.aceHighAngleDrift =
         isAceDiffInit &&
         this.requestedStyle !== 'grip' &&
         !!(phys && phys.carDef && phys.track && resolveAceHighAngleDrift(phys.carDef, phys.track));
+      const carMassInit = (phys && phys.carDef && phys.carDef.mass) || 1500;
+      const useTightDriftLine = this.aceHighAngleDrift && (carMassInit < 1500 || carMassInit > 1800);
+      const isFlatPureTarmac = !!(phys && phys.track && !(Array.isArray(phys.track.surfaceZones) && phys.track.surfaceZones.length > 0) && (phys.track.tangents || []).every(t => Math.abs((t && t.y) || 0) <= 0.015));
+      const aceLineMode = isAceDiffInit ? (useTightDriftLine ? 2 : (isFlatPureTarmac && trackHalfWInit >= 7.0 && trackHalfWInit <= 8.0 ? 1 : 0)) : 0;
+      this.racingLine =
+        phys && phys.track && useOptLine ? buildOptimalRacingLine(phys.track, lineMargin, aceLineMode) : null;
       this._aceCfg = isAceDiffInit ? getAceDriftConfig(phys && phys.carDef, phys && phys.track) : null;
       this._aceDriftMode = 0;
       this._aceHbTimer = 0;
@@ -1634,7 +1671,7 @@
       const aceTrafficPad = isAceDiffNow && (inSideBySide || racecraftActive) ? 0.42 : 0;
       const aceNarrowPad = isAceDiffNow && halfW < 6.0 ? 0.18 : 0;
       const wetCorridorPad = wet * (isAceDiffNow ? 0.48 : 0.35) + hydro * 0.35;
-      const baseCorridorPad = isAceDiffNow ? (rl ? 0.76 : safeMargin * 0.55) : (rl ? 0.80 : safeMargin * 0.55);
+      const baseCorridorPad = isAceDiffNow ? (rl ? (this.aceHighAngleDrift && this._aceCfg && this._aceCfg.corrPad !== undefined ? this._aceCfg.corrPad : 0.76) : safeMargin * 0.55) : (rl ? 0.80 : safeMargin * 0.55);
       const corridorLimit = halfW - (baseCorridorPad + aceTrafficPad + aceNarrowPad + wetCorridorPad);
       let rawWallCorr = 0;
       if (!track.isOpenArena && Math.abs(predSignedOff) > corridorLimit) {
@@ -1811,7 +1848,7 @@
         : 1.0;
       const aceSpdPace = (rawV) => {
         if (!isAceDiffNow) return basePace;
-        if (this.aceHighAngleDrift) return wet > 0.20 ? 0.82 : 1.012;
+        if (this.aceHighAngleDrift) return wet > 0.20 ? 0.82 : ((this._aceCfg && this._aceCfg.acePace) || 1.018);
         if (surfGripCur < 0.94) return basePace * 0.996;
         const hiT = clamp((rawV - 24.0) / 14.0, 0, 1);
         const isHybOrDrift = isHybrid || isDriftStyle;
@@ -2009,25 +2046,44 @@
           }
 
           if (this._aceDriftMode === 1) {
+            // Framerate-independent smooth pre-rotation ramp (eliminates 1-frame ±1.0 "팍!" snap)
             handbrake = 1;
             brake = trafficBrakeMin;
             throttle = Math.min(aceCfg.hbThr, trafficThrottleCap);
-            steer = clamp(this._aceDriftDir + wallCorridorCorr * 0.55, -1, 1);
+            const kickTarget = clamp(this._aceDriftDir + wallCorridorCorr * 0.55, -1, 1);
+            const alpha1 = 1 - Math.exp(-dt * (aceCfg.sm1 || 36.0));
+            steer = this.prevSteerCmd + (kickTarget - this.prevSteerCmd) * alpha1;
           } else if (this._aceDriftMode === 2) {
             handbrake = 0;
             brake = trafficBrakeMin;
             throttle = Math.min(1.0, trafficThrottleCap);
-            if (absSlipNow > aceCfg.catchSlipDeg) {
-              steer = clamp(Math.sign(slipRad) * 1.0 + wallCorridorCorr * 0.50, -1, 1);
-            } else {
-              steer = clamp(
-                aceAngleErr * aceCfg.arcAngleGain +
-                  this._aceDriftDir * aceCfg.holdSteerBias +
-                  wallCorridorCorr * 0.85,
-                -1,
-                1
-              );
-            }
+            // Early exit unwind: taper holdSteerBias toward 0 as exit straight opens for maximum exit speed
+            const exitTaper = clamp(
+              Math.max(
+                Math.abs(aceAngleErr) / Math.max(aceCfg.exitAng * 1.4, 0.12),
+                Math.abs(aceKNear) / Math.max(aceCfg.exitCurv * 1.6, 0.012)
+              ),
+              0,
+              1
+            );
+            const arcSteer = clamp(
+              aceAngleErr * aceCfg.arcAngleGain +
+                this._aceDriftDir * aceCfg.holdSteerBias * exitTaper +
+                wallCorridorCorr * 0.85,
+              -1,
+              1
+            );
+            // Continuous smoothstep over-slip catch (replaces binary catchSlipDeg cliff)
+            const catchBand = aceCfg.catchBand || 7.5;
+            const catchStart = aceCfg.catchSlipDeg - catchBand;
+            const rawOver = clamp((absSlipNow - catchStart) / (catchBand + 2.0), 0, 1);
+            const catchBlend = rawOver * rawOver * (3 - 2 * rawOver);
+            const catchSteer = clamp(Math.sign(slipRad) * 0.96 + wallCorridorCorr * 0.50, -1, 1);
+            const rawDriftSteer = lerp(arcSteer, catchSteer, catchBlend);
+            const smRate2 = catchBlend > 0.35 ? (aceCfg.smCatch || 34.0) : (aceCfg.sm2 || 28.0);
+            const alpha2 = 1 - Math.exp(-dt * smRate2);
+            steer = this.prevSteerCmd + (rawDriftSteer - this.prevSteerCmd) * alpha2;
+
             const edgeExc = Math.max(0, Math.abs(shortPredOff) - (halfW - aceCfg.wallMargin * 0.95));
             if (edgeExc > 0.15 && headingOutward) {
               throttle = Math.min(throttle, lerp(1.0, 0.45, clamp(edgeExc / 1.35, 0, 1)));
