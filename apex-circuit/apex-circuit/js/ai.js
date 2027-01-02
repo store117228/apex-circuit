@@ -1668,7 +1668,8 @@
       let inSideBySide = false;
       let racecraftActive = false;
 
-      if (!track.isOpenArena && Array.isArray(allCars) && allCars.length > 1) {
+      // v6.2: Disable passive traffic slowdown/detour so trailing AI cars drive flat-out on optimal line
+      if (false && !track.isOpenArena && Array.isArray(allCars) && allCars.length > 1) {
         const myS = tInfo.s;
         const passClear = prof.overtakeClearance || 2.65;
         const draftHunt = prof.draftHunt !== undefined ? prof.draftHunt : 0.75;
